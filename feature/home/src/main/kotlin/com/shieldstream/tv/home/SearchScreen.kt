@@ -1,12 +1,15 @@
 package com.shieldstream.tv.home
 
-import com.shieldstream.tv.strings.R as StringsR
-import com.shieldstream.tv.strings.localizedStringResource
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
+import android.os.Build
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,9 +24,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,25 +56,28 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shieldstream.tv.model.CatalogItem
+import com.shieldstream.tv.model.Lang
+import com.shieldstream.tv.strings.R as StringsR
+import com.shieldstream.tv.strings.localizedStringResource
+import com.shieldstream.tv.ui.component.ActionMenuDialog
+import com.shieldstream.tv.ui.component.ActionMenuItem
 import com.shieldstream.tv.ui.component.AppIcons
+import com.shieldstream.tv.ui.component.LineIcons
 import com.shieldstream.tv.ui.component.PosterCard
 import com.shieldstream.tv.ui.component.tvClickable
 import kotlinx.coroutines.delay
-import com.shieldstream.tv.ui.component.LineIcons
-import com.shieldstream.tv.ui.component.ActionMenuItem
-import com.shieldstream.tv.ui.component.ActionMenuDialog
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 
 private const val KEYS = "abcdefghijklmnopqrstuvwxyz1234567890"
 private const val KEY_COLUMNS = 6
@@ -106,6 +116,7 @@ fun SearchScreen(
 
     val firstKey = remember { FocusRequester() }
     val layoutKey = remember { FocusRequester() }
+    val micKey = remember { FocusRequester() }
     val cardRequester = remember { FocusRequester() }
     var lastCardKey by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
@@ -138,6 +149,22 @@ fun SearchScreen(
         keyboard?.hide()
         systemKeyboard = false
         runCatching { layoutKey.requestFocus() }
+    }
+
+    // Búsqueda por voz (RecognizerIntent). Si no hay reconocedor, el teclado sigue funcionando igual.
+    val context = LocalContext.current
+    val voiceSearchAvailable = remember(context) { isVoiceSearchAvailable(context.packageManager) }
+    val voicePrompt = localizedStringResource(StringsR.string.home_voice_search)
+    val speechRecognition = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        spokenQuery(result.resultCode, result.data)?.let { spoken ->
+            field = TextFieldValue(spoken, TextRange(spoken.length))
+            viewModel.setQuery(spoken)
+        }
+    }
+    fun startVoiceSearch() {
+        runCatching { speechRecognition.launch(speechRecognizerIntent(voicePrompt)) }
     }
 
     Row(Modifier.fillMaxSize().background(Color.Black)) {
@@ -193,12 +220,24 @@ fun SearchScreen(
                         )
                     }
                 }
+                if (voiceSearchAvailable) {
+                    Spacer(Modifier.width(8.dp))
+                    KeyButton(width = 42.dp, onClick = ::startVoiceSearch, modifier = Modifier.focusRequester(micKey)) {
+                        Icon(
+                            AppIcons.Mic,
+                            contentDescription = localizedStringResource(StringsR.string.home_voice_search),
+                            tint = it,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(16.dp))
             OnScreenKeyboard(
                 qwerty = qwerty,
                 firstKeyRequester = firstKey,
                 layoutKeyRequester = layoutKey,
+                micKeyRequester = if (voiceSearchAvailable) micKey else null,
                 onChar = viewModel::type,
                 onBackspace = viewModel::backspace,
                 onClear = viewModel::clear,
@@ -294,6 +333,7 @@ private fun OnScreenKeyboard(
     qwerty: Boolean,
     firstKeyRequester: FocusRequester,
     layoutKeyRequester: FocusRequester,
+    micKeyRequester: FocusRequester?,
     onChar: (Char) -> Unit,
     onBackspace: () -> Unit,
     onClear: () -> Unit,
@@ -314,7 +354,15 @@ private fun OnScreenKeyboard(
         rows.forEachIndexed { rowIndex, rowKeys ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 rowKeys.forEachIndexed { colIndex, c ->
-                    val mod = if (rowIndex == 0 && colIndex == 0) Modifier.focusRequester(firstKeyRequester) else Modifier
+                    val mod = Modifier
+                        .then(
+                            if (rowIndex == 0 && micKeyRequester != null) {
+                                Modifier.focusProperties { up = micKeyRequester }
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .then(if (rowIndex == 0 && colIndex == 0) Modifier.focusRequester(firstKeyRequester) else Modifier)
                     KeyButton(width = keyWidth, onClick = { onChar(c) }, modifier = mod) {
                         Text(c.uppercase(), style = MaterialTheme.typography.titleMedium, color = it)
                     }
@@ -393,4 +441,40 @@ private fun androidx.compose.foundation.layout.BoxScope.LockedOverlay(asked: Boo
             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
         )
     }
+}
+
+// ---- Búsqueda por voz ----
+
+/** Micrófono: solo si el dispositivo resuelve RecognizerIntent.ACTION_RECOGNIZE_SPEECH. */
+fun isVoiceSearchAvailable(packageManager: PackageManager): Boolean =
+    queryRecognizerActivities(packageManager, speechRecognizerIntent()).isNotEmpty()
+
+private fun queryRecognizerActivities(packageManager: PackageManager, intent: Intent): List<ResolveInfo> =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        packageManager.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0L))
+    } else {
+        @Suppress("DEPRECATION")
+        packageManager.queryIntentActivities(intent, 0)
+    }
+
+/**
+ * Intent del sistema de reconocimiento de voz; EXTRA_LANGUAGE_MODEL es obligatorio.
+ * [languageTag] pide la transcripción en el idioma de la app, que no tiene por qué ser el de la tele.
+ */
+fun speechRecognizerIntent(
+    prompt: String? = null,
+    languageTag: String = Lang.locale.toLanguageTag(),
+): Intent =
+    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+        if (!prompt.isNullOrBlank()) putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
+    }
+
+/** Texto transcrito (EXTRA_RESULTS, el primero no vacío) -> consulta; cancelado o vacío: null, no se toca la búsqueda. */
+fun spokenQuery(resultCode: Int, data: Intent?): String? {
+    if (resultCode != Activity.RESULT_OK) return null
+    return data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+        ?.firstOrNull { it.isNotBlank() }
+        ?.trim()
 }
