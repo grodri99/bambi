@@ -1,6 +1,11 @@
 package com.shieldstream.tv.network.api
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonTransformingSerializer
 import retrofit2.http.Field
 import retrofit2.http.FormUrlEncoded
 import retrofit2.http.GET
@@ -118,10 +123,21 @@ data class AllDebridUploadMagnetDto(
     val error: AllDebridErrorDto? = null,
 )
 
+/**
+ * AllDebrid `v4.1/magnet/status` devuelve `magnets` como lista, pero cuando se pide un solo `id` lo devuelve como un
+ * objeto suelto. Se aceptan las dos formas y el objeto se trata como una lista de un elemento.
+ */
 @Serializable
 data class AllDebridStatusDataDto(
+    @Serializable(with = AllDebridStatusListSerializer::class)
     val magnets: List<AllDebridStatusDto> = emptyList(),
 )
+
+internal object AllDebridStatusListSerializer :
+    JsonTransformingSerializer<List<AllDebridStatusDto>>(ListSerializer(AllDebridStatusDto.serializer())) {
+    override fun transformDeserialize(element: JsonElement): JsonElement =
+        if (element is JsonObject) JsonArray(listOf(element)) else element
+}
 
 @Serializable
 data class AllDebridStatusDto(
