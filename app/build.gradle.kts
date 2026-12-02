@@ -50,6 +50,21 @@ android {
         buildConfig = true
     }
 
+    // Dos apps con el mismo código: "tv" (Android TV, mando) y "mobile" (móvil y tablet, táctil).
+    // Tienen distinto applicationId, así que se instalan por separado y no comparten datos.
+    flavorDimensions += "device"
+    productFlavors {
+        create("tv") {
+            dimension = "device"
+            buildConfigField("boolean", "MOBILE_UI", "false")
+        }
+        create("mobile") {
+            dimension = "device"
+            applicationId = "com.shieldstream.mobile"
+            buildConfigField("boolean", "MOBILE_UI", "true")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

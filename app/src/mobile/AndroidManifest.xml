@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cambios del sabor "mobile" (móvil y tablet con pantalla táctil) sobre el manifiesto de Android TV. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Sin esto Android no deja instalar la app en móviles y tablets. -->
+    <uses-feature
+        android:name="android.software.leanback"
+        android:required="false"
+        tools:node="replace" />
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false"
+        tools:node="replace" />
+
+    <application>
+        <!--
+            La interfaz está diseñada en horizontal, así que se queda en horizontal (en cualquiera de los dos
+            sentidos). configChanges evita que girar o cambiar el tamaño de la ventana (pantalla dividida,
+            plegables) recree la actividad y corte la reproducción.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|uiMode"
+            tools:replace="android:screenOrientation" />
+    </application>
+
+</manifest>

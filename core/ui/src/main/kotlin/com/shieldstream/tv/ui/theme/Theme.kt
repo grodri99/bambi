@@ -15,6 +15,12 @@ val LocalSoftBackdrops = staticCompositionLocalOf { false }
 /** Load sharp full-screen backdrops at TMDB's original size. Provided by MainActivity. */
 val LocalHighResBackdrops = staticCompositionLocalOf { false }
 
+/**
+ * True in the phone/tablet build (touch screen): screens show on-screen controls that the TV build
+ * leaves to the remote. Provided by MainActivity from BuildConfig.MOBILE_UI.
+ */
+val LocalTouchUi = staticCompositionLocalOf { false }
+
 @Composable
 fun ShieldStreamTheme(
     content: @Composable () -> Unit,

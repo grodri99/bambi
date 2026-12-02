@@ -13,6 +13,12 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Dp
+import com.shieldstream.tv.ui.theme.LocalTouchUi
 import androidx.compose.ui.text.style.TextOverflow
 import com.shieldstream.tv.model.PlaybackVideoInfo
 import android.app.Activity
@@ -117,6 +123,7 @@ fun PlayerScreen(
     val context = LocalContext.current
     val skipPrompt by viewModel.skipPrompt.collectAsStateWithLifecycle()
     val texts = rememberTexts()
+    val touchUi = LocalTouchUi.current
     LaunchedEffect(Unit) { viewModel.goNext.collect { onBack() } }
     LaunchedEffect(Unit) { viewModel.backToSources.collect { onBack() } }
     LaunchedEffect(Unit) {
@@ -224,6 +231,41 @@ fun PlayerScreen(
     fun showControls() {
         controlsVisible = true
         interactions++
+    }
+
+    // --- Táctil (app móvil/tablet): el mando no existe, así que todo se hace con gestos y botones en pantalla. ---
+    fun touchTogglePlay() {
+        val p = player ?: return
+        if (p.isPlaying) p.pause() else p.play()
+        showControls()
+    }
+
+    fun touchSeek(stepMs: Long) {
+        val p = player ?: return
+        val duration = p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+        p.seekTo((p.currentPosition + stepMs).coerceIn(0L, duration))
+        seekFeedback = if (stepMs < 0) "« ${-stepMs / 1000} s" else "${stepMs / 1000} s »"
+    }
+
+    /** Arrastrando la barra: pausa y enseña la miniatura del punto elegido (igual que el scrub con el mando). */
+    fun touchScrubTo(ms: Long) {
+        val p = player ?: return
+        if (scrubMs == null) {
+            resumeAfterScrub = p.isPlaying
+            p.pause()
+        }
+        scrubMs = ms.coerceAtLeast(0L)
+        showControls()
+    }
+
+    /** Al soltar (o al tocar un punto de la barra): salta ahí y sigue como estaba. */
+    fun touchScrubEnd(ms: Long) {
+        val p = player ?: return
+        val duration = p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+        p.seekTo(ms.coerceIn(0L, duration))
+        if (scrubMs != null && resumeAfterScrub) p.play()
+        scrubMs = null
+        showControls()
     }
 
     LaunchedEffect(controlsVisible, interactions, playback.isPlaying) {
@@ -385,6 +427,31 @@ fun PlayerScreen(
             .onBackKey(enabled = nextUp is NextUpUiState.Showing && !tracksOpen && !syncOpen && scrubMs == null) {
                 viewModel.dismissNextUp()
             }
+            .then(
+                if (!touchUi) Modifier else Modifier.pointerInput(Unit) {
+                    detectTapGestures(
+                        // Un toque: cierra el panel de pistas, o muestra/oculta los controles.
+                        onTap = {
+                            when {
+                                tracksOpen -> tracksOpen = false
+                                controlsVisible -> controlsVisible = false
+                                else -> showControls()
+                            }
+                        },
+                        // Doble toque: izquierda -10 s, derecha +10 s, centro pausa/reanuda.
+                        onDoubleTap = { pos ->
+                            if (!tracksOpen && !syncOpen && state == PlayerUiState.Playing) {
+                                val third = size.width / 3f
+                                when {
+                                    pos.x < third -> touchSeek(-TOUCH_SEEK_MS)
+                                    pos.x > size.width - third -> touchSeek(TOUCH_SEEK_MS)
+                                    else -> touchTogglePlay()
+                                }
+                            }
+                        },
+                    )
+                },
+            )
             .focusRequester(focusRequester)
             .onKeyEvent(::handleKey)
             .focusable(),
@@ -455,6 +522,20 @@ fun PlayerScreen(
                     scrubMs = scrubMs,
                     thumbs = thumbs,
                     thumbnailsEnabled = thumbnailsEnabled,
+                    touch = if (!touchUi) null else TouchActions(
+                        onBack = onBack,
+                        onTracks = {
+                            controlsVisible = false
+                            tracksOpen = true
+                        },
+                        onTogglePlay = ::touchTogglePlay,
+                        onSeekBy = { delta ->
+                            touchSeek(delta)
+                            showControls()
+                        },
+                        onScrub = ::touchScrubTo,
+                        onScrubEnd = ::touchScrubEnd,
+                    ),
                 )
             }
             seekFeedback?.let {
@@ -529,11 +610,23 @@ fun PlayerScreen(
             (nextUp as? NextUpUiState.Showing)?.let { next ->
                 val target = if (next.secondsLeft <= NEXT_FILL_SECONDS) 1f - next.secondsLeft / NEXT_FILL_SECONDS.toFloat() else 0f
                 val fill by animateFloatAsState(target, animationSpec = tween(500, easing = LinearEasing), label = "nextFill")
-                PlayerPill(localizedStringResource(StringsR.string.player_next_episode), AppIcons.SkipNext, fill, pillModifier)
+                PlayerPill(
+                    localizedStringResource(StringsR.string.player_next_episode),
+                    AppIcons.SkipNext,
+                    fill,
+                    pillModifier,
+                    onClick = if (touchUi) ({ viewModel.playNextNow() }) else null,
+                )
             }
             if (skipVisible) {
                 (skipPrompt as? SkipPromptUiState.Showing)?.let { skip ->
-                    PlayerPill(skip.label, AppIcons.FastForward, null, pillModifier)
+                    PlayerPill(
+                        skip.label,
+                        AppIcons.FastForward,
+                        null,
+                        pillModifier,
+                        onClick = if (touchUi) ({ viewModel.skipSegment() }) else null,
+                    )
                 }
             }
         }
@@ -547,10 +640,17 @@ fun PlayerScreen(
 }
 
 private const val NEXT_FILL_SECONDS = 10
+private const val TOUCH_SEEK_MS = 10_000L
 private const val SKIP_VISIBLE_MS = 10_000L
 
 @Composable
-private fun PlayerPill(text: String, icon: ImageVector, fill: Float?, modifier: Modifier = Modifier) {
+private fun PlayerPill(
+    text: String,
+    icon: ImageVector,
+    fill: Float?,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
     val shape = RoundedCornerShape(50)
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -561,6 +661,7 @@ private fun PlayerPill(text: String, icon: ImageVector, fill: Float?, modifier: 
                 if (fill != null && fill > 0f) drawRect(Color.White.copy(alpha = 0.28f), size = size.copy(width = size.width * fill))
             }
             .border(1.5.dp, Color.White.copy(alpha = 0.9f), shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(start = 14.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
     ) {
         Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
@@ -618,6 +719,7 @@ private fun ControlsOverlay(
     scrubMs: Long?,
     thumbs: SeekThumbnails?,
     thumbnailsEnabled: Boolean,
+    touch: TouchActions? = null,
 ) {
     val shownMs = scrubMs ?: playback.positionMs
     Box(Modifier.fillMaxSize()) {
@@ -628,7 +730,9 @@ private fun ControlsOverlay(
                 .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent))),
         )
         Column(
-            Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 28.dp, end = 48.dp),
+            Modifier
+                .align(Alignment.TopStart)
+                .padding(start = if (touch != null) 96.dp else 48.dp, top = 28.dp, end = if (touch != null) 96.dp else 48.dp),
         ) {
             Text(
                 text = title,
@@ -643,6 +747,34 @@ private fun ControlsOverlay(
             }
         }
 
+        if (touch != null) {
+            TouchButton(
+                icon = AppIcons.Back,
+                iconSize = 28.dp,
+                onClick = touch.onBack,
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 16.dp),
+            )
+            TouchButton(
+                icon = AppIcons.Settings,
+                iconSize = 28.dp,
+                onClick = touch.onTracks,
+                modifier = Modifier.align(Alignment.TopEnd).padding(end = 24.dp, top = 16.dp),
+            )
+            Row(
+                modifier = Modifier.align(Alignment.Center),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(40.dp),
+            ) {
+                TouchButton(AppIcons.FastRewind, 40.dp, { touch.onSeekBy(-TOUCH_SEEK_MS) }, label = "10 s")
+                TouchButton(
+                    icon = if (playback.isPlaying) AppIcons.Pause else AppIcons.Play,
+                    iconSize = 64.dp,
+                    onClick = touch.onTogglePlay,
+                )
+                TouchButton(AppIcons.FastForward, 40.dp, { touch.onSeekBy(TOUCH_SEEK_MS) }, label = "10 s")
+            }
+        }
+
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -654,7 +786,11 @@ private fun ControlsOverlay(
                 SeekThumbnailStrip(thumbs = thumbs, targetMs = scrubMs, durationMs = playback.durationMs)
                 Spacer(Modifier.height(18.dp))
             }
-            SeekBar(playback, shownMs)
+            if (touch != null) {
+                TouchSeekBar(playback, shownMs, onScrub = touch.onScrub, onScrubEnd = touch.onScrubEnd)
+            } else {
+                SeekBar(playback, shownMs)
+            }
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -670,16 +806,19 @@ private fun ControlsOverlay(
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(Modifier.weight(1f))
-                Text(
-                    text = when {
-                        scrubMs != null -> localizedStringResource(StringsR.string.player_ok_jump_here_back_return)
-                        thumbnailsEnabled -> localizedStringResource(StringsR.string.player_ok_pause_seek_audio_subtitles)
-                        else -> localizedStringResource(StringsR.string.player_ok_pause_10_s_audio_subtitles)
-                    },
-                    color = Color.White.copy(alpha = 0.5f),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Spacer(Modifier.width(24.dp))
+                // Las pistas de uso del mando no tienen sentido con la pantalla táctil.
+                if (touch == null) {
+                    Text(
+                        text = when {
+                            scrubMs != null -> localizedStringResource(StringsR.string.player_ok_jump_here_back_return)
+                            thumbnailsEnabled -> localizedStringResource(StringsR.string.player_ok_pause_seek_audio_subtitles)
+                            else -> localizedStringResource(StringsR.string.player_ok_pause_10_s_audio_subtitles)
+                        },
+                        color = Color.White.copy(alpha = 0.5f),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.width(24.dp))
+                }
                 Text(
                     text = if (playback.durationMs > 0) "-" + formatTime(playback.durationMs - shownMs) else "",
                     color = Color.White,
@@ -710,6 +849,100 @@ private fun SeekBar(playback: PlaybackState, positionMs: Long) {
                 Modifier
                     .offset(x = maxWidth * played - 7.dp)
                     .size(14.dp)
+                    .clip(CircleShape)
+                    .background(AppColors.Accent),
+            )
+        }
+    }
+}
+
+/** Acciones de la pantalla táctil; null en la versión de Android TV, que se maneja con el mando. */
+private class TouchActions(
+    val onBack: () -> Unit,
+    val onTracks: () -> Unit,
+    val onTogglePlay: () -> Unit,
+    val onSeekBy: (Long) -> Unit,
+    val onScrub: (Long) -> Unit,
+    val onScrubEnd: (Long) -> Unit,
+)
+
+@Composable
+private fun TouchButton(
+    icon: ImageVector,
+    iconSize: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+    ) {
+        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(iconSize))
+        if (label != null) {
+            Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+/**
+ * Barra de progreso que se toca (salta a ese punto) o se arrastra (pausa y enseña la miniatura; al soltar salta).
+ * Mide 36 dp de alto para que el dedo acierte aunque la barra dibujada sea fina.
+ */
+@Composable
+private fun TouchSeekBar(
+    playback: PlaybackState,
+    positionMs: Long,
+    onScrub: (Long) -> Unit,
+    onScrubEnd: (Long) -> Unit,
+) {
+    val duration = playback.durationMs
+    val played = seekFraction(positionMs, duration)
+    val buffered = seekFraction(playback.bufferedMs, duration)
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .pointerInput(duration) {
+                detectTapGestures { pos ->
+                    if (duration > 0 && size.width > 0) {
+                        onScrubEnd((pos.x / size.width * duration).toLong().coerceIn(0L, duration))
+                    }
+                }
+            }
+            .pointerInput(duration) {
+                var target = 0L
+                detectHorizontalDragGestures(
+                    onDragStart = { pos ->
+                        if (duration > 0 && size.width > 0) {
+                            target = (pos.x / size.width * duration).toLong().coerceIn(0L, duration)
+                            onScrub(target)
+                        }
+                    },
+                    onDragEnd = { if (duration > 0) onScrubEnd(target) },
+                    onDragCancel = { if (duration > 0) onScrubEnd(target) },
+                    onHorizontalDrag = { change, _ ->
+                        if (duration > 0 && size.width > 0) {
+                            change.consume()
+                            target = (change.position.x / size.width * duration).toLong().coerceIn(0L, duration)
+                            onScrub(target)
+                        }
+                    },
+                )
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.25f)))
+        if (played != null && buffered != null) {
+            Box(Modifier.fillMaxWidth(buffered).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.45f)))
+            Box(Modifier.fillMaxWidth(played).height(4.dp).clip(RoundedCornerShape(2.dp)).background(AppColors.Accent))
+            Box(
+                Modifier
+                    .offset(x = maxWidth * played - 9.dp)
+                    .size(18.dp)
                     .clip(CircleShape)
                     .background(AppColors.Accent),
             )

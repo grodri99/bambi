@@ -334,14 +334,16 @@ Necesitas **JDK 17** y el **Android SDK** (API 37; Gradle 9 y AGP 9). El decodif
 2. Compila:
 
    ```bash
-   ./gradlew assembleDebug     # "Bambi (pruebas)": se instala al lado de la normal, con sus propios datos
-   ./gradlew assembleRelease   # "Bambi"
+   ./gradlew assembleTvDebug       # Android TV, "Bambi (pruebas)": se instala al lado de la normal, con sus propios datos
+   ./gradlew assembleTvRelease     # Android TV, "Bambi"
+   ./gradlew assembleMobileDebug   # móvil y tablet (táctil), ver docs/MOVIL.md
+   ./gradlew assembleMobileRelease
    ```
 
 3. Instala y, para que vaya fluida desde el primer momento, precompila con el perfil de arranque:
 
    ```bash
-   adb install -r app/build/outputs/apk/release/app-release.apk
+   adb install -r app/build/outputs/apk/tv/release/app-tv-release.apk
    adb shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE \
        com.shieldstream.tv/androidx.profileinstaller.ProfileInstallReceiver
    adb shell cmd package compile -m speed-profile -f com.shieldstream.tv

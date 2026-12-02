@@ -4,9 +4,13 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -20,6 +24,7 @@ import com.shieldstream.tv.domain.TraktRepository
 import com.shieldstream.tv.domain.UpdateRepository
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.LocalLightweightUi
+import com.shieldstream.tv.ui.theme.LocalTouchUi
 import com.shieldstream.tv.ui.theme.LocalSoftBackdrops
 import com.shieldstream.tv.ui.theme.LocalHighResBackdrops
 import com.shieldstream.tv.ui.theme.ShieldStreamTheme
@@ -61,6 +66,7 @@ class MainActivity : ComponentActivity() {
         StartupTrace.mark("Activity.onCreate")
         super.onCreate(savedInstanceState)
         StartupTrace.mark("Activity inyectada")
+        enterImmersiveMode()
         if (savedInstanceState == null) {
             watchNextRequest.value = parseWatchNextRequest(intent)
         }
@@ -77,20 +83,24 @@ class MainActivity : ComponentActivity() {
                 LocalLightweightUi provides lightweightUi,
                 LocalSoftBackdrops provides softBackdrops,
                 LocalHighResBackdrops provides highResBackdrops,
+                LocalTouchUi provides BuildConfig.MOBILE_UI,
             ) {
                 ShieldStreamTheme {
-                    AppNavHost(
-                        holder = holder,
-                        onExit = { finish() },
-                        watchNextRequest = watchNextRequest,
-                        resumeIntro = resumeIntro,
-                        onResumeIntroDone = { done -> if (resumeIntro.value == done) resumeIntro.value = null },
-                        onWatchNextHandled = { handled ->
-                            if (watchNextRequest.value?.requestedAtNs == handled.requestedAtNs) {
-                                watchNextRequest.value = null
-                            }
-                        },
-                    )
+                    val content: @Composable () -> Unit = {
+                        AppNavHost(
+                            holder = holder,
+                            onExit = { finish() },
+                            watchNextRequest = watchNextRequest,
+                            resumeIntro = resumeIntro,
+                            onResumeIntroDone = { done -> if (resumeIntro.value == done) resumeIntro.value = null },
+                            onWatchNextHandled = { handled ->
+                                if (watchNextRequest.value?.requestedAtNs == handled.requestedAtNs) {
+                                    watchNextRequest.value = null
+                                }
+                            },
+                        )
+                    }
+                    if (BuildConfig.MOBILE_UI) MobileDensityScale(content) else content()
                 }
             }
         }
@@ -103,6 +113,28 @@ class MainActivity : ComponentActivity() {
         val gate = IntroKeyGate.onKey ?: return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_UP) gate()
         return true
+    }
+
+    // En móvil/tablet no hay mando: tocar salta la intro, igual que OK/Atrás en la tele.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val gate = IntroKeyGate.onKey ?: return super.dispatchTouchEvent(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_UP) gate()
+        return true
+    }
+
+    // La app móvil va a pantalla completa (sin barra de estado ni de navegación); se muestran al deslizar desde el borde.
+    private fun enterImmersiveMode() {
+        if (!BuildConfig.MOBILE_UI) return
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) enterImmersiveMode()
     }
 
     override fun onStop() {

@@ -23,7 +23,8 @@ object AppModule {
     fun provideAppVersion(): AppVersion =
         AppVersion(
             name = BuildConfig.VERSION_NAME,
-            isDebug = BuildConfig.DEBUG || BuildConfig.APPLICATION_ID.endsWith(".debug"),
+            // La app móvil no se actualiza sola: el actualizador descargaría el APK de Android TV (otro paquete).
+            isDebug = BuildConfig.DEBUG || BuildConfig.APPLICATION_ID.endsWith(".debug") || BuildConfig.MOBILE_UI,
             updateRepo = "grodri99/bambi",
         )
 

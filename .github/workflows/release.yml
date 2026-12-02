@@ -86,16 +86,20 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build release APK and run unit tests
-        run: ./gradlew --no-daemon :app:assembleRelease :core:model:test :core:domain:test testDebugUnitTest
+        run: ./gradlew --no-daemon :app:assembleTvRelease :app:assembleMobileRelease :core:model:test :core:domain:test testDebugUnitTest
 
       - name: Run Android lint
         run: ./gradlew --no-daemon lintDebug
 
-      - name: Prepare Bambi.apk
+      # Bambi.apk es el de Android TV: es el nombre que busca el actualizador de la app de la tele.
+      # Bambi-mobile.apk es la app de móvil y tablet (no se actualiza sola).
+      - name: Prepare Bambi.apk and Bambi-mobile.apk
         run: |
           mkdir -p "$RUNNER_TEMP/release-artifact"
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/release-artifact/Bambi.apk"
+          cp app/build/outputs/apk/tv/release/app-tv-release.apk "$RUNNER_TEMP/release-artifact/Bambi.apk"
+          cp app/build/outputs/apk/mobile/release/app-mobile-release.apk "$RUNNER_TEMP/release-artifact/Bambi-mobile.apk"
           test -s "$RUNNER_TEMP/release-artifact/Bambi.apk"
+          test -s "$RUNNER_TEMP/release-artifact/Bambi-mobile.apk"
 
       - name: Prepare curated release notes
         run: |
@@ -110,7 +114,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$RELEASE_TAG" "$RUNNER_TEMP/release-artifact/Bambi.apk" \
+          gh release create "$RELEASE_TAG" \
+            "$RUNNER_TEMP/release-artifact/Bambi.apk" \
+            "$RUNNER_TEMP/release-artifact/Bambi-mobile.apk" \
             --repo "$GITHUB_REPOSITORY" \
             --title "Bambi ${RELEASE_TAG#v}" \
             --notes-file "$RUNNER_TEMP/release-notes.md" \
