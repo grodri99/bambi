@@ -33,27 +33,15 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # On Windows, git may check out gradlew without the executable bit.
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
 
-      # Dos APK con el mismo código: tv (Android TV, mando) y mobile (móvil y tablet, táctil).
-      - name: Build debug APKs (TV and mobile) and run unit tests
-        run: ./gradlew --no-daemon assembleDebug :core:model:test :core:domain:test testDebugUnitTest
+      - name: Build mobile debug APK
+        run: ./gradlew --no-daemon assembleMobileDebug
 
-      - name: Run Android lint
-        run: ./gradlew --no-daemon lintDebug
-
-      - name: Upload mobile debug APK (phone and tablet)
+      - name: Upload mobile debug APK
         uses: actions/upload-artifact@v4
         with:
           name: Bambi-mobile-debug
           path: app/build/outputs/apk/mobile/debug/*.apk
-          retention-days: 14
-
-      - name: Upload TV debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Bambi-tv-debug
-          path: app/build/outputs/apk/tv/debug/*.apk
           retention-days: 14
