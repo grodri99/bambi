@@ -30,6 +30,7 @@ import com.shieldstream.tv.ui.component.TopBar
 import com.shieldstream.tv.ui.component.TopTab
 import com.shieldstream.tv.ui.component.downloadIndicatorState
 import com.shieldstream.tv.ui.component.onBackKey
+import com.shieldstream.tv.ui.theme.LocalTouchUi
 
 @Composable
 fun MainScreen(
@@ -46,6 +47,7 @@ fun MainScreen(
     profileImage: String? = null,
     onSwitchProfile: () -> Unit = {},
 ) {
+    val touchUi = LocalTouchUi.current
     var tab by rememberSaveable { mutableStateOf(TopTab.HOME) }
     var category by rememberSaveable { mutableStateOf<Category?>(null) }
     var focusMenuAfterSwitch by remember { mutableStateOf(false) }
@@ -67,6 +69,7 @@ fun MainScreen(
         TopBar(
             selected = tab,
             onSelect = { selected ->
+                category = null
                 if (selected != tab) {
                     tab = selected
                     focusMenuAfterSwitch = selected != TopTab.SEARCH && selected != TopTab.MY_LIST && selected != TopTab.EPISODES
@@ -89,16 +92,34 @@ fun MainScreen(
         showExitConfirmation = !showExitConfirmation
     }
 
+    // Táctil: el gesto Atrás del sistema no llega como tecla, así que se atiende aquí.
+    // Categoría abierta (Aclamadas, Clásicas…) → vuelve al Inicio; otra pestaña → vuelve a Inicio.
+    BackHandler(enabled = touchUi && category != null) { category = null }
+    BackHandler(enabled = touchUi && category == null && tab != TopTab.HOME) { tab = TopTab.HOME }
+
     val saveable = rememberSaveableStateHolder()
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val openCategory = category
         when {
-            openCategory != null -> CategoryScreen(
-                category = openCategory,
-                filter = filter,
-                onItemClick = onOpenItem,
-                onBack = { category = null },
-            )
+            openCategory != null -> {
+                val categoryContent: @Composable () -> Unit = {
+                    CategoryScreen(
+                        category = openCategory,
+                        filter = filter,
+                        onItemClick = onOpenItem,
+                        onBack = { category = null },
+                    )
+                }
+                if (touchUi) {
+                    // Táctil: se mantiene la barra superior para poder volver a cualquier pestaña.
+                    Column(Modifier.fillMaxSize()) {
+                        topBar(Modifier)
+                        Box(Modifier.fillMaxWidth().weight(1f)) { categoryContent() }
+                    }
+                } else {
+                    categoryContent()
+                }
+            }
             tab == TopTab.SEARCH || tab == TopTab.MY_LIST || tab == TopTab.EPISODES -> {
                 Column(Modifier.fillMaxSize().onBackKey(enabled = !topBarFocused) { focusTopBar() }) {
                     topBar(Modifier)

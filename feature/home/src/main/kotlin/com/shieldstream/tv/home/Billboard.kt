@@ -13,6 +13,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import com.shieldstream.tv.ui.theme.LocalTouchUi
+import kotlin.math.abs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,7 +102,10 @@ internal fun FeaturedCarousel(
     onOpen: (CatalogItem) -> Unit,
     trailersEnabled: Boolean,
     modifier: Modifier = Modifier,
+    /** Solo en táctil: deslizar hacia arriba sobre la portada baja a las filas. */
+    onSwipeUp: (() -> Unit)? = null,
 ) {
+    val touchUi = LocalTouchUi.current
     var index by rememberSaveable { mutableIntStateOf(0) }
     if (index >= items.size) index = 0
     var focused by remember { mutableStateOf(false) }
@@ -152,7 +159,34 @@ internal fun FeaturedCarousel(
                     else -> false
                 }
             }
-            .tvClickable { onOpen(current.item) },
+            .tvClickable { onOpen(current.item) }
+            // Táctil: arrastrar NO es pulsar. Arriba = ir a las filas; a los lados = otro destacado.
+            // Va después del clic (más "dentro") para que al arrastrar consuma el gesto y no se abra el título.
+            .then(
+                if (!touchUi) Modifier else Modifier.pointerInput(items.size) {
+                    var dx = 0f
+                    var dy = 0f
+                    detectDragGestures(
+                        onDragStart = {
+                            dx = 0f
+                            dy = 0f
+                        },
+                        onDragEnd = {
+                            val threshold = 48.dp.toPx()
+                            if (abs(dy) > abs(dx) && dy < -threshold) {
+                                onSwipeUp?.invoke()
+                            } else if (abs(dx) > abs(dy) && abs(dx) > threshold && items.size > 1) {
+                                index = if (dx < 0) (index + 1) % items.size else (index - 1 + items.size) % items.size
+                            }
+                        },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            dx += dragAmount.x
+                            dy += dragAmount.y
+                        },
+                    )
+                },
+            ),
     ) {
         Crossfade(targetState = current, animationSpec = tween(500), label = "featured") { featured ->
             FeaturedSlide(featured, trailerKey = trailerKey.takeIf { featured.item.key == current.item.key })

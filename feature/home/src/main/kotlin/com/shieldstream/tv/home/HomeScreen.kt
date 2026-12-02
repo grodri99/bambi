@@ -1,6 +1,8 @@
 package com.shieldstream.tv.home
 
+import androidx.activity.compose.BackHandler
 import com.shieldstream.tv.ui.theme.AppSpacing
+import com.shieldstream.tv.ui.theme.LocalTouchUi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -180,6 +182,12 @@ private fun HomeContent(
     }
     LaunchedEffect(parkingFocus) {
         if (parkingFocus) runCatching { parkingRequester.requestFocus() }
+    }
+    // Táctil: el gesto Atrás del sistema (no llega como tecla) vuelve de las filas a la portada.
+    val touchUi = LocalTouchUi.current
+    BackHandler(enabled = touchUi && inRows) {
+        topFocus = if (featured.isNotEmpty()) TopFocus.HERO else TopFocus.CHIPS
+        switchView { inRows = false }
     }
     Box(
         Modifier

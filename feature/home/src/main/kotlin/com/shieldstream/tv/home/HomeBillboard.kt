@@ -1,6 +1,7 @@
 package com.shieldstream.tv.home
 
 import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.LocalTouchUi
 import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
@@ -76,6 +77,7 @@ internal fun Billboard(
     preferTopBarFocus: Boolean,
     onTopBarFocusConsumed: () -> Unit,
 ) {
+    val touchUi = LocalTouchUi.current
     val heroRequester = remember { FocusRequester() }
     val chipsRequester = remember { FocusRequester() }
     var topBarFocused by remember { mutableStateOf(false) }
@@ -102,6 +104,7 @@ internal fun Billboard(
                 items = featured,
                 onOpen = onItemClick,
                 trailersEnabled = trailersEnabled,
+                onSwipeUp = if (touchUi) onEnterRows else null,
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(heroRequester)
