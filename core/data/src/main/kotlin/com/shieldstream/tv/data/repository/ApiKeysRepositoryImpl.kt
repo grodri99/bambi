@@ -74,8 +74,9 @@ class ApiKeysRepositoryImpl @Inject constructor(
                 ApiService.SUBDL -> checkSubDl(key)
                 ApiService.AIOSTREAMS -> checkAioStreams(key)
                 ApiService.ALLDEBRID -> checkAllDebrid(key)
-                ApiService.TORBOX, ApiService.PREMIUMIZE,
-                ApiService.DEBRID_LINK, ApiService.OFFCLOUD -> checkViaTorrentio(service, key)
+                // TorBox se comprueba con su propia API (Bambi ya resuelve con ella), no a través de Torrentio.
+                ApiService.TORBOX -> checkTorBox(key)
+                ApiService.PREMIUMIZE, ApiService.DEBRID_LINK, ApiService.OFFCLOUD -> checkViaTorrentio(service, key)
             }
         }.getOrElse { describe(it) }
     }
@@ -126,6 +127,41 @@ class ApiKeysRepositoryImpl @Inject constructor(
             texts.get(StringsR.string.data_no_premium, user.username)
         }
         return KeyCheck.Valid(detail)
+    }
+
+    /** Cuenta de TorBox (`/user/me`): usuario y días de suscripción que quedan, como con Real-Debrid y AllDebrid. */
+    private fun checkTorBox(key: String): KeyCheck {
+        val request = Request.Builder()
+            .url("https://api.torbox.app/v1/api/user/me")
+            .header("Authorization", "Bearer $key")
+            .header("User-Agent", "Bambi")
+            .build()
+        http.client.newCall(request).execute().use { response ->
+            if (response.code == 401 || response.code == 403) return KeyCheck.Invalid(texts.get(StringsR.string.data_invalid_key))
+            val json = runCatching { Json.parseToJsonElement(response.body?.string().orEmpty()).jsonObject }.getOrNull()
+                ?: return KeyCheck.Invalid(texts.get(StringsR.string.data_service_http_error, response.code))
+            if (json["success"]?.jsonPrimitive?.booleanOrNull != true) {
+                val error = json["error"]?.jsonPrimitive?.contentOrNull
+                return KeyCheck.Invalid(
+                    if (error in setOf("BAD_TOKEN", "AUTH_ERROR", "NO_AUTH")) texts.get(StringsR.string.data_invalid_key)
+                    else json["detail"]?.jsonPrimitive?.contentOrNull ?: texts.get(StringsR.string.data_couldn_t_verify),
+                )
+            }
+            val user = json["data"] as? kotlinx.serialization.json.JsonObject
+                ?: return KeyCheck.Invalid(texts.get(StringsR.string.data_couldn_t_verify))
+            val name = user["email"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: DebridService.TORBOX.title
+            val plan = user["plan"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+            val expiresAt = TorBoxDates.parseMillis(user["premium_expires_at"]?.jsonPrimitive?.contentOrNull)
+            val daysLeft = expiresAt?.let { ((it - System.currentTimeMillis()) / 86_400_000L).coerceAtLeast(0) }
+            val detail = if (plan > 0 && daysLeft != null && daysLeft > 0) {
+                texts.get(StringsR.string.data_premium_days_left, name, daysLeft.toInt())
+            } else if (plan > 0) {
+                texts.get(StringsR.string.data_subscription_active, name)
+            } else {
+                texts.get(StringsR.string.data_no_premium, name)
+            }
+            return KeyCheck.Valid(detail)
+        }
     }
 
     private suspend fun checkViaTorrentio(service: ApiService, key: String): KeyCheck {
@@ -186,4 +222,23 @@ class ApiKeysRepositoryImpl @Inject constructor(
     }
 
     private val ApiService.storeKey: String get() = TokenStore.keyNameFor(this)
+}
+
+/** Fechas de TorBox ("2027-01-10T12:00:00Z", con o sin fracciones de segundo y con zona horaria). */
+internal object TorBoxDates {
+    private val ISO = Regex("""^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?$""")
+
+    fun parseMillis(raw: String?): Long? {
+        val match = ISO.matchEntire(raw?.trim() ?: return null) ?: return null
+        val base = runCatching {
+            java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+                .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+                .parse(match.groupValues[1])?.time
+        }.getOrNull() ?: return null
+        val zone = match.groupValues[2]
+        if (zone.isEmpty() || zone == "Z") return base
+        val digits = zone.substring(1).replace(":", "")
+        val offsetMs = (digits.take(2).toLong() * 60 + digits.drop(2).toLong()) * 60_000L
+        return if (zone[0] == '+') base - offsetMs else base + offsetMs
+    }
 }

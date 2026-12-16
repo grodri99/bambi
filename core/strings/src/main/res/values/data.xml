@@ -88,6 +88,7 @@
     <string name="data_dns_resolve_failed">Couldn\'t resolve %1$s (not even via DNS-over-HTTPS)</string>
     <string name="data_zip_episode_mismatch">The zip doesn\'t identify episode %1$sx%2$s</string>
     <string name="data_premium_days_left">%1$s · Premium: %2$d days left</string>
+    <string name="data_subscription_active">%1$s · Subscription active</string>
     <string name="data_no_premium">%1$s · no Premium</string>
     <string name="data_torrentio_no_links">Torrentio returned no %1$s links. Try again later.</string>
     <string name="data_test_sources">Connected · %1$d test sources</string>
