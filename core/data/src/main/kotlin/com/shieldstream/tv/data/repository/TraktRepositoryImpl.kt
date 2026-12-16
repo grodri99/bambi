@@ -16,6 +16,12 @@ import com.shieldstream.tv.domain.TraktCredentials
 import com.shieldstream.tv.domain.TraktDeviceCode
 import com.shieldstream.tv.domain.TraktRatingTarget
 import com.shieldstream.tv.domain.TraktRepository
+import kotlinx.serialization.json.add
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.shieldstream.tv.domain.TraktPersonalList
+import com.shieldstream.tv.domain.TraktListsRepository
 import com.shieldstream.tv.domain.WatchProgressRepository
 import com.shieldstream.tv.model.WatchProgress
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -58,7 +64,7 @@ class TraktRepositoryImpl @Inject constructor(
     private val cleanup: ProfileDataCleaner,
     private val json: Json,
     private val texts: Texts,
-) : TraktRepository {
+) : TraktRepository, TraktListsRepository {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
@@ -69,6 +75,9 @@ class TraktRepositoryImpl @Inject constructor(
     private val playbackIds = ConcurrentHashMap<String, Long>()
     @Volatile private var lastSyncAttempt = 0L
 
+    private val _lists = MutableStateFlow(readLists(profiles.active.value.id))
+    override val lists: StateFlow<List<TraktPersonalList>> = _lists.asStateFlow()
+
     override val isConfigured: Boolean get() = credentials.isConfigured
     override val isConnected: Boolean get() = session(profiles.active.value.id) != null
 
@@ -76,6 +85,7 @@ class TraktRepositoryImpl @Inject constructor(
         scope.launch {
             profiles.active.distinctUntilChangedBy { it.id }.drop(1).collect {
                 playbackIds.clear()
+                _lists.value = readLists(it.id)
                 syncActive(force = true)
             }
         }
@@ -155,6 +165,8 @@ class TraktRepositoryImpl @Inject constructor(
             }
         }
         forget(profileId)
+        syncPrefs.edit().remove(listsKey(profileId)).apply()
+        if (profiles.active.value.id == profileId) _lists.value = emptyList()
     }
 
     override suspend fun recommendations(profileId: String, type: MediaType, limit: Int): List<String> {
@@ -287,7 +299,16 @@ class TraktRepositoryImpl @Inject constructor(
         val listAdded = remoteList.filter { it.key !in localList }
         val listGone = localList.filter { it in previousList && it !in remoteListKeys }
 
+        // Listas personales: si fallan, se queda lo que había y el resto de la sincronización sigue.
+        val personalLists = runCatching { fetchPersonalLists(token) }
+            .onFailure { Log.w(TAG, "Listas personales: ${it.message}") }
+            .getOrNull()
+
         if (profiles.active.value.id != profileId) return
+        if (personalLists != null) {
+            _lists.value = personalLists
+            syncPrefs.edit().putString(listsKey(profileId), encodeLists(personalLists)).apply()
+        }
         progress.importRemote(incoming)
         progress.removeRemote(gone)
         myList.importRemote(listAdded, listGone)
@@ -336,6 +357,72 @@ class TraktRepositoryImpl @Inject constructor(
             page++
         }
         return all
+    }
+
+    /** Listas personales del usuario con sus películas y series (temporadas, episodios y personas no). */
+    private suspend fun fetchPersonalLists(token: String): List<TraktPersonalList> {
+        val response = client.get("/users/me/lists", token)
+        if (!response.ok) throw TraktHttpException(response.code)
+        return (response.body as? JsonArray).orEmpty().mapNotNull { element ->
+            val list = element as? JsonObject ?: return@mapNotNull null
+            val id = list.obj("ids")?.long("trakt") ?: return@mapNotNull null
+            val name = list.string("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val entries = getAllPages("/users/me/lists/$id/items/movie,show", LIST_ITEMS_PAGE_LIMIT, token)
+                .mapNotNull { item ->
+                    val o = item as? JsonObject ?: return@mapNotNull null
+                    val listedAt = TraktClient.parseDate(o.string("listed_at")) ?: 0L
+                    o.obj("movie")?.obj("ids")?.int("tmdb")?.let { return@mapNotNull MyListEntry(MediaType.MOVIE, it.toString(), listedAt) }
+                    o.obj("show")?.obj("ids")?.int("tmdb")?.let { MyListEntry(MediaType.TV, it.toString(), listedAt) }
+                }
+                .distinctBy { it.key }
+            TraktPersonalList(id, name, entries)
+        }.take(MAX_PERSONAL_LISTS)
+    }
+
+    private fun listsKey(profileId: String) = "lists_$profileId"
+
+    private fun readLists(profileId: String): List<TraktPersonalList> =
+        runCatching { decodeLists(syncPrefs.getString(listsKey(profileId), null)) }.getOrDefault(emptyList())
+
+    private fun encodeLists(lists: List<TraktPersonalList>): String = buildJsonArray {
+        lists.forEach { list ->
+            add(
+                buildJsonObject {
+                    put("id", list.id)
+                    put("name", list.name)
+                    put(
+                        "entries",
+                        buildJsonArray {
+                            list.entries.forEach { e ->
+                                add(
+                                    buildJsonObject {
+                                        put("type", e.type.name)
+                                        put("id", e.id)
+                                        put("at", e.addedAt)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                },
+            )
+        }
+    }.toString()
+
+    private fun decodeLists(raw: String?): List<TraktPersonalList> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return (json.parseToJsonElement(raw) as? JsonArray).orEmpty().mapNotNull { element ->
+            val o = element as? JsonObject ?: return@mapNotNull null
+            TraktPersonalList(
+                id = o.long("id") ?: return@mapNotNull null,
+                name = o.string("name") ?: return@mapNotNull null,
+                entries = o.array("entries").mapNotNull { e ->
+                    val eo = e as? JsonObject ?: return@mapNotNull null
+                    val type = runCatching { MediaType.valueOf(eo.string("type").orEmpty()) }.getOrNull() ?: return@mapNotNull null
+                    MyListEntry(type, eo.string("id") ?: return@mapNotNull null, eo.long("at") ?: 0L)
+                },
+            )
+        }
     }
 
     private inline fun addWatched(
@@ -667,9 +754,11 @@ class TraktRepositoryImpl @Inject constructor(
         const val WATCHED_SHOWS_PAGE_LIMIT = 100 // extended=progress está limitado a 100
         const val WATCHLIST_PAGE_LIMIT = 250
         const val MAX_PAGES = 400
+        const val LIST_ITEMS_PAGE_LIMIT = 250
+        const val MAX_PERSONAL_LISTS = 20
 
         /** Sube cuando cambia cómo se descargan los vistos y hay que forzar una resincronización. */
-        const val WATCHED_SCHEMA = 2
+        const val WATCHED_SCHEMA = 3 // 3: listas personales
     }
 }
 

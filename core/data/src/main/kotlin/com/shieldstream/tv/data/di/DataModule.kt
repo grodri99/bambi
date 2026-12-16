@@ -108,6 +108,10 @@ abstract class DataModule {
 
     @Binds
     @Singleton
+    abstract fun bindTraktListsRepository(impl: TraktRepositoryImpl): com.shieldstream.tv.domain.TraktListsRepository
+
+    @Binds
+    @Singleton
     abstract fun bindUpdateRepository(impl: UpdateRepositoryImpl): UpdateRepository
 
     @Binds

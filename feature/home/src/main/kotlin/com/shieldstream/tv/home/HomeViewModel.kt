@@ -10,6 +10,8 @@ import com.shieldstream.tv.domain.EpisodeReleaseRepository
 import com.shieldstream.tv.domain.EpisodeTrackingRepository
 import com.shieldstream.tv.domain.SettingsRepository
 import com.shieldstream.tv.domain.MyListRepository
+import com.shieldstream.tv.domain.TraktListsRepository
+import com.shieldstream.tv.domain.TraktPersonalList
 import com.shieldstream.tv.domain.ProfileRepository
 import com.shieldstream.tv.domain.TraktRepository
 import com.shieldstream.tv.domain.NewEpisodes
@@ -99,6 +101,7 @@ class HomeViewModel @Inject constructor(
     private val trakt: TraktRepository,
     private val texts: Texts,
     private val preloader: HomePreloader,
+    private val traktLists: TraktListsRepository,
 ) : ViewModel() {
 
     val kidsProfile: Boolean = profiles.active.value.kids
@@ -126,8 +129,11 @@ class HomeViewModel @Inject constructor(
 
     private val recommendationRows = MutableStateFlow<List<CatalogRow>>(emptyList())
 
-    private val trailingRows = combine(myListRows, recommendationRows) { listRow, recommendationRow ->
-        listRow?.plus(recommendationRow)
+    /** Listas personales de Trakt, una fila por lista, justo debajo de «Mi lista». */
+    private val traktListRows = MutableStateFlow<List<CatalogRow>>(emptyList())
+
+    private val trailingRows = combine(myListRows, traktListRows, recommendationRows) { listRow, traktRows, recommendationRow ->
+        listRow?.plus(traktRows)?.plus(recommendationRow)
     }
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -237,6 +243,25 @@ class HomeViewModel @Inject constructor(
                 .distinctUntilChanged()
                 .mapLatest { entries -> listOfNotNull(buildMyListRow(entries)) }
                 .collect { myListRows.value = it }
+        }
+        viewModelScope.launch {
+            combine(homeRowQuery, traktLists.lists) { rowQuery, lists ->
+                if (kidsProfile) return@combine emptyList()
+                lists.map { list ->
+                    list.copy(
+                        entries = list.entries.filter {
+                            when (rowQuery.filter) {
+                                HomeFilter.ALL -> true
+                                HomeFilter.MOVIES -> it.type == MediaType.MOVIE
+                                HomeFilter.TV -> it.type == MediaType.TV
+                            }
+                        }.take(rowQuery.maxItems),
+                    )
+                }.filter { it.entries.isNotEmpty() }
+            }
+                .distinctUntilChanged()
+                .mapLatest { lists -> lists.mapNotNull { buildTraktListRow(it) } }
+                .collect { traktListRows.value = it }
         }
         viewModelScope.launch {
             combine(
@@ -434,6 +459,14 @@ class HomeViewModel @Inject constructor(
         )
     }
 
+    private suspend fun buildTraktListRow(list: TraktPersonalList): CatalogRow? {
+        val items = list.entries.mapConcurrent(concurrency = 4) { e ->
+            withTimeoutOrNull(5_000) { runCatching { catalogRepository.getItem(e.type, e.id) }.getOrNull() }
+        }.filterNotNull()
+        if (items.isEmpty()) return null
+        return CatalogRow(id = "$TRAKT_LIST_ROW_PREFIX${list.id}", title = list.name, items = items)
+    }
+
     private suspend fun buildRecommendationsRow(query: RecommendationQuery): CatalogRow? {
         Log.d(
             TAG,
@@ -539,6 +572,7 @@ class HomeViewModel @Inject constructor(
         const val NEW_EPISODES_ROW_ID = "new_episodes"
         const val UP_NEXT_ROW_ID = "up_next"
         const val MY_LIST_ROW_ID = "my_list"
+        const val TRAKT_LIST_ROW_PREFIX = "trakt_list_"
         const val RECOMMENDATIONS_ROW_ID = "recommended_for_you"
     }
 
