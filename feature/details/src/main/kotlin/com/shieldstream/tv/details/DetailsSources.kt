@@ -128,23 +128,25 @@ internal fun SourcesPanel(
     val pending = (state.sources as? SourcesState.Ready)?.pending.orEmpty()
     // El buscador de castellano reparte sus fuentes en las secciones de cada sitio: no tiene cabecera propia.
     val castellanoSection = localizedStringResource(SourceProvider.CASTELLANO.sectionResource)
+    val addonSection = localizedStringResource(SourceProvider.AIOSTREAMS.sectionResource)
     val unavailable = ((state.sources as? SourcesState.Ready)?.unavailable.orEmpty() +
         pending.associateWith { localizedStringResource(StringsR.string.details_searching) }) - castellanoSection
     val spanishFirst = state.spanishFirst
     val spanishOnly = state.spanishOnly
-    val groups = remember(sources, unavailable, spanishFirst, spanishOnly) {
+    val groups = remember(sources, unavailable, spanishFirst, spanishOnly, addonSection) {
         val byProvider = sources.groupBy { it.provider }
-        (byProvider.keys + unavailable.keys).distinct().sortedBy { order.indexOf(it) }.map { section ->
+        // Cada addon de Stremio va en su sección (con su nombre), en el sitio de «Addon de Stremio».
+        val addonIndex = order.indexOf(addonSection)
+        fun position(section: String): Int = order.indexOf(section).takeIf { it >= 0 }
+            ?: if (byProvider[section].orEmpty().let { l -> l.isNotEmpty() && l.all { it.debrid == section } }) addonIndex else -1
+        (byProvider.keys + unavailable.keys).distinct().sortedBy { position(it) }.map { section ->
             // Mismo orden que "Reproducir" (el que ya trae la lista): nada de reordenar aquí.
             section to byProvider[section].orEmpty()
                 .filter { !spanishOnly || it.advertisesSpanishAudio }
         }
     }
+    // Todas las secciones empiezan plegadas: se ve de un vistazo qué buscador tiene qué y se abre la que se quiera.
     var open by remember { mutableStateOf(emptySet<String>()) }
-    var autoOpened by remember { mutableStateOf(false) }
-    LaunchedEffect(groups) {
-        if (!autoOpened) groups.firstOrNull { it.second.isNotEmpty() }?.let { open = setOf(it.first); autoOpened = true }
-    }
     LaunchedEffect(sources.isNotEmpty()) {
         if (sources.isNotEmpty()) {
             withFrameNanos { }

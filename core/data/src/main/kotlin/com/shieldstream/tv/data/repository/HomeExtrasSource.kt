@@ -52,7 +52,7 @@ class HomeExtrasSource @Inject constructor(
 
     suspend fun featured(filter: HomeFilter): List<FeaturedItem> {
         val week = weekKey()
-        val prefKey = "week_${filter.name}"
+        val prefKey = "week2_${filter.name}" // 2: sin títulos con fecha futura
         val picks = readPicks(prefs.getString(prefKey, null), week) ?: choosePicks(filter).also { picks ->
             if (picks.isNotEmpty()) prefs.edit().putString(prefKey, writePicks(week, picks)).apply()
         }
@@ -120,6 +120,8 @@ class HomeExtrasSource @Inject constructor(
                 }
             }
             .distinctBy { it.media_type + it.id }
+            // Nada que aún no haya salido: en portada solo lo que se puede poner ya (o en breve, si está en cines).
+            .filter { (it.release_date ?: it.first_air_date).orEmpty().let { d -> d.isBlank() || d <= isoDate(Date()) } }
         if (trending.isEmpty()) return emptyList()
 
         val today = isoDate(Date())
@@ -150,6 +152,17 @@ class HomeExtrasSource @Inject constructor(
         return picks.take(5)
     }
 
+    /**
+     * Primer estreno en casa de una película (digital, físico o TV: tipos 4, 5 y 6 de TMDB) en cualquier país. Sin
+     * ninguno, solo está en cines (o ni eso): no se puede ver todavía.
+     */
+    private fun homeReleaseDate(dates: com.shieldstream.tv.network.dto.TmdbReleaseDatesDto?): String =
+        dates?.results.orEmpty()
+            .flatMap { it.release_dates }
+            .filter { it.type in 4..6 && it.release_date.length >= 10 }
+            .minOfOrNull { it.release_date.take(10) }
+            ?: CatalogItem.NOT_AT_HOME_YET
+
     private suspend fun loadFeatured(pick: Pick): FeaturedItem? {
         return if (pick.type == MediaType.MOVIE) loadFeaturedMovie(pick) else loadFeaturedSeries(pick)
     }
@@ -168,6 +181,7 @@ class HomeExtrasSource @Inject constructor(
                 year = d.release_date?.take(4)?.toIntOrNull(),
                 rating = d.vote_average.toFloat(),
                 genres = d.genres.map { it.name },
+                releaseDate = homeReleaseDate(d.release_dates),
             ),
             badge = pick.badge,
             logoUrl = pickLogo(d.images),
@@ -193,6 +207,7 @@ class HomeExtrasSource @Inject constructor(
                 year = d.first_air_date?.take(4)?.toIntOrNull(),
                 rating = d.vote_average.toFloat(),
                 genres = d.genres.map { it.name },
+                releaseDate = d.first_air_date?.takeIf { it.isNotBlank() },
             ),
             badge = pick.badge,
             logoUrl = pickLogo(d.images),

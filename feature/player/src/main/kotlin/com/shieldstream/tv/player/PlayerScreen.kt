@@ -118,6 +118,21 @@ fun PlayerScreen(
     val skipPrompt by viewModel.skipPrompt.collectAsStateWithLifecycle()
     val texts = rememberTexts()
     LaunchedEffect(Unit) { viewModel.goNext.collect { onBack() } }
+    val externalContext = LocalContext.current
+    LaunchedEffect(Unit) {
+        viewModel.openExternally.collect { ext ->
+            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                .setDataAndType(android.net.Uri.parse(ext.url), "video/*")
+                .putExtra("title", ext.title)
+                .putExtra("position", ext.positionMs.toInt()) // VLC / MX Player
+                .putExtra("return_result", false)
+            val chooser = android.content.Intent.createChooser(intent, ext.title)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { externalContext.startActivity(chooser) }
+                .onFailure { android.util.Log.w("PlayerScreen", "Sin reproductor externo: ${it.message}") }
+            onBack()
+        }
+    }
     LaunchedEffect(Unit) { viewModel.backToSources.collect { onBack() } }
     LaunchedEffect(Unit) {
         viewModel.sleepTimerFinished.collect {

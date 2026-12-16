@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 import com.shieldstream.tv.model.Lang
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
+import com.shieldstream.tv.domain.SearchRanking
 import com.shieldstream.tv.domain.StreamResults
 import android.util.Log
 import com.shieldstream.tv.domain.CatalogRepository
@@ -157,12 +158,26 @@ class CatalogRepositoryImpl @Inject constructor(
     private suspend fun cachedFeatured(baseKey: String, load: suspend () -> List<FeaturedItem>): List<FeaturedItem> =
         cachedHome(baseKey, { c, k -> c.readFeatured(k) }, { c, k, v -> c.writeFeatured(k, v) }, load)
 
-    override suspend fun getFeatured(filter: HomeFilter): List<FeaturedItem> =
-        if (kids) cachedFeatured("featured_kids_${filter.name}") { extras.kidsFeatured(filter) }
+    override suspend fun getFeatured(filter: HomeFilter): List<FeaturedItem> {
+        val featured = if (kids) cachedFeatured("featured_kids_${filter.name}") { extras.kidsFeatured(filter) }
         else cachedFeatured("featured_${filter.name}") { extras.featured(filter) }
+        if (!settings.onlyReleasedEnabled) return featured
+        val today = todayIso()
+        return featured.filter { it.item.isReleased(today) }
+    }
 
     override suspend fun getCategoryRows(category: Category, filter: HomeFilter): List<CatalogRow> =
-        if (kids && category !in Category.KIDS_SAFE) emptyList() else extras.categoryRows(category, filter)
+        if (kids && category !in Category.KIDS_SAFE) emptyList() else extras.categoryRows(category, filter).onlyReleased()
+
+    /** Quita lo que aún no se puede ver (Ajustes → «Solo lo ya estrenado»); la caché guarda todo y se filtra aquí. */
+    private fun List<CatalogRow>.onlyReleased(): List<CatalogRow> {
+        if (!settings.onlyReleasedEnabled) return this
+        val today = todayIso()
+        return map { row -> row.copy(items = row.items.filter { it.isReleased(today) }) }.filter { it.items.isNotEmpty() }
+    }
+
+    private fun todayIso(): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
 
     private val key: String get() = store.tmdbKey.orEmpty()
 
@@ -179,8 +194,9 @@ class CatalogRepositoryImpl @Inject constructor(
     override suspend fun getHome(filter: HomeFilter, maxItems: Int): List<CatalogRow> {
         // Las páginas que hacen falta para llenar cada fila con el máximo elegido en Ajustes (20 por página).
         val pages = ((maxItems + TMDB_PAGE_SIZE - 1) / TMDB_PAGE_SIZE).coerceIn(1, MAX_HOME_PAGES)
-        return if (kids) cachedRows("home_kids_${filter.name}_p$pages") { loadHome(kidsRowsFor(filter, pages), pages) }
+        val rows = if (kids) cachedRows("home_kids_${filter.name}_p$pages") { loadHome(kidsRowsFor(filter, pages), pages) }
         else cachedRows("home_${filter.name}_p$pages") { loadHome(rowsFor(filter), pages) }
+        return rows.onlyReleased()
     }
 
     private suspend fun loadHome(specs: List<RowSpec>, pages: Int): List<CatalogRow> = coroutineScope {
@@ -250,12 +266,31 @@ class CatalogRepositoryImpl @Inject constructor(
     override suspend fun trending(): List<CatalogItem> =
         if (kids) kidsMovies(mapOf()).take(20)
         else tmdb.trendingAll(key).results.mapNotNull { it.toCatalogItemOrNull() }.filter { it.posterUrl != null }
+            .let { items -> if (settings.onlyReleasedEnabled) todayIso().let { t -> items.filter { it.isReleased(t) } } else items }
 
-    override suspend fun search(query: String): List<CatalogItem> =
-        tmdb.search(key, query).results
+    override suspend fun search(query: String): List<CatalogItem> = coroutineScope {
+        // TMDB solo busca palabras enteras: con "los mi" encuentra "Los novios de mi madre" pero no "Los Minions".
+        // Si la última palabra está a medias, se piden también los títulos de lo escrito antes ("los") y se
+        // quedan los que encajan como prefijo; luego todo se ordena: primero lo que empieza como lo escrito.
+        val tokens = SearchRanking.tokens(query)
+        val head = tokens.dropLast(1).joinToString(" ")
+        val partial = tokens.size >= 2 && tokens.last().length < SearchRanking.PARTIAL_WORD_MAX
+        val full = async { tmdb.search(key, query).results }
+        val completions = if (partial && head.isNotBlank()) {
+            (1..SearchRanking.COMPLETION_PAGES).map { page ->
+                async { runCatching { tmdb.search(key, head, page).results }.getOrDefault(emptyList()) }
+            }
+        } else {
+            emptyList()
+        }
+        val direct = full.await()
+        val completed = completions.awaitAll().flatten().filter { SearchRanking.score(it.title ?: it.name.orEmpty(), tokens) > 0 }
+        SearchRanking.rank(direct + completed, tokens) { it.title ?: it.name.orEmpty() }
+            .distinctBy { it.media_type + it.id }
             .filter { !kids || it.genre_ids.any { g -> g in KIDS_GENRES } }
             .mapNotNull { it.toCatalogItemOrNull() } // descarta personas
             .filter { it.posterUrl != null }
+    }
 
     override suspend fun searchOutsideKids(query: String): List<CatalogItem> {
         if (!kids) return emptyList()

@@ -191,6 +191,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setHighResBackdrops(enabled) }
     }
 
+    val onlyReleased: StateFlow<Boolean> =
+        settings.onlyReleased.stateIn(viewModelScope, SharingStarted.Eagerly, settings.onlyReleasedEnabled)
+
+    fun setOnlyReleased(enabled: Boolean) {
+        viewModelScope.launch { settings.setOnlyReleased(enabled) }
+    }
+
     val billboardTrailers: StateFlow<Boolean> =
         settings.billboardTrailers.stateIn(viewModelScope, SharingStarted.Eagerly, settings.billboardTrailersEnabled)
 
@@ -354,6 +361,27 @@ class SettingsViewModel @Inject constructor(
 
     fun setSwitchFromPickedSource(enabled: Boolean) {
         viewModelScope.launch { settings.setSwitchFromPickedSource(enabled) }
+    }
+
+    val voiceBoost: StateFlow<Int> = settings.voiceBoost.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    fun shiftVoiceBoost(delta: Int) {
+        viewModelScope.launch { settings.setVoiceBoost(Math.floorMod(voiceBoost.value + delta, 3)) }
+    }
+
+    val equalizerPreset: StateFlow<com.shieldstream.tv.model.EqualizerPreset> =
+        settings.equalizerPreset.stateIn(viewModelScope, SharingStarted.Eagerly, com.shieldstream.tv.model.EqualizerPreset.OFF)
+
+    fun shiftEqualizer(delta: Int) {
+        val all = com.shieldstream.tv.model.EqualizerPreset.entries
+        viewModelScope.launch { settings.setEqualizerPreset(all[Math.floorMod(all.indexOf(equalizerPreset.value) + delta, all.size)]) }
+    }
+
+    val externalPlayer: StateFlow<Boolean> = settings.externalPlayer
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setExternalPlayer(enabled: Boolean) {
+        viewModelScope.launch { settings.setExternalPlayer(enabled) }
     }
 
     val softwareAudioDecoding: StateFlow<Boolean> = settings.softwareAudioDecoding

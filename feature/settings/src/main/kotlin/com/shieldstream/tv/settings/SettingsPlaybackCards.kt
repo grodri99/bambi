@@ -160,6 +160,49 @@ internal fun TracksPanelStyleCard(viewModel: SettingsViewModel = hiltViewModel()
 }
 
 @Composable
+internal fun VoiceBoostCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val level by viewModel.voiceBoost.collectAsStateWithLifecycle()
+    CyclingSettingCard(
+        title = localizedStringResource(StringsR.string.settings_voice_boost),
+        hint = localizedStringResource(StringsR.string.settings_voice_boost_hint),
+        value = when (level) {
+            1 -> localizedStringResource(StringsR.string.settings_voice_boost_soft)
+            2 -> localizedStringResource(StringsR.string.settings_voice_boost_strong)
+            else -> localizedStringResource(StringsR.string.settings_off_9847b4)
+        },
+        onShift = viewModel::shiftVoiceBoost,
+    )
+}
+
+@Composable
+internal fun EqualizerCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val preset by viewModel.equalizerPreset.collectAsStateWithLifecycle()
+    CyclingSettingCard(
+        title = localizedStringResource(StringsR.string.settings_equalizer),
+        hint = localizedStringResource(StringsR.string.settings_equalizer_hint),
+        value = when (preset) {
+            com.shieldstream.tv.model.EqualizerPreset.OFF -> localizedStringResource(StringsR.string.settings_off_9847b4)
+            com.shieldstream.tv.model.EqualizerPreset.VOICES -> localizedStringResource(StringsR.string.settings_eq_voices)
+            com.shieldstream.tv.model.EqualizerPreset.NIGHT -> localizedStringResource(StringsR.string.settings_eq_night)
+            com.shieldstream.tv.model.EqualizerPreset.BASS -> localizedStringResource(StringsR.string.settings_eq_bass)
+            com.shieldstream.tv.model.EqualizerPreset.TREBLE -> localizedStringResource(StringsR.string.settings_eq_treble)
+        },
+        onShift = viewModel::shiftEqualizer,
+    )
+}
+
+@Composable
+internal fun ExternalPlayerCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val enabled by viewModel.externalPlayer.collectAsStateWithLifecycle()
+    OnOffCard(
+        title = localizedStringResource(StringsR.string.settings_external_player),
+        summary = localizedStringResource(StringsR.string.settings_external_player_summary),
+        enabled = enabled,
+        onChange = viewModel::setExternalPlayer,
+    )
+}
+
+@Composable
 internal fun SoftwareAudioDecodingCard(viewModel: SettingsViewModel = hiltViewModel()) {
     val enabled by viewModel.softwareAudioDecoding.collectAsStateWithLifecycle()
     FocusCard(

@@ -68,7 +68,9 @@ internal class StreamSearch(
         fun snapshot(): StreamResults {
             val sources = providers.flatMap { p ->
                 done[p]?.getOrNull().orEmpty().map {
-                    val section = if (p == SourceProvider.CASTELLANO && it.provider.isNotBlank()) it.provider else texts.get(p.sectionResource)
+                    // Castellano (por sitio) y addons de Stremio (por addon) traen su propia sección.
+                    val ownSection = (p == SourceProvider.CASTELLANO || p == SourceProvider.AIOSTREAMS) && it.provider.isNotBlank()
+                    val section = if (ownSection) it.provider else texts.get(p.sectionResource)
                     it.copy(id = "${p.name}:${it.id}", provider = section)
                 }
             }.distinctBy { it.provider + ":" + if (it.resolveUrl == null) it.infoHash.lowercase() else it.id }
@@ -77,7 +79,9 @@ internal class StreamSearch(
             val pending = sections.filter { (_, ps) -> ps.any { it !in done } }.keys
             val unavailable = sections.mapNotNull { (section, ps) ->
                 when {
-                    section in pending || section in withSources -> null
+                    // Los addons se reparten en secciones con su nombre: la genérica no está vacía si alguno dio fuentes.
+                    section in pending || section in withSources ||
+                        ps.any { done[it]?.getOrNull()?.isNotEmpty() == true } -> null
                     ps.all { done[it]?.isFailure == true } -> section to texts.get(StringsR.string.data_not_responding_right_now)
                     else -> section to texts.get(StringsR.string.data_no_sources_for_this)
                 }

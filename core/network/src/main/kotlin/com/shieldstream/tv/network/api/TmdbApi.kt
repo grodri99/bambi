@@ -115,6 +115,7 @@ interface TmdbApi {
     suspend fun search(
         @Query("api_key") key: String,
         @Query("query") query: String,
+        @Query("page") page: Int = 1,
     ): TmdbSearchResponse
 
     @GET("3/movie/{id}")

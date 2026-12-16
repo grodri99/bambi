@@ -40,6 +40,11 @@ interface SettingsRepository {
     suspend fun setHighResBackdrops(enabled: Boolean)
 
     /** Muted trailer over the featured billboard, like Netflix. App-wide; on by default. */
+    /** Inicio, portadas y categorías solo con lo que ya se puede ver (sin estrenos futuros ni pelis solo en cines). */
+    val onlyReleased: Flow<Boolean>
+    val onlyReleasedEnabled: Boolean
+    suspend fun setOnlyReleased(enabled: Boolean)
+
     val billboardTrailers: Flow<Boolean>
     val billboardTrailersEnabled: Boolean
     suspend fun setBillboardTrailers(enabled: Boolean)
@@ -89,6 +94,17 @@ interface SettingsRepository {
      */
     val softwareAudioDecoding: Flow<Boolean>
     suspend fun setSoftwareAudioDecoding(enabled: Boolean)
+
+    /** Realce de voces: 0 apagado, 1 suave, 2 fuerte. */
+    val voiceBoost: Flow<Int>
+    suspend fun setVoiceBoost(level: Int)
+
+    val equalizerPreset: Flow<com.shieldstream.tv.model.EqualizerPreset>
+    suspend fun setEqualizerPreset(preset: com.shieldstream.tv.model.EqualizerPreset)
+
+    /** Abre las fuentes en otra app (VLC, MX Player, Kodi…) en vez del reproductor de Bambi. */
+    val externalPlayer: Flow<Boolean>
+    suspend fun setExternalPlayer(enabled: Boolean)
 
     /** Salta la intro y el "Anteriormente en…" solos, sin tener que pulsar el botón. */
     val autoSkipIntro: Flow<Boolean>

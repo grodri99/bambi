@@ -207,6 +207,18 @@ internal fun HighResBackdropsCard(viewModel: SettingsViewModel = hiltViewModel()
     )
 }
 
+/** Fuera del Inicio lo que aún no se puede ver: estrenos futuros y películas que solo están en cines. */
+@Composable
+internal fun OnlyReleasedCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val enabled by viewModel.onlyReleased.collectAsStateWithLifecycle()
+    OnOffCard(
+        title = localizedStringResource(StringsR.string.settings_only_released),
+        summary = localizedStringResource(StringsR.string.settings_only_released_summary),
+        enabled = enabled,
+        onChange = viewModel::setOnlyReleased,
+    )
+}
+
 /** Tráiler mudo sobre el destacado, como en Netflix. */
 @Composable
 internal fun BillboardTrailersCard(viewModel: SettingsViewModel = hiltViewModel()) {

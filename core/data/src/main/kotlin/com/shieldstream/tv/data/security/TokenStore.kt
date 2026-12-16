@@ -31,6 +31,16 @@ class TokenStore @Inject constructor(
 
     private val memory = ConcurrentHashMap<String, String>()
 
+    /** Todos los secretos (claves de servicios, sesiones de Trakt…), para llevarlos a otro dispositivo. */
+    fun exportSecrets(): Map<String, String> =
+        prefs.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+
+    /** Sustituye los secretos por los de una copia de otro dispositivo. */
+    fun importSecrets(values: Map<String, String>) {
+        prefs.edit().clear().apply { values.forEach { (k, v) -> putString(k, v) } }.commit()
+        memory.clear()
+    }
+
     fun getSecret(name: String): String? =
         memory.getOrPut(name) { prefs.getString(name, null) ?: NONE }.takeIf { it != NONE }
 

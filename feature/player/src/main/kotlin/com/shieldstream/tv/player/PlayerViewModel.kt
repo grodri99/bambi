@@ -1,5 +1,8 @@
 package com.shieldstream.tv.player
 
+import com.shieldstream.tv.media.VoiceBoostAudioProcessor
+import com.shieldstream.tv.model.EqualizerPreset
+import com.shieldstream.tv.model.EqualizerCurves
 import com.shieldstream.tv.domain.CastilianAudio
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.Texts
@@ -168,6 +171,37 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch { settings.setVideoFit(next) }
     }
     private val autoSkipIntro: StateFlow<Boolean> = settings.autoSkipIntro.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    private val externalPlayer: StateFlow<Boolean> =
+        settings.externalPlayer.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Enlace ya resuelto para abrirlo en otra app (Ajustes → reproductor externo). */
+    private val _openExternally = MutableSharedFlow<ExternalPlayback>(replay = 1)
+    val openExternally: SharedFlow<ExternalPlayback> = _openExternally.asSharedFlow()
+
+    private val voiceBoost: StateFlow<Int> = settings.voiceBoost.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    private val equalizerPreset: StateFlow<EqualizerPreset> =
+        settings.equalizerPreset.stateIn(viewModelScope, SharingStarted.Eagerly, EqualizerPreset.OFF)
+    private val audioEffectsActive: Boolean get() = voiceBoost.value > 0 || equalizerPreset.value != EqualizerPreset.OFF
+    private var equalizer: android.media.audiofx.Equalizer? = null
+
+    private fun applyEqualizer(sessionId: Int) {
+        runCatching { equalizer?.release() }
+        equalizer = null
+        val preset = equalizerPreset.value
+        if (preset == EqualizerPreset.OFF || sessionId == C.AUDIO_SESSION_ID_UNSET) return
+        equalizer = runCatching {
+            android.media.audiofx.Equalizer(0, sessionId).apply {
+                val (minLevel, maxLevel) = bandLevelRange.let { it[0] to it[1] }
+                for (band in 0 until numberOfBands) {
+                    val hz = getCenterFreq(band.toShort()) / 1000
+                    val mb = (EqualizerCurves.gainDb(preset, hz) * 100).toInt().coerceIn(minLevel.toInt(), maxLevel.toInt())
+                    setBandLevel(band.toShort(), mb.toShort())
+                }
+                enabled = true
+            }
+        }.onFailure { Log.w("PlayerVM", "Ecualizador no disponible: ${it.message}") }.getOrNull()
+    }
+
     private val softwareAudioDecoding: StateFlow<Boolean> =
         settings.softwareAudioDecoding.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -346,7 +380,7 @@ class PlayerViewModel @Inject constructor(
      * setPlaybackSpeed. Al volver a 1x se recupera el audio directo (surround).
      */
     private fun maybeSwitchAudioModeForSpeed(player: ExoPlayer) {
-        val wantsPcm = _playbackSpeed.value != 1f
+        val wantsPcm = _playbackSpeed.value != 1f || audioEffectsActive
         if (wantsPcm == forcePcmAudio) return
         val audioMime = player.audioFormat?.sampleMimeType ?: player.currentTracks.groups
             .firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
@@ -666,6 +700,11 @@ class PlayerViewModel @Inject constructor(
     }
 
     private suspend fun createAndPlay(url: String, startPositionMs: Long, generation: Long) {
+        if (externalPlayer.value) {
+            trace("external_player")
+            _openExternally.tryEmit(ExternalPlayback(url, playbackSnapshot?.label.orEmpty(), startPositionMs))
+            return
+        }
         val policy = playbackPolicies.resolve(
             settings.deviceOptimization.first(),
             settings.maxBufferSeconds.first(),
@@ -676,9 +715,14 @@ class PlayerViewModel @Inject constructor(
         earlyFrameRate = if (matchContentFrameRate) frameRateProbe.probe(url) else null
         if (matchContentFrameRate) trace("frame_rate_probe_finished", "rate=$earlyFrameRate")
         if (!playbackVisible || generation != playerGeneration) return
-        forcePcmAudio = _playbackSpeed.value != 1f
+        // Realce de voces y ecualizador solo funcionan con el audio en PCM: con ellos no hay Dolby/DTS directo.
+        forcePcmAudio = _playbackSpeed.value != 1f || audioEffectsActive
         audioSwitchJob?.cancel()
-        audioOutput = AudioOutputSwitch(forcePcmAudio, preferSoftwareDecoder = softwareAudioDecoding.value)
+        audioOutput = AudioOutputSwitch(
+            forcePcmAudio,
+            preferSoftwareDecoder = softwareAudioDecoding.value,
+            voiceGain = VoiceBoostAudioProcessor.gainFor(voiceBoost.value),
+        )
         val player = media3Factory.createPlayer(policy, audioOutput)
         trace("player_created")
         if (matchContentFrameRate) {
@@ -713,6 +757,10 @@ class PlayerViewModel @Inject constructor(
                     decoderReuseEvaluation: DecoderReuseEvaluation?,
                 ) {
                     _videoInfo.value = VideoFormatInspector.inspect(format, activeDecoderName)
+                }
+
+                override fun onAudioSessionIdChanged(eventTime: AnalyticsListener.EventTime, audioSessionId: Int) {
+                    applyEqualizer(audioSessionId)
                 }
 
                 override fun onDroppedVideoFrames(
@@ -887,6 +935,8 @@ class PlayerViewModel @Inject constructor(
         earlyPreparationPending = null
         saveProgress()
         scrobble(ScrobbleAction.STOP)
+        runCatching { equalizer?.release() }
+        equalizer = null
         _player.value?.release()
         _player.value = null
         _videoInfo.value = null
@@ -911,3 +961,6 @@ class PlayerViewModel @Inject constructor(
         return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
     }
 }
+
+/** Fuente para abrir en otra app: enlace directo, título y posición en la que seguir (VLC y MX la aceptan). */
+data class ExternalPlayback(val url: String, val title: String, val positionMs: Long)

@@ -33,9 +33,10 @@ internal class AddonStreams(
     suspend fun userAddons(item: CatalogItem, type: String, streamId: String): List<StreamSource> = coroutineScope {
         val bases = aioStreamBases(store.getSecret(TokenStore.keyNameFor(ApiService.AIOSTREAMS)).orEmpty())
         bases.map { base ->
-            val label = addonLabel(base, bases.size)
             async {
-                runCatching { streams(base, item, type, streamId, label = label) }
+                // Cada addon en su propia sección de Fuentes, con el nombre de su manifiesto (AIOStreams, PeLis...).
+                val label = addonName(base) ?: addonLabel(base, bases.size)
+                runCatching { streams(base, item, type, streamId, label = label).map { it.copy(provider = label) } }
                     .onFailure { Log.w("Catalog", "Addon $label falló (${it.javaClass.simpleName})") }
                     .getOrDefault(emptyList())
             }
@@ -87,6 +88,19 @@ internal class AddonStreams(
             )
         }
     }
+
+    /** Nombre del addon según su manifiesto; se pide una vez por addon y se recuerda. */
+    private suspend fun addonName(base: String): String? {
+        names[base]?.let { return it.ifBlank { null } }
+        val name = runCatching {
+            val body = torrentio.raw("$base/manifest.json").use { it.string() }
+            org.json.JSONObject(body).optString("name").trim()
+        }.getOrNull() ?: return null
+        names[base] = name
+        return name.ifBlank { null }
+    }
+
+    private val names = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     private fun addonLabel(base: String, count: Int): String =
         if (count <= 1) texts.get(StringsR.string.data_the_stremio_addon)

@@ -91,6 +91,15 @@ class SettingsRepositoryImpl @Inject constructor(
         highResBackdropsFlow.value = enabled
     }
 
+    private val onlyReleasedFlow = MutableStateFlow(prefs.getBoolean(KEY_ONLY_RELEASED, true))
+    override val onlyReleased: Flow<Boolean> = onlyReleasedFlow
+    override val onlyReleasedEnabled: Boolean get() = onlyReleasedFlow.value
+
+    override suspend fun setOnlyReleased(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ONLY_RELEASED, enabled).apply()
+        onlyReleasedFlow.value = enabled
+    }
+
     private val billboardTrailersFlow = MutableStateFlow(prefs.getBoolean(KEY_BILLBOARD_TRAILERS, true))
     override val billboardTrailers: Flow<Boolean> = billboardTrailersFlow
     override val billboardTrailersEnabled: Boolean get() = billboardTrailersFlow.value
@@ -165,6 +174,34 @@ class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setSwitchFromPickedSource(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SWITCH_PICKED_SOURCE, enabled).apply()
         switchPickedFlow.value = enabled
+    }
+
+    private val voiceBoostFlow = MutableStateFlow(prefs.getInt(KEY_VOICE_BOOST, 0))
+    override val voiceBoost: Flow<Int> = voiceBoostFlow
+
+    override suspend fun setVoiceBoost(level: Int) {
+        val value = level.coerceIn(0, 2)
+        prefs.edit().putInt(KEY_VOICE_BOOST, value).apply()
+        voiceBoostFlow.value = value
+    }
+
+    private val equalizerFlow = MutableStateFlow(
+        runCatching { com.shieldstream.tv.model.EqualizerPreset.valueOf(prefs.getString(KEY_EQUALIZER, null) ?: "OFF") }
+            .getOrDefault(com.shieldstream.tv.model.EqualizerPreset.OFF),
+    )
+    override val equalizerPreset: Flow<com.shieldstream.tv.model.EqualizerPreset> = equalizerFlow
+
+    override suspend fun setEqualizerPreset(preset: com.shieldstream.tv.model.EqualizerPreset) {
+        prefs.edit().putString(KEY_EQUALIZER, preset.name).apply()
+        equalizerFlow.value = preset
+    }
+
+    private val externalPlayerFlow = MutableStateFlow(prefs.getBoolean(KEY_EXTERNAL_PLAYER, false))
+    override val externalPlayer: Flow<Boolean> = externalPlayerFlow
+
+    override suspend fun setExternalPlayer(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_EXTERNAL_PLAYER, enabled).apply()
+        externalPlayerFlow.value = enabled
     }
 
     private val softwareAudioDecodingFlow = MutableStateFlow(prefs.getBoolean(KEY_SOFTWARE_AUDIO_DECODING, false))
@@ -364,12 +401,16 @@ class SettingsRepositoryImpl @Inject constructor(
         const val KEY_INTRO_ALWAYS = "intro_always"
         const val KEY_HIGH_RES_BACKDROPS = "high_res_backdrops"
         const val KEY_BILLBOARD_TRAILERS = "billboard_trailers"
+        const val KEY_ONLY_RELEASED = "only_released"
         const val KEY_SEARCH_QWERTY = "search_qwerty"
         const val KEY_AUTO_NEXT = "auto_next_episode"
         const val KEY_SWITCH_PICKED_SOURCE = "switch_from_picked_source"
         const val KEY_VIDEO_FIT = "video_fit"
         const val KEY_AUTO_SKIP_INTRO = "auto_skip_intro"
         const val KEY_SOFTWARE_AUDIO_DECODING = "software_audio_decoding"
+        const val KEY_EXTERNAL_PLAYER = "external_player"
+        const val KEY_VOICE_BOOST = "voice_boost"
+        const val KEY_EQUALIZER = "equalizer_preset"
         const val KEY_SHOW_CAST = "show_cast"
         const val KEY_TRACKS_PANEL_CARD = "tracks_panel_card"
         const val KEY_PREFERRED_QUALITY = "preferred_quality"

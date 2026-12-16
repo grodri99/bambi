@@ -111,7 +111,9 @@ private class ShieldRenderersFactory(
         enableAudioTrackPlaybackParams: Boolean,
     ): AudioSink = SwitchableAudioSink(
         DefaultAudioSink.Builder(context)
-            .setEnableFloatOutput(enableFloatOutput)
+            .setAudioProcessors(arrayOf(VoiceBoostAudioProcessor(audioOutput.voiceGain)))
+            // Con el realce de voces el audio tiene que ir en PCM de 16 bits para poder procesarlo.
+            .setEnableFloatOutput(enableFloatOutput && audioOutput.voiceGain <= 1f)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .build(),
         audioOutput,
@@ -239,6 +241,8 @@ class AudioOutputSwitch(
     pcmOnly: Boolean = false,
     /** FFmpeg antes que el decodificador del sistema para el audio (y, con él, siempre PCM). */
     val preferSoftwareDecoder: Boolean = false,
+    /** Realce de voces ([VoiceBoostAudioProcessor]); 1 = apagado. */
+    val voiceGain: Float = 1f,
 ) {
     @Volatile
     var pcmOnly: Boolean = pcmOnly
