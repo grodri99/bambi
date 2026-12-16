@@ -1,5 +1,6 @@
 package com.shieldstream.tv.home
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
@@ -159,8 +160,28 @@ internal fun RowsBrowser(
                 HeroInfo(item = hero)
             }
             ProvidePivotScroll(leading = 51.dp) {
+                // Tablets: tirar hacia abajo estando arriba del todo vuelve a la portada, como ▲ con el mando.
+                val backToTop = remember(onExitTop) {
+                    object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                        var pulled = 0f
+                        override fun onPostScroll(
+                            consumed: androidx.compose.ui.geometry.Offset,
+                            available: androidx.compose.ui.geometry.Offset,
+                            source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+                        ): androidx.compose.ui.geometry.Offset {
+                            if (available.y > 0f) {
+                                pulled += available.y
+                                if (pulled > 160f) { pulled = 0f; onExitTop?.invoke() }
+                            } else {
+                                pulled = 0f
+                            }
+                            return androidx.compose.ui.geometry.Offset.Zero
+                        }
+                    }
+                }
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                        .then(if (onExitTop != null) Modifier.nestedScroll(backToTop) else Modifier),
                     contentPadding = PaddingValues(bottom = 260.dp),
                 ) {
                     itemsIndexed(rows, key = { _, row -> row.id }, contentType = { _, row -> row.style }) { rowIndex, row ->

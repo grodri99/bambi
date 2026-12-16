@@ -1,5 +1,7 @@
 package com.shieldstream.tv.home
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.strings.R as StringsR
@@ -93,6 +95,15 @@ internal fun Billboard(
     Column(
         Modifier
             .fillMaxSize()
+            // Tablets: deslizar hacia arriba lleva a las filas, como ▼ con el mando.
+            .pointerInput(Unit) {
+                var dragged = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { dragged = 0f },
+                    onVerticalDrag = { _, dy -> dragged += dy },
+                    onDragEnd = { if (dragged < -SWIPE_TO_ROWS_PX) onEnterRows() },
+                )
+            }
             .background(BillboardBackground)
             .onBackKey(enabled = !topBarFocused) { focusTopBar() },
     ) {
@@ -242,3 +253,6 @@ internal fun ColumnScope.BillboardSkeleton() {
         }
     }
 }
+
+
+private const val SWIPE_TO_ROWS_PX = 120f

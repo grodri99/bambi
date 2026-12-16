@@ -1,5 +1,8 @@
 package com.shieldstream.tv.player
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 
@@ -402,7 +405,21 @@ fun PlayerScreen(
             }
             .focusRequester(focusRequester)
             .onKeyEvent(::handleKey)
-            .focusable(),
+            .focusable()
+            // Tablets y móviles: un toque enseña los controles; con ellos a la vista, pausa o sigue.
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = {
+                        val p = player
+                        if (!controlsVisible || p == null) {
+                            showControls()
+                        } else {
+                            if (p.isPlaying) p.pause() else p.play()
+                            showControls()
+                        }
+                    },
+                )
+            },
     ) {
         player?.let { exoPlayer ->
             val displayModeRequest = remember(exoPlayer, viewModel.earlyFrameRate) {
@@ -557,6 +574,21 @@ fun PlayerScreen(
             is PlayerUiState.Resolving -> StatusOverlay(title = title, message = s.message, loading = true)
             is PlayerUiState.Error -> StatusOverlay(title = title, message = s.message, loading = false)
             PlayerUiState.Playing -> Unit
+        }
+        // Con pantalla táctil no hay botón Atrás en el mando: uno arriba a la izquierda para salir del vídeo.
+        val touch = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Touch
+        if (touch && (controlsVisible || state !is PlayerUiState.Playing)) {
+            Text(
+                "←",
+                color = Color.White,
+                fontSize = 34.sp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(16.dp)
+                    .background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape)
+                    .pointerInput(Unit) { detectTapGestures(onTap = { onBack() }) }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
     }
 }
