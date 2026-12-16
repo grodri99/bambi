@@ -17,9 +17,10 @@ class PlaybackPolicyProvider @Inject constructor(
     fun resolve(
         optimization: DeviceOptimization,
         customBufferSeconds: Int,
-        customSeekThumbnails: Boolean,
+        seekThumbnails: Boolean?,
     ): PlaybackPolicy = when (optimization) {
-        DeviceOptimization.AUTOMATIC -> automatic()
-        DeviceOptimization.CUSTOM -> PlaybackPolicy.custom(customBufferSeconds, customSeekThumbnails)
+        // El modo de avance es una preferencia aparte (#9): el automático solo pone el valor por defecto.
+        DeviceOptimization.AUTOMATIC -> automatic().let { auto -> auto.copy(seekThumbnails = seekThumbnails ?: auto.seekThumbnails) }
+        DeviceOptimization.CUSTOM -> PlaybackPolicy.custom(customBufferSeconds, seekThumbnails ?: true)
     }
 }

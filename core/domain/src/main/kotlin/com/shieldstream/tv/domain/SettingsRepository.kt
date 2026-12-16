@@ -44,7 +44,8 @@ interface SettingsRepository {
     val billboardTrailersEnabled: Boolean
     suspend fun setBillboardTrailers(enabled: Boolean)
 
-    val seekThumbnails: Flow<Boolean>
+    /** Miniaturas (true) o saltos de 10 s (false) al avanzar; `null` = lo que convenga al dispositivo. */
+    val seekThumbnails: Flow<Boolean?>
     suspend fun setSeekThumbnails(enabled: Boolean)
 
     val language: AppLanguage
@@ -81,6 +82,13 @@ interface SettingsRepository {
     val videoFit: Flow<com.shieldstream.tv.model.VideoFit> get() = kotlinx.coroutines.flow.flowOf(com.shieldstream.tv.model.VideoFit.FIT)
     suspend fun setVideoFit(fit: com.shieldstream.tv.model.VideoFit) {}
     suspend fun setSwitchFromPickedSource(enabled: Boolean) {}
+
+    /**
+     * Decodifica Dolby (AC3/E-AC3), DTS y TrueHD con FFmpeg en vez de con el decodificador del sistema (#14, #32).
+     * Para TV box sin licencia Dolby que reproducen esas pistas sin sonido. Se pierde el audio directo al amplificador.
+     */
+    val softwareAudioDecoding: Flow<Boolean>
+    suspend fun setSoftwareAudioDecoding(enabled: Boolean)
 
     /** Salta la intro y el "Anteriormente en…" solos, sin tener que pulsar el botón. */
     val autoSkipIntro: Flow<Boolean>

@@ -1,5 +1,6 @@
 package com.shieldstream.tv.player
 
+import com.shieldstream.tv.domain.CastilianAudio
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.Texts
 import android.util.Log
@@ -167,6 +168,8 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch { settings.setVideoFit(next) }
     }
     private val autoSkipIntro: StateFlow<Boolean> = settings.autoSkipIntro.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    private val softwareAudioDecoding: StateFlow<Boolean> =
+        settings.softwareAudioDecoding.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     // --- Castellano de verdad ---------------------------------------------------------------------------
     private val spanishOnly = profiles.active.value.spanishOnlySources
@@ -197,6 +200,7 @@ class PlayerViewModel @Inject constructor(
 
     private var playbackRetries = 0
     private var rememberedTracksApplied = false
+    private var castilianAudioChecked = false
     /** Con velocidad != 1x se fuerza PCM (sin passthrough) para que ExoPlayer pueda aplicarla. */
     private var forcePcmAudio = false
     private var audioOutput = AudioOutputSwitch()
@@ -474,8 +478,10 @@ class PlayerViewModel @Inject constructor(
             return
         }
         val s = segments
-        val outro = s.outro?.takeIf { it.startMs < duration }
-        val post = s.postCredits?.takeIf { it.startMs < duration }
+        // Créditos marcados en la primera mitad son datos malos (una intro etiquetada como créditos): si se usaran,
+        // la cuenta atrás saltaría nada más empezar y pasaría al siguiente episodio (#20).
+        val outro = s.outro?.takeIf { it.startMs < duration && it.startMs >= duration / 2 }
+        val post = s.postCredits?.takeIf { it.startMs < duration && it.startMs >= duration / 2 }
         val outroEnd = outro?.endMs?.coerceAtMost(duration)
         val (cardFrom, autoAt) = when {
             post != null -> maxOf(post.endMs.coerceAtMost(duration), outro?.startMs ?: 0L) to duration
@@ -672,7 +678,7 @@ class PlayerViewModel @Inject constructor(
         if (!playbackVisible || generation != playerGeneration) return
         forcePcmAudio = _playbackSpeed.value != 1f
         audioSwitchJob?.cancel()
-        audioOutput = AudioOutputSwitch(forcePcmAudio)
+        audioOutput = AudioOutputSwitch(forcePcmAudio, preferSoftwareDecoder = softwareAudioDecoding.value)
         val player = media3Factory.createPlayer(policy, audioOutput)
         trace("player_created")
         if (matchContentFrameRate) {
@@ -740,6 +746,7 @@ class PlayerViewModel @Inject constructor(
                         updateVideoInfo()
                         subtitleCoordinator.onPlayerReady(player, player.currentTracks)
                         applyRememberedAudio(player, player.currentTracks)
+                        applyCastilianAudio(player, player.currentTracks)
                         checkSpanishAudio(player, player.currentTracks)
                         if (checkErrorSlate(player)) return
                     }
@@ -791,6 +798,7 @@ class PlayerViewModel @Inject constructor(
                 override fun onTracksChanged(tracks: Tracks) {
                     subtitleCoordinator.onTracksChanged(player, tracks)
                     applyRememberedAudio(player, tracks)
+                    applyCastilianAudio(player, tracks)
                     checkSpanishAudio(player, tracks)
                     // Se eligió la velocidad antes de saber qué audio traía la fuente.
                     // (Fuera del callback: recrear libera este mismo reproductor.)
@@ -802,6 +810,7 @@ class PlayerViewModel @Inject constructor(
             },
         )
         rememberedTracksApplied = false
+        castilianAudioChecked = false
         player.setMediaItem(buildMediaItem(url), startPositionMs)
         sourceFailover.onPlayerCreated()
         if (_playbackSpeed.value != 1f) player.setPlaybackSpeed(_playbackSpeed.value) // al cambiar de fuente se mantiene
@@ -814,6 +823,32 @@ class PlayerViewModel @Inject constructor(
             player.prepare()
             trace("player_prepared")
         }
+    }
+
+    /**
+     * Con «Castellano primero» o «Solo castellano», si el archivo trae latino y castellano se fuerza el castellano
+     * (#28). Solo una vez por fuente y nunca por encima de una pista elegida antes para este título.
+     */
+    private fun applyCastilianAudio(player: ExoPlayer, tracks: Tracks) {
+        if (castilianAudioChecked || !spanishFirst) return
+        if (rememberedTracksApplied || trackMemoryKey?.let { trackMemory.audio(it) } != null) {
+            castilianAudioChecked = true
+            return
+        }
+        val candidates = tracks.groups
+            .filter { it.type == C.TRACK_TYPE_AUDIO }
+            .flatMap { group -> (0 until group.length).filter { group.isTrackSupported(it) }.map { group to it } }
+        if (candidates.isEmpty()) return
+        castilianAudioChecked = true
+        val index = CastilianAudio.pick(
+            candidates.map { (group, i) -> group.getTrackFormat(i).let { CastilianAudio.Track(it.language, it.label) } },
+        ) ?: return
+        val (group, trackIndex) = candidates[index]
+        if (group.isTrackSelected(trackIndex)) return
+        Log.i("PlayerVM", "Audio: castellano en vez de ${player.audioFormat?.language} (${group.getTrackFormat(trackIndex).label})")
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, trackIndex))
+            .build()
     }
 
     /** Aplica una sola vez la pista de audio recordada para esta serie/película. */

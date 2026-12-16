@@ -76,7 +76,11 @@ internal class AddonStreams(
         return streams.mapNotNull { s ->
             val link = s.url?.takeIf { it.startsWith("http") } ?: return@mapNotNull s.toStreamSource(item)
             val hash = s.infoHash ?: "aio%08x".format(link.hashCode())
-            s.copy(infoHash = hash).toStreamSource(item)?.copy(
+            val source = s.copy(infoHash = hash).toStreamSource(item) ?: return@mapNotNull null
+            source.copy(
+                // Cada enlace es una fuente: addons como PeLis dan varios enlaces del mismo torrent (mismo hash, sin
+                // fileIdx) y, con el id del torrent, la búsqueda los juntaba en uno solo (#31).
+                id = if (s.infoHash != null) "${source.id}:%08x".format(link.hashCode()) else source.id,
                 resolveUrl = link,
                 debrid = label,
                 isCached = s.name.contains("⚡") || s.name.contains("+]"),

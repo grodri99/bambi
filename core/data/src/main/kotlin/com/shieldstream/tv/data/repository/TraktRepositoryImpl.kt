@@ -216,7 +216,11 @@ class TraktRepositoryImpl @Inject constructor(
         if (!activities.ok) throw TraktHttpException(activities.code)
         val marker = activities.body?.jsonObject?.string("all")
         val markerKey = "all_$profileId"
-        if (!force && marker != null && marker == syncPrefs.getString(markerKey, null)) return
+        val schemaKey = "watched_schema_$profileId"
+        // Quien sincronizó con versiones anteriores solo recibió la primera página de vistos
+        // (#24): hay que volver a descargar el historial aunque el marcador no haya cambiado.
+        val outdatedSchema = syncPrefs.getInt(schemaKey, 0) < WATCHED_SCHEMA
+        if (!force && !outdatedSchema && marker != null && marker == syncPrefs.getString(markerKey, null)) return
 
         val local = progress.progress.value
         val incoming = HashMap<String, WatchProgress>()
@@ -240,15 +244,24 @@ class TraktRepositoryImpl @Inject constructor(
             }
         }
 
-        addWatched(client.get("/sync/watched/movies", token), local, incoming) { item ->
+        // Desde julio de 2026 Trakt pagina /sync/watched (#24): sin parámetros solo da 100
+        // elementos y las series llegan sin temporadas salvo con extended=progress.
+        addWatched(getAllPages("/sync/watched/movies", WATCHED_MOVIES_PAGE_LIMIT, token), local, incoming) { item ->
             listOf(keyOf(item) to item.string("last_watched_at"))
         }
-        addWatched(client.get("/sync/watched/shows", token), local, incoming) { item ->
+        addWatched(
+            getAllPages("/sync/watched/shows", WATCHED_SHOWS_PAGE_LIMIT, token, "extended=progress"),
+            local,
+            incoming,
+        ) { item ->
             val showId = item.obj("show")?.obj("ids")?.int("tmdb") ?: return@addWatched emptyList()
             item.array("seasons").flatMap { season ->
                 val s = season.jsonObject.int("number") ?: return@flatMap emptyList()
-                season.jsonObject.array("episodes").map { ep ->
+                season.jsonObject.array("episodes").mapNotNull { ep ->
                     val e = ep.jsonObject
+                    // Con extended=progress pueden venir también episodios sin ver.
+                    if (e["completed"]?.jsonPrimitive?.contentOrNull == "false") return@mapNotNull null
+                    if ((e.int("plays") ?: 1) <= 0) return@mapNotNull null
                     e.int("number")?.let { WatchProgress.episodeKey(showId.toString(), s, it) } to e.string("last_watched_at")
                 }
             }
@@ -262,9 +275,7 @@ class TraktRepositoryImpl @Inject constructor(
 
         val remoteList = ArrayList<MyListEntry>()
         for ((kind, type, field) in listOf(Triple("movies", MediaType.MOVIE, "movie"), Triple("shows", MediaType.TV, "show"))) {
-            val response = client.get("/sync/watchlist/$kind", token)
-            if (!response.ok) throw TraktHttpException(response.code)
-            for (element in (response.body as? JsonArray).orEmpty()) {
+            for (element in getAllPages("/sync/watchlist/$kind", WATCHLIST_PAGE_LIMIT, token)) {
                 val item = element.jsonObject
                 val id = item.obj(field)?.obj("ids")?.int("tmdb") ?: continue
                 remoteList += MyListEntry(type, id.toString(), TraktClient.parseDate(item.string("listed_at")) ?: 0L)
@@ -285,18 +296,55 @@ class TraktRepositoryImpl @Inject constructor(
             .putLong("last_$profileId", System.currentTimeMillis())
             .putStringSet("remote_$profileId", HashSet(remotePlayback))
             .putStringSet("wl_$profileId", HashSet(remoteListKeys))
+            .putInt(schemaKey, WATCHED_SCHEMA)
             .apply()
         Log.i(TAG, "Sincronizado: ${incoming.size} cambios, ${gone.size} quitados")
     }
 
+    /**
+     * Descarga todas las páginas de un listado de Trakt. Se guía por `X-Pagination-Page-Count`;
+     * Trakt devuelve duplicados en páginas fuera de rango, así que nunca se pide más allá de ese
+     * total. Sin cabecera se para con una página vacía, más corta que el límite aplicado o
+     * idéntica a la anterior.
+     */
+    private suspend fun getAllPages(
+        path: String,
+        limit: Int,
+        token: String,
+        extraQuery: String? = null,
+    ): List<JsonElement> {
+        val all = ArrayList<JsonElement>()
+        var previous: JsonArray? = null
+        var page = 1
+        while (page <= MAX_PAGES) {
+            val query = buildString {
+                append("page=").append(page).append("&limit=").append(limit)
+                if (extraQuery != null) append('&').append(extraQuery)
+            }
+            val response = client.get("$path?$query", token)
+            if (!response.ok) throw TraktHttpException(response.code)
+            val items = response.body as? JsonArray ?: break
+            if (items.isEmpty() || items == previous) break
+            all.addAll(items)
+            val pageCount = response.pageCount
+            if (pageCount != null) {
+                if (page >= pageCount) break
+            } else if (items.size < (response.pageLimit ?: limit)) {
+                break
+            }
+            previous = items
+            page++
+        }
+        return all
+    }
+
     private inline fun addWatched(
-        response: TraktResponse,
+        elements: List<JsonElement>,
         local: Map<String, WatchProgress>,
         into: MutableMap<String, WatchProgress>,
         entries: (JsonObject) -> List<Pair<String?, String?>>,
     ) {
-        if (!response.ok) throw TraktHttpException(response.code)
-        for (element in (response.body as? JsonArray).orEmpty()) {
+        for (element in elements) {
             for ((key, date) in entries(element.jsonObject)) {
                 if (key == null) continue
                 val at = TraktClient.parseDate(date) ?: continue
@@ -615,6 +663,13 @@ class TraktRepositoryImpl @Inject constructor(
         const val MAX_UPLOAD_RESUMABLE = 20
         const val RECOMMENDATIONS_MAX = 100
         const val RATINGS_PAGE_LIMIT = 1000
+        const val WATCHED_MOVIES_PAGE_LIMIT = 250
+        const val WATCHED_SHOWS_PAGE_LIMIT = 100 // extended=progress está limitado a 100
+        const val WATCHLIST_PAGE_LIMIT = 250
+        const val MAX_PAGES = 400
+
+        /** Sube cuando cambia cómo se descargan los vistos y hay que forzar una resincronización. */
+        const val WATCHED_SCHEMA = 2
     }
 }
 

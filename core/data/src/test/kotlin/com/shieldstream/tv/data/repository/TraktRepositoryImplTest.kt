@@ -235,6 +235,66 @@ class TraktRepositoryImplTest {
         assertTrue("removal was not sent to the originating profile", removalSent.await(1, TimeUnit.SECONDS))
     }
 
+    @Test
+    fun `pull walks every page of watched movies and shows with progress`() {
+        val fixture = fixture(expiresAt = System.currentTimeMillis() + 86_400_000)
+        val token = "old-access"
+        coEvery { fixture.client.get("/sync/last_activities", token) } returns TraktResponse(
+            200,
+            buildJsonObject { put("all", "2026-12-01T00:00:00.000Z") },
+        )
+        coEvery { fixture.client.get(match { it.startsWith("/sync/playback/") }, token) } returns
+            TraktResponse(200, JsonArray(emptyList()))
+        coEvery { fixture.client.get("/sync/watched/movies?page=1&limit=250", token) } returns
+            TraktResponse(200, JsonArray(listOf(watchedMovie(1), watchedMovie(2))), pageCount = 2)
+        coEvery { fixture.client.get("/sync/watched/movies?page=2&limit=250", token) } returns
+            TraktResponse(200, JsonArray(listOf(watchedMovie(3))), pageCount = 2)
+        coEvery { fixture.client.get("/sync/watched/shows?page=1&limit=100&extended=progress", token) } returns
+            TraktResponse(200, JsonArray(listOf(watchedShow(42))), pageCount = 1)
+        coEvery { fixture.client.get(match { it.startsWith("/sync/watchlist/") }, token) } returns
+            TraktResponse(200, JsonArray(emptyList()), pageCount = 1)
+        val imported = CountDownLatch(1)
+        var incoming: Map<String, com.shieldstream.tv.model.WatchProgress> = emptyMap()
+        every { fixture.progress.importRemote(any()) } answers {
+            incoming = firstArg()
+            imported.countDown()
+        }
+
+        fixture.repository.syncActive(force = true)
+
+        assertTrue("sync did not finish", imported.await(2, TimeUnit.SECONDS))
+        assertEquals(
+            setOf("movie:1", "movie:2", "movie:3", "tv:42:1:1", "tv:42:1:2"),
+            incoming.keys,
+        )
+        assertTrue(incoming.values.all { it.isWatched })
+    }
+
+    private fun watchedMovie(tmdbId: Int) = buildJsonObject {
+        put("plays", 1)
+        put("last_watched_at", "2026-11-01T20:00:00.000Z")
+        put("movie", buildJsonObject { put("ids", buildJsonObject { put("tmdb", tmdbId) }) })
+    }
+
+    private fun watchedShow(tmdbId: Int) = buildJsonObject {
+        put("show", buildJsonObject { put("ids", buildJsonObject { put("tmdb", tmdbId) }) })
+        put("seasons", JsonArray(listOf(buildJsonObject {
+            put("number", 1)
+            put("episodes", JsonArray(listOf(
+                watchedEpisode(1, completed = true),
+                watchedEpisode(2, completed = true),
+                watchedEpisode(3, completed = false),
+            )))
+        })))
+    }
+
+    private fun watchedEpisode(number: Int, completed: Boolean) = buildJsonObject {
+        put("number", number)
+        put("completed", completed)
+        put("plays", if (completed) 1 else 0)
+        if (completed) put("last_watched_at", "2026-11-02T20:00:00.000Z")
+    }
+
     private fun fixture(expiresAt: Long): Fixture {
         val profile = Profile(id = PROFILE, name = "Viewer", avatar = 0, traktUser = "viewer")
         val profiles = FakeProfileRepository(profile)
@@ -258,6 +318,7 @@ class TraktRepositoryImplTest {
             every { changes } returns MutableSharedFlow()
         }
         fixture.myList = myList
+        fixture.progress = watchProgress
         fixture.repository = TraktRepositoryImpl(
             context = context,
             client = fixture.client,
@@ -307,6 +368,7 @@ class TraktRepositoryImplTest {
     ) {
         val client = mockk<TraktClient>()
         lateinit var myList: MyListRepository
+        lateinit var progress: WatchProgressRepository
         lateinit var repository: TraktRepositoryImpl
         var onSessionSaved: (String) -> Unit = {}
     }

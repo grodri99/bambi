@@ -343,12 +343,14 @@ private fun SettingsList(
             item {
                 SeekModeCard(
                     thumbnails = state.seekThumbnails,
-                    enabled = state.optimization == DeviceOptimization.CUSTOM,
+                    // Se puede elegir siempre (#9): antes solo con la optimización «Personalizada».
+                    enabled = true,
                     onChange = onSeekMode,
                 )
             }
             item { AutoNextCard() }
             item { AutoSkipIntroCard() }
+            item { SoftwareAudioDecodingCard() }
             item { ShowCastCard() }
             item { TracksPanelStyleCard() }
             item { DownloadStorageCard() }

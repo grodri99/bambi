@@ -60,7 +60,7 @@ data class KeyEditor(
 
 private data class PlaybackSettings(
     val bufferSeconds: Int,
-    val seekThumbnails: Boolean,
+    val seekThumbnails: Boolean?,
     val debrid: DebridService,
     val optimization: DeviceOptimization,
     val experimentalSubtitleSync: Boolean,
@@ -354,6 +354,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setSwitchFromPickedSource(enabled) }
     }
 
+    val softwareAudioDecoding: StateFlow<Boolean> = settings.softwareAudioDecoding
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setSoftwareAudioDecoding(enabled: Boolean) {
+        viewModelScope.launch { settings.setSoftwareAudioDecoding(enabled) }
+    }
+
     val autoSkipIntro: StateFlow<Boolean> = settings.autoSkipIntro
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -403,7 +410,6 @@ class SettingsViewModel @Inject constructor(
 
     fun setSeekThumbnails(enabled: Boolean) {
         viewModelScope.launch {
-            if (settings.deviceOptimization.first() == DeviceOptimization.AUTOMATIC) return@launch
             settings.setSeekThumbnails(enabled)
         }
     }

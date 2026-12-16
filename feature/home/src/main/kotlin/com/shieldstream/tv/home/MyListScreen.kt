@@ -183,7 +183,12 @@ fun MyListScreen(
                     menuItem = null
                     viewModel.remove(item)
                 },
-                onCancel = { menuItem = null },
+                onCancel = {
+                    // El foco vuelve a la tarjeta del menú (#12).
+                    lastCardKey = item.key
+                    cardToRestore = item.key
+                    menuItem = null
+                },
             )
         }
     }

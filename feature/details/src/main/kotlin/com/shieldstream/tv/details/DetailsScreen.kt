@@ -172,6 +172,8 @@ private fun DetailsContent(
     var actionsOpen by remember { mutableStateOf(false) }
     var ratingTarget by remember { mutableStateOf<TraktRatingTarget?>(null) }
     var episodeMenu by remember { mutableStateOf<Episode?>(null) }
+    // Capítulo al que vuelve el foco cuando se cierra su menú (#12); si no, saltaba a «Reproducir».
+    var episodeFocusReturn by remember { mutableStateOf<Episode?>(null) }
     BackHandler(enabled = actionsOpen || episodeMenu != null || !panelOpen) {
         when {
             ratingTarget != null -> ratingTarget = null
@@ -190,7 +192,7 @@ private fun DetailsContent(
         runCatching { playRequester.requestFocus() }
     }
     LaunchedEffect(panelOpen, actionsOpen, episodeMenu) {
-        if (!panelOpen && !actionsOpen && episodeMenu == null) {
+        if (!panelOpen && !actionsOpen && episodeMenu == null && episodeFocusReturn == null) {
             withFrameNanos { }
             runCatching { playRequester.requestFocus() }
         }
@@ -255,8 +257,13 @@ private fun DetailsContent(
                     interactive = !panelOpen && !actionsOpen && episodeMenu == null,
                     onSeason = { viewModel.selectSeason(it) },
                     onEpisode = { viewModel.playEpisode(it) },
-                    onEpisodeLongPress = { episodeMenu = it },
+                    onEpisodeLongPress = {
+                        episodeFocusReturn = it
+                        episodeMenu = it
+                    },
                     onEpisodeFocused = { focusedEpisode = it },
+                    restoreFocusTo = episodeFocusReturn.takeIf { episodeMenu == null && !panelOpen && !actionsOpen },
+                    onFocusRestored = { episodeFocusReturn = null },
                 )
             }
 

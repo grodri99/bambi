@@ -1,5 +1,8 @@
 package com.shieldstream.tv.details
 
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import androidx.compose.animation.core.animateFloatAsState
@@ -103,6 +106,8 @@ internal fun SeasonsAndEpisodes(
     onEpisode: (Episode) -> Unit,
     onEpisodeLongPress: (Episode) -> Unit,
     onEpisodeFocused: (Episode) -> Unit = {},
+    restoreFocusTo: Episode? = null,
+    onFocusRestored: () -> Unit = {},
 ) {
     val seasons = state.details.seasons
     val loadedEpisodes = (state.episodes as? EpisodesState.Ready)?.episodes.orEmpty()
@@ -185,6 +190,8 @@ internal fun SeasonsAndEpisodes(
                             onClick = { onEpisode(ep) },
                             onLongClick = { onEpisodeLongPress(ep) },
                             onFocused = { onEpisodeFocused(ep) },
+                            restoreFocus = restoreFocusTo?.let { it.season == ep.season && it.number == ep.number } == true,
+                            onFocusRestored = onFocusRestored,
                         )
                     }
                 }
@@ -230,9 +237,19 @@ private fun EpisodeCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onFocused: () -> Unit = {},
+    restoreFocus: Boolean = false,
+    onFocusRestored: () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(focused) { if (focused) onFocused() }
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(restoreFocus, enabled) {
+        if (restoreFocus && enabled) {
+            withFrameNanos { }
+            runCatching { requester.requestFocus() }
+            onFocusRestored()
+        }
+    }
     val scale by animateFloatAsState(if (focused) 1.06f else 1f, label = "episodeScale")
     val shape = RoundedCornerShape(6.dp)
     Column(
@@ -251,6 +268,7 @@ private fun EpisodeCard(
                 .clip(shape)
                 .background(Color(0xFF232327))
                 .then(if (focused) Modifier.border(2.dp, Color.White, shape) else Modifier)
+                .focusRequester(requester)
                 .onFocusChanged { focused = it.isFocused }
                 .then(if (enabled) Modifier.tvClickable(onLongClick = onLongClick, onClick = onClick) else Modifier.tvClickable(enabled = false) {}),
         ) {

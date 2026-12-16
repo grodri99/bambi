@@ -48,7 +48,9 @@ class SettingsRepositoryImpl @Inject constructor(
     private val maxBufferFlow = MutableStateFlow(
         prefs.getInt(KEY_BUFFER, DeviceProfile.defaultBufferSeconds(Build.MODEL)),
     )
-    private val seekThumbnailsFlow = MutableStateFlow(prefs.getBoolean(KEY_SEEK_THUMBNAILS, true))
+    private val seekThumbnailsFlow = MutableStateFlow<Boolean?>(
+        if (prefs.contains(KEY_SEEK_THUMBNAILS)) prefs.getBoolean(KEY_SEEK_THUMBNAILS, true) else null,
+    )
     private val lightweightUiFlow = MutableStateFlow(
         prefs.getBoolean(KEY_LIGHTWEIGHT_UI, DeviceProfile.lightweightUiDefault(Build.MODEL)),
     )
@@ -163,6 +165,14 @@ class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setSwitchFromPickedSource(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SWITCH_PICKED_SOURCE, enabled).apply()
         switchPickedFlow.value = enabled
+    }
+
+    private val softwareAudioDecodingFlow = MutableStateFlow(prefs.getBoolean(KEY_SOFTWARE_AUDIO_DECODING, false))
+    override val softwareAudioDecoding: Flow<Boolean> = softwareAudioDecodingFlow
+
+    override suspend fun setSoftwareAudioDecoding(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SOFTWARE_AUDIO_DECODING, enabled).apply()
+        softwareAudioDecodingFlow.value = enabled
     }
 
     private val autoSkipIntroFlow = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SKIP_INTRO, false))
@@ -317,7 +327,7 @@ class SettingsRepositoryImpl @Inject constructor(
     override val catalogProvider: Flow<CatalogProvider> = catalogProviderFlow
     override val deviceOptimization: Flow<DeviceOptimization> = deviceOptimizationFlow
     override val maxBufferSeconds: Flow<Int> = maxBufferFlow
-    override val seekThumbnails: Flow<Boolean> = seekThumbnailsFlow
+    override val seekThumbnails: Flow<Boolean?> = seekThumbnailsFlow
 
     override suspend fun setDeviceOptimization(optimization: DeviceOptimization) {
         prefs.edit().putString(KEY_DEVICE_OPTIMIZATION, optimization.name).apply()
@@ -359,6 +369,7 @@ class SettingsRepositoryImpl @Inject constructor(
         const val KEY_SWITCH_PICKED_SOURCE = "switch_from_picked_source"
         const val KEY_VIDEO_FIT = "video_fit"
         const val KEY_AUTO_SKIP_INTRO = "auto_skip_intro"
+        const val KEY_SOFTWARE_AUDIO_DECODING = "software_audio_decoding"
         const val KEY_SHOW_CAST = "show_cast"
         const val KEY_TRACKS_PANEL_CARD = "tracks_panel_card"
         const val KEY_PREFERRED_QUALITY = "preferred_quality"

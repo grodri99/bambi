@@ -95,6 +95,8 @@ internal fun RowsBrowser(
     var continueMenu by remember { mutableStateOf<ItemMenu?>(null) }
     var myListMenu by remember { mutableStateOf<ItemMenu?>(null) }
     var upNextMenu by remember { mutableStateOf<UpNextMenu?>(null) }
+    // Al cerrar un menú sin cambiar la fila, el foco vuelve a la tarjeta que lo abrió (#12).
+    var menuFocusReturn by remember { mutableStateOf<String?>(null) }
 
     var hero by remember { mutableStateOf(Snapshot.withoutReadObservation { findByKey(rows, restoreKey) ?: rows.first().items.first() }) }
     LaunchedEffect(rows) {
@@ -107,6 +109,13 @@ internal fun RowsBrowser(
     val restoreRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         restoreRequester.requestFocusWithRetry()
+    }
+    LaunchedEffect(menuFocusReturn) {
+        val key = menuFocusReturn ?: return@LaunchedEffect
+        restoreKey = validKey(key)
+        savedFocus.value = restoreKey
+        restoreRequester.requestFocusWithRetry()
+        menuFocusReturn = null
     }
     LaunchedEffect(rows) {
         val pending = pendingFocus ?: return@LaunchedEffect
@@ -196,7 +205,10 @@ internal fun RowsBrowser(
                     onRemoveContinue(menu.item)
                     continueMenu = null
                 },
-                onCancel = { continueMenu = null },
+                onCancel = {
+                    menuFocusReturn = keyOf(menu.row, menu.virtual)
+                    continueMenu = null
+                },
             )
         }
         myListMenu?.let { menu ->
@@ -211,7 +223,10 @@ internal fun RowsBrowser(
                     onRemoveMyList(menu.item)
                     myListMenu = null
                 },
-                onCancel = { myListMenu = null },
+                onCancel = {
+                    menuFocusReturn = keyOf(menu.row, menu.virtual)
+                    myListMenu = null
+                },
             )
         }
         upNextMenu?.let { menu ->
@@ -235,7 +250,10 @@ internal fun RowsBrowser(
                     onRemoveUpNext?.invoke(menu.item, menu.episode)
                     upNextMenu = null
                 },
-                onCancel = { upNextMenu = null },
+                onCancel = {
+                    menuFocusReturn = keyOf(menu.row, menu.virtual)
+                    upNextMenu = null
+                },
             )
         }
     }

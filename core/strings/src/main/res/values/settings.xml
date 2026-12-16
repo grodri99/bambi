@@ -233,6 +233,8 @@
     <string name="update_latest_version">You have the latest version (%1$s). OK to check again.</string>
     <string name="update_new_version">New version: %1$s</string>
     <string name="settings_auto_skip_intro">Skip intro automatically</string>
+    <string name="settings_software_audio_decoding">Decode audio in software</string>
+    <string name="settings_software_audio_decoding_hint">For TV boxes without a Dolby licence: if Dolby Digital (AC3/E-AC3) or DTS tracks play without sound, Bambi decodes them with FFmpeg. Audio is output as PCM, without passing Dolby/DTS straight to the amplifier.</string>
     <string name="settings_auto_skip_intro_hint">Skips the intro and the “previously on” recap without pressing the button (when the episode has them marked).</string>
     <string name="settings_app_theme">App theme</string>
     <string name="settings_theme_bambi">Bambi</string>
