@@ -20,6 +20,9 @@ class VoiceBoostAudioProcessor(private val gain: Float) : BaseAudioProcessor() {
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         // Inactivo (sin tocar nada) si está apagado o el audio no es PCM de 16 bits.
         val usable = gain > 1.01f && inputAudioFormat.encoding == C.ENCODING_PCM_16BIT && inputAudioFormat.channelCount >= 2
+        if (gain > 1.01f) {
+            android.util.Log.i("VoiceBoost", "Audio ${inputAudioFormat.channelCount} canales, codificación ${inputAudioFormat.encoding}: " + if (usable) "realce x$gain" else "sin realce")
+        }
         return if (usable) inputAudioFormat else AudioProcessor.AudioFormat.NOT_SET
     }
 

@@ -198,6 +198,7 @@ class PlayerViewModel @Inject constructor(
                     setBandLevel(band.toShort(), mb.toShort())
                 }
                 enabled = true
+                Log.i("PlayerVM", "Ecualizador $preset en la sesión $sessionId ($numberOfBands bandas)")
             }
         }.onFailure { Log.w("PlayerVM", "Ecualizador no disponible: ${it.message}") }.getOrNull()
     }
@@ -724,6 +725,9 @@ class PlayerViewModel @Inject constructor(
             voiceGain = VoiceBoostAudioProcessor.gainFor(voiceBoost.value),
         )
         val player = media3Factory.createPlayer(policy, audioOutput)
+        // El reproductor ya nace con su sesión de audio: onAudioSessionIdChanged solo avisa si cambia después.
+        applyEqualizer(player.audioSessionId)
+        if (audioEffectsActive) Log.i("PlayerVM", "Efectos de audio: voces=${voiceBoost.value} eq=${equalizerPreset.value} (PCM)")
         trace("player_created")
         if (matchContentFrameRate) {
             // PlayerScreen coordinates non-seamless Activity and surface display-mode changes.
