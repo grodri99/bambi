@@ -74,6 +74,7 @@
     <string name="settings_phone_config_one_manifest">Escribe una URL de manifiesto válida que termine en /manifest.json.</string>
     <string name="settings_phone_config_addon_exists">Este addon ya está configurado.</string>
     <string name="settings_addons_title">Addons de Stremio</string>
+    <string name="settings_addons_count_one">1 addon</string>
     <string name="settings_addons_count">%1$d addons</string>
     <string name="settings_addons_empty">No hay addons configurados</string>
     <string name="settings_addons_manage">Añade, sustituye o elimina URL de manifiestos</string>

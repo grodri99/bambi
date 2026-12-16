@@ -136,7 +136,8 @@ private fun StatusPill(status: ServiceStatus) {
     val (color, text) = when (status) {
         ServiceStatus.Missing -> SettingsAmber to localizedStringResource(StringsR.string.settings_not_set_up)
         ServiceStatus.Checking -> SettingsMuted to localizedStringResource(StringsR.string.settings_checking)
-        is ServiceStatus.Ok -> SettingsGreen to (status.detail ?: localizedStringResource(StringsR.string.settings_connected))
+        is ServiceStatus.Ok -> (if (status.warning) SettingsAmber else SettingsGreen) to
+            (status.detail ?: localizedStringResource(StringsR.string.settings_connected))
         is ServiceStatus.Bad -> SettingsRed to status.message
     }
     Row(

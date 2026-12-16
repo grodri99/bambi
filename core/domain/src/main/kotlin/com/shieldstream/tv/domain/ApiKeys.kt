@@ -52,7 +52,8 @@ enum class ApiService(
 }
 
 sealed interface KeyCheck {
-    data class Valid(val detail: String? = null) : KeyCheck
+    /** [warning]: funciona, pero hay algo que revisar (p. ej. uno de varios addons no responde). */
+    data class Valid(val detail: String? = null, val warning: Boolean = false) : KeyCheck
     data class Invalid(val message: String) : KeyCheck
 }
 

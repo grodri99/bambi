@@ -91,8 +91,6 @@
     <string name="data_subscription_active">%1$s · Suscripción activa</string>
     <string name="data_no_premium">%1$s · sin Premium</string>
     <string name="data_torrentio_no_links">Torrentio no devolvió enlaces de %1$s. Prueba más tarde.</string>
-    <string name="data_test_sources">Conectado · %1$d fuentes de prueba</string>
-    <string name="data_addons_test_sources">%1$d de %2$d addons · %3$d fuentes de prueba</string>
     <string name="data_subdl_http_error">SubDL respondió con error %1$d</string>
     <string name="data_service_http_error">El servicio respondió con error %1$d</string>
     <string name="data_subscription_expired">La suscripción de %1$s ha caducado o no es válida.</string>
@@ -120,4 +118,11 @@
     <string name="data_imdb_id_missing">No se encontró el id de IMDb de «%1$s»</string>
     <string name="data_provider_unavailable">%1$s no responde ahora mismo. Prueba en un rato.</string>
     <string name="data_debrid_key_missing">Falta la clave de %1$s. Añádela en Ajustes (rueda arriba a la derecha).</string>
+    <string name="data_addon_ok">%1$s · responde</string>
+    <string name="data_addons_ok">%1$s · responden</string>
+    <string name="data_addons_ok_count">Los %1$d addons responden</string>
+    <string name="data_addon_not_responding">No responde: %1$s</string>
+    <string name="data_addons_some_down">%1$d de %2$d responden · no responde: %3$s</string>
+    <string name="data_addon_no_test_sources">%1$s responde, pero sin fuentes en la prueba</string>
+    <string name="data_addons_no_test_sources">%1$d de %2$d responden · sin fuentes en la prueba: %3$s</string>
 </resources>

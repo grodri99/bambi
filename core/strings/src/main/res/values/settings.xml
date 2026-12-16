@@ -74,6 +74,7 @@
     <string name="settings_phone_config_one_manifest">Enter one valid manifest URL ending in /manifest.json.</string>
     <string name="settings_phone_config_addon_exists">This addon is already configured.</string>
     <string name="settings_addons_title">Stremio addons</string>
+    <string name="settings_addons_count_one">1 addon</string>
     <string name="settings_addons_count">%1$d addons</string>
     <string name="settings_addons_empty">No addons configured</string>
     <string name="settings_addons_manage">Add, replace or remove manifest URLs</string>

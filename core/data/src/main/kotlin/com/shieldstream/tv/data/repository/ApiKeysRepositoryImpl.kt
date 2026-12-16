@@ -16,6 +16,9 @@ import com.shieldstream.tv.network.api.TmdbApi
 import com.shieldstream.tv.network.api.TorrentioApi
 import com.shieldstream.tv.domain.DebridService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -179,15 +182,42 @@ class ApiKeysRepositoryImpl @Inject constructor(
         if (bases.isEmpty()) {
             return KeyCheck.Invalid(texts.get(StringsR.string.data_paste_the_manifest_url_ends_in_manifest))
         }
-        val counts = bases.map { base -> runCatching { torrentioApi.streamsAt("$base/stream/movie/tt0111161.json").streams.size }.getOrNull() }
-        val failed = counts.count { it == null }
-        if (failed == bases.size) return KeyCheck.Invalid(texts.get(StringsR.string.data_no_addon_is_responding))
-        val total = counts.filterNotNull().sum()
-        return KeyCheck.Valid(
-            if (bases.size == 1) texts.get(StringsR.string.data_test_sources, total)
-            else texts.get(StringsR.string.data_addons_test_sources, bases.size - failed, bases.size, total),
-        )
+        // Cada addon por separado, con su nombre (el del manifiesto): si falla uno se dice cuál, en amarillo,
+        // porque la búsqueda sigue con los demás y si no nadie se enteraría.
+        val results = coroutineScope {
+            bases.map { base ->
+                async {
+                    val name = addonMetadata("$base/manifest.json")?.name ?: addonHost(base)
+                    val count = runCatching { torrentioApi.streamsAt("$base/stream/movie/tt0111161.json").streams.size }.getOrNull()
+                    name to count
+                }
+            }.awaitAll()
+        }
+        val down = results.filter { it.second == null }.map { it.first }
+        val empty = results.filter { it.second == 0 }.map { it.first }
+        val responding = results.size - down.size
+        return when {
+            responding == 0 -> KeyCheck.Invalid(
+                if (results.size == 1) texts.get(StringsR.string.data_addon_not_responding, results[0].first)
+                else texts.get(StringsR.string.data_no_addon_is_responding),
+            )
+            down.isNotEmpty() -> KeyCheck.Valid(
+                texts.get(StringsR.string.data_addons_some_down, responding, results.size, down.joinToString(", ")),
+                warning = true,
+            )
+            empty.isNotEmpty() -> KeyCheck.Valid(
+                if (results.size == 1) texts.get(StringsR.string.data_addon_no_test_sources, empty[0])
+                else texts.get(StringsR.string.data_addons_no_test_sources, responding, results.size, empty.joinToString(", ")),
+                warning = true,
+            )
+            results.size == 1 -> KeyCheck.Valid(texts.get(StringsR.string.data_addon_ok, results[0].first))
+            results.size <= 3 -> KeyCheck.Valid(texts.get(StringsR.string.data_addons_ok, results.joinToString(", ") { it.first }))
+            else -> KeyCheck.Valid(texts.get(StringsR.string.data_addons_ok_count, results.size))
+        }
     }
+
+    private fun addonHost(base: String): String =
+        base.removePrefix("https://").removePrefix("http://").substringBefore('/')
 
     private fun checkSubDl(key: String): KeyCheck {
         val request = Request.Builder()

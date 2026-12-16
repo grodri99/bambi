@@ -41,7 +41,7 @@ import javax.inject.Inject
 sealed interface ServiceStatus {
     data object Missing : ServiceStatus
     data object Checking : ServiceStatus
-    data class Ok(val detail: String?) : ServiceStatus
+    data class Ok(val detail: String?, val warning: Boolean = false) : ServiceStatus
     data class Bad(val message: String) : ServiceStatus
 }
 
@@ -124,7 +124,9 @@ class SettingsViewModel @Inject constructor(
                 ServiceUi(
                     service = service,
                     maskedKey = if (service == ApiService.AIOSTREAMS) {
-                        texts.get(StringsR.string.settings_addons_count, StremioAddons.parse(key.orEmpty()).size)
+                        StremioAddons.parse(key.orEmpty()).size.let { n ->
+                            if (n == 1) texts.get(StringsR.string.settings_addons_count_one) else texts.get(StringsR.string.settings_addons_count, n)
+                        }
                     } else {
                         key?.let(::mask)
                     },
@@ -304,7 +306,7 @@ class SettingsViewModel @Inject constructor(
             when (val result = apiKeys.check(current.service, key)) {
                 is KeyCheck.Valid -> {
                     apiKeys.set(current.service, key)
-                    statuses.update { it + (current.service to ServiceStatus.Ok(result.detail)) }
+                    statuses.update { it + (current.service to ServiceStatus.Ok(result.detail, result.warning)) }
                     editor.value = null
                 }
                 is KeyCheck.Invalid -> editor.value = current.copy(busy = false, error = result.message)
@@ -423,7 +425,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun KeyCheck.toStatus(): ServiceStatus = when (this) {
-        is KeyCheck.Valid -> ServiceStatus.Ok(detail)
+        is KeyCheck.Valid -> ServiceStatus.Ok(detail, warning)
         is KeyCheck.Invalid -> ServiceStatus.Bad(message)
     }
 
