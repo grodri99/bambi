@@ -14,7 +14,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,14 +34,27 @@ private const val YouTubeAspectRatio = 16f / 9f
 /** Fundido de entrada del vídeo sobre el arte estático. */
 private const val TrailerFadeMs = 700
 
-/** Sondeo del <video> del reproductor: silencio forzado y aviso cuando ya corre. */
+/**
+ * Sondeo del reproductor de la API de IFrame (en `window.player`): silencio forzado, arranque si está parado y aviso
+ * cuando ya corre (estado 1 = reproduciendo) desde hace unos segundos: al empezar, YouTube enseña un rato el título y
+ * los botones aunque vaya sin controles, y así el fundido entra cuando ya se han ido.
+ */
 internal val PlaybackProbe =
-    "(function(){var v=document.querySelector('video');if(!v)return 'no';" +
-        "v.muted=true;v.volume=0;if(v.paused){v.play();}" +
-        "return (v.paused||v.ended)?'no':'yes';})()"
+    "(function(){var p=window.player;if(!p||!p.getPlayerState)return 'no';" +
+        "p.mute();if(p.getPlayerState()!==1){p.playVideo();}" +
+        "return (p.getPlayerState()===1&&p.getCurrentTime()>=$ChromeHiddenAfterSeconds)?'yes':'no';})()"
 
-/** 20 intentos × 400 ms ≈ 8 s para que YouTube cree el <video> y arranque. */
-internal const val ProbeAttempts = 20
+/** Segundos de vídeo tras los que YouTube ya ha quitado su título y sus botones del principio. */
+private const val ChromeHiddenAfterSeconds = 4
+
+/**
+ * Origen de la página del tráiler. YouTube ya no reproduce embeds cargados sin origen ni Referer (error 153):
+ * por eso la página se carga con `loadDataWithBaseURL` y la API de IFrame, como el tráiler de la ficha.
+ */
+internal const val TrailerOrigin = "https://bambi.tv"
+
+/** 40 intentos × 400 ms ≈ 16 s para que YouTube cargue, arranque y quite su interfaz del principio. */
+internal const val ProbeAttempts = 40
 internal const val ProbeIntervalMs = 400L
 
 /**
@@ -68,7 +81,9 @@ internal fun TrailerPreview(
         if (!crashed) {
             AndroidView(
                 modifier = Modifier
-                    .size(width, height)
+                    // requiredSize: con size() la altura se recortaba al hueco de la portada y el vídeo salía
+                    // encajado (bandas a los lados) en vez de cubrirla como ContentScale.Crop.
+                    .requiredSize(width, height)
                     .align(Alignment.Center)
                     // El WebView no recorta solo: sin esto se sale de la portada en la Shield.
                     .graphicsLayer {
@@ -124,13 +139,15 @@ internal fun createTrailerView(
                 setSupportZoom(false)
                 builtInZoomControls = false
                 displayZoomControls = false
-                loadWithOverviewMode = true
-                useWideViewPort = true
+                // La página mide lo mismo que el WebView: con la vista "panorámica" se dibujaba encogida y el vídeo
+                // no llenaba la portada (bandas negras a los lados).
+                loadWithOverviewMode = false
+                useWideViewPort = false
             }
             webViewClient = client
             // En TV no hay dedos: cualquier toque sobra y podría abrir la web de YouTube.
             setOnTouchListener { _, _ -> true }
-            loadUrl(embedUrl(videoKey))
+            loadDataWithBaseURL(TrailerOrigin, trailerHtml(videoKey), "text/html", "utf-8", null)
         }
     }.getOrNull()
     if (web != null) {
@@ -205,17 +222,33 @@ internal class TrailerClient(
 }
 
 /**
- * `autoplay` + `mute` para que Chrome deje arrancar sin gesto; sin controles ni tarjetas.
- * La clave se limpia igual que en el reproductor de tráileres del creador: solo letras, números, `-` y `_`.
+ * Página con el reproductor de YouTube (API de IFrame): muda, sin controles, sin tarjetas y en bucle.
+ * La clave se limpia igual que en el reproductor de tráileres de la ficha: solo letras, números, `-` y `_`.
  */
-internal fun embedUrl(videoKey: String) = buildString {
+internal fun trailerHtml(videoKey: String): String {
     val safeKey = videoKey.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
-    append("https://www.youtube-nocookie.com/embed/")
-    append(safeKey)
-    append("?autoplay=1&mute=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3")
-    append("&playsinline=1&loop=1&playlist=")
-    append(safeKey)
-    append("&disablekb=1&fs=0&cc_load_policy=0")
+    return """
+<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;top:0;left:0;width:100%;height:100%;border:0}</style>
+</head><body><div id="p"></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+var player;
+function noCaptions(p){ try { p.unloadModule('captions'); p.unloadModule('cc'); } catch(x) {} }
+function onYouTubeIframeAPIReady(){
+  player = new YT.Player('p', {
+    width: '100%', height: '100%',
+    videoId: '$safeKey',
+    playerVars: {autoplay:1, mute:1, controls:0, modestbranding:1, rel:0, iv_load_policy:3, playsinline:1,
+                 loop:1, playlist:'$safeKey', disablekb:1, fs:0, cc_load_policy:0, origin:'$TrailerOrigin'},
+    events: {
+      onReady: function(e){ e.target.mute(); e.target.playVideo(); noCaptions(e.target); },
+      onApiChange: function(e){ noCaptions(e.target); }
+    }
+  });
+}
+</script></body></html>
+""".trimIndent()
 }
 
 /** Algunos TV boxes vienen sin WebView: sin él la portada se queda con el arte estático. */

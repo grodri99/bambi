@@ -509,6 +509,14 @@ class DetailsViewModel @Inject constructor(
         if (!(sameEpisode && c.sources == SourcesState.Loading)) loadSources(episode)
     }
 
+    /** Hace de [episode] el capítulo de la ficha (botones y fuentes) sin reproducirlo. */
+    fun selectEpisode(episode: Episode) {
+        val c = content() ?: return
+        if (!c.isSeries || c.selectedEpisode == episode) return
+        sourcesJob?.cancel()
+        updateContent { it.copy(selectedEpisode = episode, sources = SourcesState.Idle, pendingPlay = false) }
+    }
+
     fun ensureSources() {
         val c = content() ?: return
         if (c.sources is SourcesState.Ready || c.sources == SourcesState.Loading) return
