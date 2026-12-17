@@ -15,4 +15,7 @@ data class TraktPersonalList(
  */
 interface TraktListsRepository {
     val lists: StateFlow<List<TraktPersonalList>>
+
+    /** Añade ([listed] = true) o quita un título de una lista personal en Trakt. true si Trakt lo aceptó. */
+    suspend fun setListed(listId: Long, type: com.shieldstream.tv.model.MediaType, tmdbId: String, listed: Boolean): Boolean = false
 }

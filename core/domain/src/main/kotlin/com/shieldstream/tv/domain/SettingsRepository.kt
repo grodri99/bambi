@@ -93,6 +93,10 @@ interface SettingsRepository {
      * Para TV box sin licencia Dolby que reproducen esas pistas sin sonido. Se pierde el audio directo al amplificador.
      */
     val softwareAudioDecoding: Flow<Boolean>
+
+    /** Si el decodificador de audio del sistema falla en una fuente, reintentar con FFmpeg en el mismo punto. */
+    val autoSoftwareAudio: Flow<Boolean>
+    suspend fun setAutoSoftwareAudio(enabled: Boolean)
     suspend fun setSoftwareAudioDecoding(enabled: Boolean)
 
     /** Realce de voces: 0 apagado, 1 suave, 2 fuerte. */

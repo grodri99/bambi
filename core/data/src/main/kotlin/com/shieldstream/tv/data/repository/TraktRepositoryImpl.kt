@@ -379,6 +379,32 @@ class TraktRepositoryImpl @Inject constructor(
         }.take(MAX_PERSONAL_LISTS)
     }
 
+    override suspend fun setListed(listId: Long, type: MediaType, tmdbId: String, listed: Boolean): Boolean {
+        val profileId = profiles.active.value.id
+        val token = validToken(profileId) ?: return false
+        val tmdb = tmdbId.toIntOrNull() ?: return false
+        val body = buildJsonObject {
+            put(
+                if (type == MediaType.MOVIE) "movies" else "shows",
+                buildJsonArray { add(buildJsonObject { put("ids", buildJsonObject { put("tmdb", tmdb) }) }) },
+            )
+        }
+        val path = "/users/me/lists/$listId/items" + if (listed) "" else "/remove"
+        val response = runCatching { client.post(path, body, token) }.getOrNull()
+        if (response?.ok != true) {
+            Log.w(TAG, "Lista $listId: no se pudo ${if (listed) "añadir" else "quitar"} ($type $tmdbId): ${response?.code}")
+            return false
+        }
+        val updated = _lists.value.map { list ->
+            if (list.id != listId) return@map list
+            val others = list.entries.filterNot { it.type == type && it.id == tmdbId }
+            list.copy(entries = if (listed) others + MyListEntry(type, tmdbId, System.currentTimeMillis()) else others)
+        }
+        _lists.value = updated
+        syncPrefs.edit().putString(listsKey(profileId), encodeLists(updated)).apply()
+        return true
+    }
+
     private fun listsKey(profileId: String) = "lists_$profileId"
 
     private fun readLists(profileId: String): List<TraktPersonalList> =

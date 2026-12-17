@@ -121,19 +121,33 @@ fun PlayerScreen(
     val skipPrompt by viewModel.skipPrompt.collectAsStateWithLifecycle()
     val texts = rememberTexts()
     LaunchedEffect(Unit) { viewModel.goNext.collect { onBack() } }
-    val externalContext = LocalContext.current
+    // Reproductor externo: se espera a que vuelva para guardar por dónde se quedó (VLC y MX Player lo devuelven).
+    val externalLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val extras = result.data?.extras
+        fun number(vararg keys: String): Long? =
+            keys.firstNotNullOfOrNull { k -> (extras?.get(k) as? Number)?.toLong() }
+        val position = number("extra_position", "position") // VLC, MX Player
+        val duration = number("extra_duration", "duration")
+        val completed = extras?.getString("end_by") == "playback_completion"
+        viewModel.onExternalPlaybackResult(position, duration, completed)
+        onBack()
+    }
     LaunchedEffect(Unit) {
         viewModel.openExternally.collect { ext ->
             val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
                 .setDataAndType(android.net.Uri.parse(ext.url), "video/*")
                 .putExtra("title", ext.title)
-                .putExtra("position", ext.positionMs.toInt()) // VLC / MX Player
-                .putExtra("return_result", false)
+                .putExtra("position", ext.positionMs.toInt()) // VLC / MX Player: seguir en ese punto
+                .putExtra("return_result", true) // MX Player: devolver la posición al terminar
             val chooser = android.content.Intent.createChooser(intent, ext.title)
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { externalContext.startActivity(chooser) }
-                .onFailure { android.util.Log.w("PlayerScreen", "Sin reproductor externo: ${it.message}") }
-            onBack()
+            viewModel.externalPlaybackLaunched()
+            runCatching { externalLauncher.launch(chooser) }
+                .onFailure {
+                    android.util.Log.w("PlayerScreen", "Sin reproductor externo: ${it.message}")
+                    onBack()
+                }
         }
     }
     LaunchedEffect(Unit) { viewModel.backToSources.collect { onBack() } }

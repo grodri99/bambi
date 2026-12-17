@@ -192,6 +192,17 @@ internal fun EqualizerCard(viewModel: SettingsViewModel = hiltViewModel()) {
 }
 
 @Composable
+internal fun AutoSoftwareAudioCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val enabled by viewModel.autoSoftwareAudio.collectAsStateWithLifecycle()
+    OnOffCard(
+        title = localizedStringResource(StringsR.string.settings_auto_software_audio),
+        summary = localizedStringResource(StringsR.string.settings_auto_software_audio_summary),
+        enabled = enabled,
+        onChange = viewModel::setAutoSoftwareAudio,
+    )
+}
+
+@Composable
 internal fun ExternalPlayerCard(viewModel: SettingsViewModel = hiltViewModel()) {
     val enabled by viewModel.externalPlayer.collectAsStateWithLifecycle()
     OnOffCard(

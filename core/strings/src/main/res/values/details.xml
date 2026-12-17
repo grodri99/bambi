@@ -93,4 +93,8 @@
     <string name="details_more_series">Show</string>
     <string name="details_plays_on_play">▶ PLAYS WHEN YOU PRESS PLAY</string>
     <string name="details_picked_source_failed">That source doesn\'t work: %1$s Pick another one.</string>
+    <string name="details_trakt_lists">Trakt lists</string>
+    <string name="details_trakt_lists_in">In %1$d</string>
+    <string name="details_trakt_lists_saving">Saving to Trakt…</string>
+    <string name="details_trakt_lists_failed">Trakt refused it; try again</string>
 </resources>

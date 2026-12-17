@@ -354,6 +354,7 @@ private fun SettingsList(
             item { VoiceBoostCard() }
             item { EqualizerCard() }
             item { SoftwareAudioDecodingCard() }
+            item { AutoSoftwareAudioCard() }
             item { ExternalPlayerCard() }
             item { ShowCastCard() }
             item { TracksPanelStyleCard() }

@@ -1,5 +1,8 @@
 package com.shieldstream.tv.details
 
+import com.shieldstream.tv.domain.TraktPersonalList
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
@@ -77,15 +80,28 @@ internal fun DetailsActions(
     onDownload: (List<Episode>, DownloadQuality) -> Unit,
     onDownloadAction: (Download) -> Unit,
     onDismiss: () -> Unit,
+    traktListsViewModel: TraktListsViewModel = hiltViewModel(),
 ) {
     var downloadMenu by remember { mutableStateOf(false) }
+    var listsMenu by remember { mutableStateOf(false) }
+    val traktLists by traktListsViewModel.lists.collectAsStateWithLifecycle()
     MoreSidePanel(
         title = state.details.item.title,
         subtitle = state.selectedEpisode?.takeIf { state.isSeries }?.let { "${it.localizedCode()} · ${it.title}" },
-        onBack = { if (downloadMenu) downloadMenu = false else onDismiss() },
+        onBack = {
+            when {
+                downloadMenu -> downloadMenu = false
+                listsMenu -> listsMenu = false
+                else -> onDismiss()
+            }
+        },
     ) {
         if (downloadMenu) {
             DownloadOptions(state = state, downloads = downloads, onDownload = onDownload)
+            return@MoreSidePanel
+        }
+        if (listsMenu) {
+            TraktListsOptions(state, traktLists, traktListsViewModel)
             return@MoreSidePanel
         }
         val requester = remember { FocusRequester() }
@@ -140,6 +156,7 @@ internal fun DetailsActions(
                 onClick = onToggleMyList,
                 modifier = first(),
             )
+            if (traktLists.isNotEmpty()) TraktListsRow(state, traktLists, traktListsViewModel) { listsMenu = true }
             MoreRow(
                 text = if (state.following) localizedStringResource(StringsR.string.details_following) else localizedStringResource(StringsR.string.details_follow),
                 icon = if (state.following) AppIcons.Check else LineIcons.Bookmark,
@@ -172,10 +189,56 @@ internal fun DetailsActions(
                 highlighted = state.inMyList,
                 onClick = onToggleMyList,
             )
+            if (traktLists.isNotEmpty()) TraktListsRow(state, traktLists, traktListsViewModel) { listsMenu = true }
             DownloadMoreRow(download, onOpenOptions = { downloadMenu = true }, onDownloadAction = onDownloadAction)
             val movie = TraktRatingTarget.Movie(item.id)
             MoreRow(ratingTargetLabel(state, movie) + ratingSuffix(ratings?.overallRating), LineIcons.Star, { onRate(movie) })
         }
+    }
+}
+
+/** «Listas de Trakt»: en cuántas está el título; abre la lista de listas para añadir o quitar. */
+@Composable
+private fun TraktListsRow(
+    state: DetailsUiState.Content,
+    lists: List<TraktPersonalList>,
+    viewModel: TraktListsViewModel,
+    onOpen: () -> Unit,
+) {
+    val item = state.details.item
+    val count = lists.count { viewModel.contains(it, item.type, item.id) }
+    MoreRow(
+        text = localizedStringResource(StringsR.string.details_trakt_lists),
+        icon = if (count > 0) AppIcons.Check else LineIcons.Bookmark,
+        highlighted = count > 0,
+        detail = if (count > 0) localizedStringResource(StringsR.string.details_trakt_lists_in, count) else null,
+        onClick = onOpen,
+    )
+}
+
+/** Cada lista personal de Trakt con su marca: OK añade o quita el título (se guarda en Trakt al momento). */
+@Composable
+private fun TraktListsOptions(state: DetailsUiState.Content, lists: List<TraktPersonalList>, viewModel: TraktListsViewModel) {
+    val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val failed by viewModel.failed.collectAsStateWithLifecycle()
+    val item = state.details.item
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { requester.requestFocusWithRetry() }
+    MoreSectionHeader(localizedStringResource(StringsR.string.details_trakt_lists))
+    lists.forEachIndexed { index, list ->
+        val listed = viewModel.contains(list, item.type, item.id)
+        MoreRow(
+            text = list.name,
+            icon = if (listed) AppIcons.Check else AppIcons.Add,
+            highlighted = listed,
+            detail = when (list.id) {
+                in busy -> localizedStringResource(StringsR.string.details_trakt_lists_saving)
+                in failed -> localizedStringResource(StringsR.string.details_trakt_lists_failed)
+                else -> null
+            },
+            onClick = { viewModel.toggle(list, item.type, item.id) },
+            modifier = if (index == 0) Modifier.focusRequester(requester) else Modifier,
+        )
     }
 }
 

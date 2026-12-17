@@ -204,6 +204,14 @@ class SettingsRepositoryImpl @Inject constructor(
         externalPlayerFlow.value = enabled
     }
 
+    private val autoSoftwareAudioFlow = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SOFTWARE_AUDIO, true))
+    override val autoSoftwareAudio: Flow<Boolean> = autoSoftwareAudioFlow
+
+    override suspend fun setAutoSoftwareAudio(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_SOFTWARE_AUDIO, enabled).apply()
+        autoSoftwareAudioFlow.value = enabled
+    }
+
     private val softwareAudioDecodingFlow = MutableStateFlow(prefs.getBoolean(KEY_SOFTWARE_AUDIO_DECODING, false))
     override val softwareAudioDecoding: Flow<Boolean> = softwareAudioDecodingFlow
 
@@ -408,6 +416,7 @@ class SettingsRepositoryImpl @Inject constructor(
         const val KEY_VIDEO_FIT = "video_fit"
         const val KEY_AUTO_SKIP_INTRO = "auto_skip_intro"
         const val KEY_SOFTWARE_AUDIO_DECODING = "software_audio_decoding"
+        const val KEY_AUTO_SOFTWARE_AUDIO = "auto_software_audio"
         const val KEY_EXTERNAL_PLAYER = "external_player"
         const val KEY_VOICE_BOOST = "voice_boost"
         const val KEY_EQUALIZER = "equalizer_preset"

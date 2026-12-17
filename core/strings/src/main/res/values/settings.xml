@@ -327,4 +327,6 @@
     <string name="settings_eq_night">Night (quieter effects)</string>
     <string name="settings_eq_bass">More bass</string>
     <string name="settings_eq_treble">More treble</string>
+    <string name="settings_auto_software_audio">If audio fails, decode in software</string>
+    <string name="settings_auto_software_audio_summary">When the device decoder errors on the audio (Dolby, DTS…), Bambi retries at the same point with FFmpeg. It cannot detect audio that is silent without an error: use «Decode audio in software» for that.</string>
 </resources>

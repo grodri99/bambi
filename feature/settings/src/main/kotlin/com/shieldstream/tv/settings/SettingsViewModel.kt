@@ -377,6 +377,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setEqualizerPreset(all[Math.floorMod(all.indexOf(equalizerPreset.value) + delta, all.size)]) }
     }
 
+    val autoSoftwareAudio: StateFlow<Boolean> =
+        settings.autoSoftwareAudio.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun setAutoSoftwareAudio(enabled: Boolean) {
+        viewModelScope.launch { settings.setAutoSoftwareAudio(enabled) }
+    }
+
     val externalPlayer: StateFlow<Boolean> = settings.externalPlayer
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 

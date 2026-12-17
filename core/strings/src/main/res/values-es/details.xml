@@ -93,4 +93,8 @@
     <string name="details_more_series">Serie</string>
     <string name="details_plays_on_play">▶ SE REPRODUCE AL PULSAR REPRODUCIR</string>
     <string name="details_picked_source_failed">Esa fuente no funciona: %1$s Elige otra.</string>
+    <string name="details_trakt_lists">Listas de Trakt</string>
+    <string name="details_trakt_lists_in">En %1$d</string>
+    <string name="details_trakt_lists_saving">Guardando en Trakt…</string>
+    <string name="details_trakt_lists_failed">Trakt no lo aceptó; vuelve a probar</string>
 </resources>

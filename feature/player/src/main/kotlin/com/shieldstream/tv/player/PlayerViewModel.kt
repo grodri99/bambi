@@ -18,6 +18,7 @@ import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -201,6 +202,31 @@ class PlayerViewModel @Inject constructor(
                 Log.i("PlayerVM", "Ecualizador $preset en la sesión $sessionId ($numberOfBands bandas)")
             }
         }.onFailure { Log.w("PlayerVM", "Ecualizador no disponible: ${it.message}") }.getOrNull()
+    }
+
+    private val autoSoftwareAudio: StateFlow<Boolean> =
+        settings.autoSoftwareAudio.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    /** Esta fuente ya pasó a FFmpeg por un fallo del decodificador de audio del sistema (se intenta una vez). */
+    private var softwareAudioFallback = false
+
+    /** Fallo del audio (decodificador o salida), no de la fuente ni del vídeo. */
+    private fun isAudioFailure(error: PlaybackException): Boolean {
+        val audioCode = error.errorCode in setOf(
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
+        )
+        val decoderCode = error.errorCode in setOf(
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+            PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+        )
+        val audioRenderer = (error as? ExoPlaybackException)?.let {
+            it.type == ExoPlaybackException.TYPE_RENDERER && it.rendererFormat?.sampleMimeType?.startsWith("audio/") == true
+        } == true
+        return audioCode || (decoderCode && audioRenderer)
     }
 
     private val softwareAudioDecoding: StateFlow<Boolean> =
@@ -590,6 +616,7 @@ class PlayerViewModel @Inject constructor(
             player.release()
             if (_player.value === player) _player.value = null
             resolvedUrl = null
+            softwareAudioFallback = false
             playFrom(action.index)
         }
     }
@@ -634,6 +661,25 @@ class PlayerViewModel @Inject constructor(
         } ?: watchProgress.get(key)?.fraction ?: return
         lastScrobble = action
         trakt.scrobble(key, value, action)
+    }
+
+    /**
+     * Vuelta de otra app (VLC, MX Player…) con la posición en la que se quedó: se guarda como si se hubiera visto en
+     * Bambi, así «Seguir viendo» y Trakt siguen funcionando. Sin duración conocida no hay porcentaje que guardar.
+     */
+    /** Ya se ha abierto: que no se vuelva a abrir si la pantalla se recrea. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun externalPlaybackLaunched() = _openExternally.resetReplayCache()
+
+    fun onExternalPlaybackResult(positionMs: Long?, durationMs: Long?, completed: Boolean) {
+        val key = progressKey ?: return
+        val duration = durationMs?.takeIf { it > 0 } ?: watchProgress.get(key)?.durationMs?.takeIf { it > 1 } ?: return
+        when {
+            completed || (positionMs != null && positionMs >= duration * 95 / 100) ->
+                watchProgress.save(key, duration, duration, currentSourceId)
+            positionMs != null && positionMs > 0 -> watchProgress.save(key, positionMs, duration, currentSourceId)
+        }
+        Log.i("PlayerVM", "Reproductor externo: posición=$positionMs duración=$duration terminado=$completed")
     }
 
     private fun saveProgress() {
@@ -721,7 +767,7 @@ class PlayerViewModel @Inject constructor(
         audioSwitchJob?.cancel()
         audioOutput = AudioOutputSwitch(
             forcePcmAudio,
-            preferSoftwareDecoder = softwareAudioDecoding.value,
+            preferSoftwareDecoder = softwareAudioDecoding.value || softwareAudioFallback,
             voiceGain = VoiceBoostAudioProcessor.gainFor(voiceBoost.value),
         )
         val player = media3Factory.createPlayer(policy, audioOutput)
@@ -816,6 +862,21 @@ class PlayerViewModel @Inject constructor(
                 override fun onPlayerError(error: PlaybackException) {
                     Log.w("PlayerVM", "Error de reproducción (${error.errorCodeName})", error)
                     saveProgress()
+                    // El decodificador de audio del sistema ha fallado (Dolby sin licencia, DTS...): se reintenta en el
+                    // mismo punto decodificando con FFmpeg, una vez por fuente.
+                    val url = player.currentMediaItem?.localConfiguration?.uri?.toString()
+                    if (autoSoftwareAudio.value && !softwareAudioFallback && !softwareAudioDecoding.value &&
+                        url != null && isAudioFailure(error)
+                    ) {
+                        softwareAudioFallback = true
+                        Log.i("PlayerVM", "Audio: el decodificador del sistema falló, se pasa a FFmpeg")
+                        _notice.value = texts.get(StringsR.string.player_audio_software_fallback)
+                        resumePositionMs = player.currentPosition
+                        player.release()
+                        if (_player.value === player) _player.value = null
+                        launchPlayer(url, resumePositionMs)
+                        return
+                    }
                     val sourceError = error.errorCode in
                         PlaybackException.ERROR_CODE_IO_UNSPECIFIED..PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED
                     if (sourceError) {
