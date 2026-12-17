@@ -38,8 +38,16 @@ internal class PlayerSpeechReader(
                 enableAudioTrackPlaybackParams: Boolean,
             ): androidx.media3.exoplayer.audio.AudioSink = sink
         }.setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+        // Con el vídeo desactivado el reproductor solo reserva el búfer del audio (~13 MB), que en un 4K son un par de
+        // segundos de archivo: avanzaba a trompicones. Aquí se le deja un búfer grande para que lea de seguido.
+        val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setTargetBufferBytes(BUFFER_BYTES)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .setBufferDurationsMs(MIN_BUFFER_MS, MAX_BUFFER_MS, 500, 500)
+            .build()
         val player = androidx.media3.exoplayer.ExoPlayer.Builder(context, renderers)
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSourceFactory))
+            .setLoadControl(loadControl)
             .build()
         var failed: String? = null
         try {
@@ -62,7 +70,7 @@ internal class PlayerSpeechReader(
                 }
                 true
             } ?: false
-            if (!finished) Log.i(TAG, "SPEECH_TIMEOUT reachedMs=${sink.lastMediaMs}")
+            if (!finished) Log.i(TAG, "SPEECH_TIMEOUT reachedMs=${sink.lastMediaMs} from=$positionMs")
         } finally {
             player.release()
         }
@@ -99,6 +107,9 @@ internal class PlayerSpeechReader(
         const val POLL_MS = 200L
         const val FRAME_MS = 20
         const val MIN_SEGMENTS = 20
+        const val BUFFER_BYTES = 160 * 1024 * 1024
+        const val MIN_BUFFER_MS = 30_000
+        const val MAX_BUFFER_MS = 180_000
     }
 }
 
