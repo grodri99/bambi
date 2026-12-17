@@ -232,7 +232,7 @@ internal class VoiceActivityCollector(
     private val flags = ArrayList<Boolean>()
     private val frame = ShortArray(FRAME_SAMPLES)
     private var filled = 0
-    private var phase = 0.0
+    private var phase = 0L
     private var sum = 0.0
     private var count = 0
     var startMs: Long = -1
@@ -243,16 +243,16 @@ internal class VoiceActivityCollector(
         if (channels <= 0 || sampleRate <= 0) return
         if (startMs < 0) startMs = timeMs
         val center = if (channels >= 6) 2 else -1
-        val step = TARGET_RATE.toDouble() / sampleRate
         var i = 0
         while (i + channels <= samples.size) {
             val value = if (center >= 0) samples[i + center].toDouble() else (samples[i].toDouble() + samples[i + minOf(1, channels - 1)]) / 2
             // Remuestreo a 16 kHz promediando las muestras de cada hueco (suficiente para detectar voz).
             sum += value
             count++
-            phase += step
-            if (phase >= 1.0) {
-                phase -= 1.0
+            // Aritmética entera: exacto para 48 → 16 kHz (1 de cada 3) y para 44,1 kHz.
+            phase += TARGET_RATE
+            if (phase >= sampleRate) {
+                phase -= sampleRate
                 push((sum / count).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
                 sum = 0.0
                 count = 0
