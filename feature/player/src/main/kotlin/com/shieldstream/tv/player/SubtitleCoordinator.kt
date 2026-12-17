@@ -235,7 +235,6 @@ internal class SubtitleCoordinator(
     fun onTracksChanged(player: Player, tracks: Tracks) = applySubtitlePreference(player, tracks)
 
     private fun startSync(candidate: PendingCandidate, forceFresh: Boolean = false) {
-        val ext = candidate.active
         syncJob?.cancel()
         val generation = ++operationGeneration
         pendingCandidate = candidate
@@ -249,27 +248,41 @@ internal class SubtitleCoordinator(
                 }
                 is ReferenceReadResult.Success -> {
                     if (generation != operationGeneration) return@launch
-                    val reference = referenceResult.reference
-                    val refs = reference.intervals
-                    val windows = listOf(reference.sampledWindow)
-                    Log.i(
-                        TAG,
-                        "SYNC_INPUT refs=${refs.size} window=${reference.sampledWindow.startMs}-${reference.sampledWindow.endMs} " +
-                            "track=${reference.track} external=${ext.intervals.size}",
-                    )
-                    val result = withContext(Dispatchers.Default) {
-                        SubtitleSync.align(refs, windows, ext.intervals, isActive = { isActive })
+                    var timing = alignWith(referenceResult.reference, candidate)
+                    // Con pocas frases del vídeo (20, menos de un minuto) una versión distinta del subtítulo no se
+                    // reconoce: antes de rendirse se lee un trozo más largo y se compara otra vez.
+                    if (timing == null && referenceResult.reference.intervals.size < EXTENDED_REFERENCE_CUES) {
+                        if (generation != operationGeneration) return@launch
+                        val url = sourceUrl()
+                        val position = player()?.currentPosition ?: 0L
+                        val more = url?.let { referenceReader.readMore(it, position, EXTENDED_REFERENCE_CUES) }
+                        if (generation != operationGeneration) return@launch
+                        if (more is ReferenceReadResult.Success) {
+                            if (url != null) cachedReference = url to more
+                            timing = alignWith(more.reference, candidate)
+                        }
                     }
                     if (generation != operationGeneration) return@launch
-                    Log.i(TAG, "SYNC_RESULT ${externalContext(candidate.item)} result=$result")
-                    if (result != null && SubtitleSync.shouldAutoApply(refs, reference.sampledWindow, ext.intervals, result)) {
-                        commitCandidate(candidate, result.timing)
-                    } else {
-                        failCandidate(candidate, SyncStatus.Unsure)
-                    }
+                    if (timing != null) commitCandidate(candidate, timing) else failCandidate(candidate, SyncStatus.Unsure)
                 }
             }
         }
+    }
+
+    /** Desfase del subtítulo externo respecto a las frases del vídeo; null si no hay uno fiable. */
+    private suspend fun alignWith(reference: EmbeddedReference, candidate: PendingCandidate): SubtitleTiming? {
+        val ext = candidate.active
+        val refs = reference.intervals
+        Log.i(
+            TAG,
+            "SYNC_INPUT refs=${refs.size} window=${reference.sampledWindow.startMs}-${reference.sampledWindow.endMs} " +
+                "track=${reference.track} external=${ext.intervals.size}",
+        )
+        val result = withContext(Dispatchers.Default) {
+            SubtitleSync.align(refs, listOf(reference.sampledWindow), ext.intervals, isActive = { isActive })
+        }
+        Log.i(TAG, "SYNC_RESULT ${externalContext(candidate.item)} result=$result")
+        return result?.takeIf { SubtitleSync.shouldAutoApply(refs, reference.sampledWindow, ext.intervals, it) }?.timing
     }
 
     private suspend fun readReference(generation: Long, forceFresh: Boolean): ReferenceReadResult? {
@@ -461,5 +474,7 @@ internal class SubtitleCoordinator(
 
     private companion object {
         const val TAG = "SubSync"
+        /** Frases del vídeo de la segunda lectura, cuando la primera no basta. */
+        const val EXTENDED_REFERENCE_CUES = 60
     }
 }

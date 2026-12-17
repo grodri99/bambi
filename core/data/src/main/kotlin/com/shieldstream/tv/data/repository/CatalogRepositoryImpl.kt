@@ -326,7 +326,7 @@ class CatalogRepositoryImpl @Inject constructor(
     override suspend fun trending(): List<CatalogItem> =
         if (kids) kidsMovies(mapOf()).take(20)
         else tmdb.trendingAll(key).results.mapNotNull { it.toCatalogItemOrNull() }.filter { it.posterUrl != null }
-            .let { items -> if (settings.onlyReleasedEnabled) todayIso().let { t -> items.filter { it.isReleased(t) } } else items }
+            .let { items -> if (settings.onlyReleasedEnabled) releasedItems(items) else items }
 
     override suspend fun search(query: String): List<CatalogItem> = coroutineScope {
         // TMDB solo busca palabras enteras: con "los mi" encuentra "Los novios de mi madre" pero no "Los Minions".
