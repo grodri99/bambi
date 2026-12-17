@@ -71,7 +71,7 @@ fun trackLabel(t: MediaTrack): String {
 
 /** Pistas de audio y subtítulos incrustados (y, en la tarea 9, los externos). */
 @Composable
-fun TracksPanel(session: PlayerSession, tracks: List<MediaTrack>, extra: (@Composable () -> Unit)? = null) {
+fun TracksPanel(session: PlayerSession, tracks: List<MediaTrack>, onOpenExternal: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     SidePanel(localizedStringResource(StringsR.string.desktop_player_tracks), "tracks_panel") {
@@ -85,7 +85,8 @@ fun TracksPanel(session: PlayerSession, tracks: List<MediaTrack>, extra: (@Compo
                 val subs = tracks.filter { it.kind == TrackKind.SUBTITLE }
                 PanelRow(localizedStringResource(StringsR.string.player_off), subs.none { it.selected }, { session.selectTrack(TrackKind.SUBTITLE, null) })
                 subs.forEach { t -> PanelRow(trackLabel(t), t.selected, { session.selectTrack(TrackKind.SUBTITLE, t.id) }, detail = t.codec) }
-                extra?.invoke()
+                PanelHeader(localizedStringResource(StringsR.string.player_external_subtitles))
+                PanelRow(localizedStringResource(StringsR.string.player_search_opensubtitles_podnapisi_and_subdl), false, onOpenExternal)
             }
         }
     }

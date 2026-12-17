@@ -17,4 +17,5 @@
     <string name="desktop_player_cancel">Cancel</string>
     <string name="desktop_player_next_in">Next in %1$d s</string>
     <string name="desktop_player_loading">Loading…</string>
+    <string name="desktop_player_sync">Sync</string>
 </resources>

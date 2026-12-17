@@ -123,3 +123,16 @@ class FakeCatalog @Inject constructor() : CatalogRepository {
         quality = q, hdrType = h, sizeBytes = size, seeders = seeders, isCached = cached, provider = "Demo",
     )
 }
+
+/** Subtítulos de mentira: un SRT local (ext.srt de la carpeta -PdevMedia) para probar el panel sin red. */
+class FakeSubtitles @Inject constructor() : com.shieldstream.tv.domain.SubtitleRepository {
+    override suspend fun search(query: com.shieldstream.tv.model.SubtitleQuery): List<com.shieldstream.tv.model.ExternalSubtitle> =
+        if (System.getProperty("bambi.devMedia") == null) emptyList()
+        else listOf(
+            com.shieldstream.tv.model.ExternalSubtitle("demo", "1", "Cartas.al.Mar.S01E01.WEB", query.language, false, "demo://1", 0.9f),
+            com.shieldstream.tv.model.ExternalSubtitle("demo", "2", "Cartas.al.Mar.S01E01.HDTV", query.language, true, "demo://2", 0.5f),
+        )
+
+    override suspend fun download(subtitle: com.shieldstream.tv.model.ExternalSubtitle, query: com.shieldstream.tv.model.SubtitleQuery) =
+        com.shieldstream.tv.model.SubtitleFile("${System.getProperty("bambi.devMedia")}/ext.srt", "application/x-subrip", subtitle.language, "Español · ${subtitle.id}")
+}

@@ -33,7 +33,7 @@ private val blankCursor: Cursor by lazy {
     java.awt.Toolkit.getDefaultToolkit().createCustomCursor(java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB), java.awt.Point(0, 0), "blank")
 }
 
-private enum class Panel { NONE, TRACKS, PLAYBACK }
+private enum class Panel { NONE, TRACKS, PLAYBACK, SUBTITLES }
 
 /**
  * Pantalla del reproductor. Las teclas son del reproductor mientras no haya un panel abierto:
@@ -46,7 +46,6 @@ fun PlayerScreen(
     onToggleFullscreen: () -> Unit,
     onExitFullscreen: () -> Unit,
     onBack: () -> Unit,
-    panelExtra: (@Composable () -> Unit)? = null,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val ui by session.ui.collectAsState()
@@ -155,7 +154,8 @@ fun PlayerScreen(
         }
         Box(Modifier.align(Alignment.CenterEnd)) {
             when (panel) {
-                Panel.TRACKS -> TracksPanel(session, st.tracks, panelExtra)
+                Panel.TRACKS -> TracksPanel(session, st.tracks) { panel = Panel.SUBTITLES }
+                Panel.SUBTITLES -> SubtitlesPanel(session.subtitles)
                 Panel.PLAYBACK -> PlaybackPanel(session)
                 Panel.NONE -> Unit
             }

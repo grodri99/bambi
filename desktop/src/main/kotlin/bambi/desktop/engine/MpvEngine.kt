@@ -2,6 +2,10 @@ package bambi.desktop.engine
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.shieldstream.tv.model.SubtitleAppearance
+import com.shieldstream.tv.model.SubtitleColor
+import com.shieldstream.tv.model.SubtitleEdge
+import com.shieldstream.tv.model.SubtitleFont
 import com.shieldstream.tv.model.VideoFit
 import com.sun.jna.Memory
 import com.sun.jna.Pointer
@@ -89,6 +93,8 @@ class MpvEngine(
         post { loadNow(id, url, startMs, audioLanguages) }
     }
 
+    private companion object { const val HIGH_FPS_MAX_WIDTH = 1920 }
+
     private fun loadNow(id: Int, url: String, startMs: Long, audioLanguages: List<String>) {
         fileLoaded = false
         _state.value = EngineState(paused = false, loadId = id)
@@ -114,6 +120,20 @@ class MpvEngine(
         lastTracks = 0
     }
     override fun setSubtitleDelay(ms: Long) = post { set("sub-delay", sec(ms)) }
+
+    override fun setSubtitleStyle(a: SubtitleAppearance) = post {
+        fun argb(c: SubtitleColor) = String.format("#%08X", c.argb and 0xFFFFFFFFL)
+        set("sub-scale", String.format(Locale.ROOT, "%.2f", a.sizePercent / 100.0))
+        set("sub-pos", (100 - a.verticalPositionPercent).toString())
+        set("sub-color", argb(a.textColor))
+        set("sub-border-color", argb(a.outlineColor))
+        set("sub-back-color", argb(a.backgroundColor))
+        set("sub-border-size", if (a.edge == SubtitleEdge.OUTLINE) "3" else "0")
+        set("sub-shadow-offset", if (a.edge == SubtitleEdge.SHADOW) "2" else "0")
+        set("sub-font", when (a.font) { SubtitleFont.SERIF -> "Georgia"; SubtitleFont.MONOSPACE -> "Menlo"; SubtitleFont.CONDENSED -> "Avenir Next Condensed"; else -> "Helvetica Neue" })
+        set("sub-bold", if (a.font == SubtitleFont.BOLD) "yes" else "no")
+        set("sub-ass-override", if (a.applyEmbeddedStyles) "no" else "force")
+    }
     override fun resize(widthPx: Int, heightPx: Int) {
         width = widthPx.coerceAtLeast(2)
         height = heightPx.coerceAtLeast(2)
@@ -210,7 +230,7 @@ class MpvEngine(
             val ev = mpv.mpv_wait_event(h, 0.0)
             when (ev.getInt(0)) {
                 0 -> return
-                Mpv.EVENT_FILE_LOADED -> { fileLoaded = true; lastTracks = 0; _state.update { it.copy(ready = true) } }
+                Mpv.EVENT_FILE_LOADED -> { fileLoaded = true; fpsPending = true; lastTracks = 0; _state.update { it.copy(ready = true) } }
                 Mpv.EVENT_END_FILE -> {
                     val data = ev.getPointer(16)
                     if (data != null && data.getInt(0) == Mpv.END_ERROR) {
@@ -223,7 +243,13 @@ class MpvEngine(
         }
     }
 
+    @Volatile private var highFps = false
+    private var fpsPending = false
+
     private fun poll(now: Long) {
+        if (fpsPending && fileLoaded) {
+            prop("container-fps")?.toDoubleOrNull()?.let { highFps = it > 30.0; fpsPending = false; dirty = true }
+        }
         val pos = prop("time-pos")?.toDoubleOrNull()
         val dur = prop("duration")?.toDoubleOrNull()
         val paused = prop("pause") == "yes"
@@ -262,8 +288,10 @@ class MpvEngine(
 
     private fun render() {
         val t0 = System.nanoTime()
-        val w = width
-        val h = height
+        // Con más de 30 fps se dibuja como mucho a 1920 px de ancho: el coste de copiar cada fotograma crece con los píxeles.
+        val scale = if (highFps && width > HIGH_FPS_MAX_WIDTH) HIGH_FPS_MAX_WIDTH.toDouble() / width else 1.0
+        val w = (width * scale).toInt().coerceAtLeast(2)
+        val h = (height * scale).toInt().coerceAtLeast(2)
         ensureFbo(w, h)
         val gl = Gl.instance
         val fbo = OpenGLFbo().also { it.fbo = fboId; it.w = w; it.h = h; it.internalFormat = Gl.RGBA8; it.write() }

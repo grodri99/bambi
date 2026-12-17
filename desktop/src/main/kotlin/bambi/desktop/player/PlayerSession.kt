@@ -45,7 +45,14 @@ data class PlayerOptions(
     val videoFit: VideoFit = VideoFit.FIT,
     val subtitleAppearance: SubtitleAppearance = SubtitleAppearance(),
     val saveVideoFit: (VideoFit) -> Unit = {},
+    val saveSubtitleAppearance: (SubtitleAppearance) -> Unit = {},
 )
+
+/** Sin buscador de subtítulos (pruebas y sesiones sin repositorio). */
+private object NoSubtitles : SubtitleRepository {
+    override suspend fun search(query: SubtitleQuery): List<ExternalSubtitle> = emptyList()
+    override suspend fun download(subtitle: ExternalSubtitle, query: SubtitleQuery): SubtitleFile = error("sin buscador de subtítulos")
+}
 
 /** Espera a que [busy] devuelva false (p. ej. sin llamadas de red en vuelo), como mucho [limitMs]. */
 suspend fun awaitIdle(limitMs: Long = 2_000, pollMs: Long = 50, busy: () -> Boolean) {
@@ -68,6 +75,7 @@ class PlayerSession(
     private val texts: Texts,
     private val options: PlayerOptions,
     private val scope: CoroutineScope,
+    subtitleRepo: SubtitleRepository = NoSubtitles,
 ) : ViewModel(scope) {
 
     val engine: VideoEngine = engineFactory()
@@ -81,6 +89,8 @@ class PlayerSession(
 
     val title: String = request?.label.orEmpty()
     val hasNext: Boolean = nextEpisode != null
+    private var playingFileName: String? = null
+    val subtitles = SubtitleSession(scope, subtitleRepo, engine, texts, { media }, { playingFileName }, options.subtitleAppearance, options.saveSubtitleAppearance)
     private val _ui = MutableStateFlow<PlayerUi>(PlayerUi.Resolving(texts.get(StringsR.string.player_preparing), 1, 1))
     val ui: StateFlow<PlayerUi> = _ui.asStateFlow()
     private val _notice = MutableStateFlow<String?>(null)
@@ -135,6 +145,7 @@ class PlayerSession(
             return
         }
         loadSegments()
+        scope.launch { subtitles.notice.collect { n -> if (n != null) { _notice.value = n; subtitles.clearNotice() } } }
         scope.launch { engine.state.collect(::onEngineState) }
         playFrom(0)
     }
@@ -174,6 +185,8 @@ class PlayerSession(
     private fun onSourceReady(event: QueueEvent.Ready) {
         resolvedUrl = event.url
         currentSourceId = event.source.id
+        playingFileName = event.source.fileName ?: event.source.title
+        subtitles.onNewSource()
         val resumeAt = savedResumePosition()
         resetPerLoad()
         loadNow(event.url, resumeAt)

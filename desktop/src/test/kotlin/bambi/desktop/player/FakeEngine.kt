@@ -23,6 +23,7 @@ class FakeEngine : VideoEngine {
     val pauses = mutableListOf<Boolean>()
     val subtitles = mutableListOf<File>()
     val delays = mutableListOf<Long>()
+    val styles = mutableListOf<SubtitleAppearance>()
     var closed = false
 
     /** Cambia el estado manteniendo el id de la última carga, como hace el motor real. */
@@ -42,6 +43,7 @@ class FakeEngine : VideoEngine {
     override fun selectTrack(kind: TrackKind, id: Int?) { selected += kind to id }
     override fun addSubtitle(file: File) { subtitles += file }
     override fun setSubtitleDelay(ms: Long) { delays += ms }
+    override fun setSubtitleStyle(appearance: SubtitleAppearance) { styles += appearance }
     override fun resize(widthPx: Int, heightPx: Int) {}
     override fun close() { closed = true }
 }

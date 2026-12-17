@@ -1,6 +1,7 @@
 package bambi.desktop.engine
 
 import androidx.compose.ui.graphics.ImageBitmap
+import com.shieldstream.tv.model.SubtitleAppearance
 import com.shieldstream.tv.model.VideoFit
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -41,6 +42,7 @@ interface VideoEngine : AutoCloseable {
     fun selectTrack(kind: TrackKind, id: Int?)
     fun addSubtitle(file: File)
     fun setSubtitleDelay(ms: Long)
+    fun setSubtitleStyle(appearance: SubtitleAppearance)
     fun resize(widthPx: Int, heightPx: Int)
 }
 

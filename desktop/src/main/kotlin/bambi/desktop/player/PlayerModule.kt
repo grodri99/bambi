@@ -26,6 +26,7 @@ class PlayerSessionFactory @Inject constructor(
     private val resolveStream: ResolveStreamUseCase,
     private val settings: SettingsRepository,
     private val profiles: ProfileRepository,
+    private val subtitles: SubtitleRepository,
 ) {
     var engineFactory = EngineFactory { MpvEngine() }
 
@@ -42,12 +43,13 @@ class PlayerSessionFactory @Inject constructor(
                 videoFit = settings.videoFit.first(),
                 subtitleAppearance = profile.subtitleAppearance,
                 saveVideoFit = { fit -> io.launch { settings.setVideoFit(fit) } },
+                saveSubtitleAppearance = { a -> io.launch { settings.setSubtitleAppearance(a) } },
             )
         }
         return PlayerSession(
             engineFactory = { engineFactory.create() }, resolve = { resolveStream(it) }, holder = holder,
             watchProgress = watchProgress, trakt = trakt, skipSegments = skipSegments, trackMemory = trackMemory,
-            texts = texts, options = options,
+            texts = texts, options = options, subtitleRepo = subtitles,
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         )
     }

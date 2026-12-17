@@ -64,6 +64,14 @@ class PlayerE2ETest {
             snap("p1-controles")
             onNodeWithTag("open_tracks").performClick()
             snap("p2-pistas")
+            // Subtítulos externos: buscar, descargar el primero y ver la pista nueva en el motor.
+            clickOnUi { onNodeWithText("Buscar en OpenSubtitles", substring = true) }
+            until("panel de subtítulos") { onAllNodesWithTag("subtitles_panel").fetchSemanticsNodes().isNotEmpty() }
+            clickOnUi { onNodeWithText("Español") }
+            until("resultados") { onAllNodesWithText("Cartas.al.Mar.S01E01.WEB").fetchSemanticsNodes().isNotEmpty() }
+            clickOnUi { onNodeWithText("Cartas.al.Mar.S01E01.WEB") }
+            until("subtítulo externo cargado") { session().engine.state.value.tracks.count { it.kind == bambi.desktop.engine.TrackKind.SUBTITLE } >= 2 }
+            snap("p3-subtitulos")
             onNodeWithTag("player_root").performKeyInput { pressKey(Key.Escape) }
             // Se salta cerca del final para ver la tarjeta del siguiente episodio y que pase solo.
             val s1 = session()

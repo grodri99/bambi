@@ -92,7 +92,7 @@ abstract class FakeDataModule {
 
     @Binds
     @Singleton
-    abstract fun bindSubtitleRepository(impl: SubtitleRepositoryImpl): SubtitleRepository
+    abstract fun bindSubtitleRepository(impl: FakeSubtitles): SubtitleRepository
 
     @Binds
     @Singleton
