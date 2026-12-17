@@ -27,10 +27,14 @@ class JsonPreferences(private val file: File) : SharedPreferences {
     private val lock = Any()
     private val data = LinkedHashMap<String, Any>()
     private val bak = File(file.path + ".bak")
+    /** Un principal ilegible no se copia encima de la copia buena. */
+    private var mainIsGood = false
 
     init {
         file.parentFile?.mkdirs()
-        data.putAll(readFile(file) ?: readFile(bak) ?: emptyMap())
+        val main = readFile(file)
+        mainIsGood = main != null
+        data.putAll(main ?: readFile(bak) ?: emptyMap())
     }
 
     override val all: Map<String, *> get() = synchronized(lock) { LinkedHashMap(data) }
@@ -60,8 +64,9 @@ class JsonPreferences(private val file: File) : SharedPreferences {
     private fun writeAtomic(json: String) {
         val tmp = File(file.path + ".tmp")
         tmp.writeText(json)
-        if (file.exists()) Files.copy(file.toPath(), bak.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        if (mainIsGood && file.exists()) Files.copy(file.toPath(), bak.toPath(), StandardCopyOption.REPLACE_EXISTING)
         Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        mainIsGood = true
     }
 
     private val fileLock = Any()

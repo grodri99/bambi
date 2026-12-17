@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import bambi.desktop.engine.EngineState
 import bambi.desktop.engine.MediaTrack
 import bambi.desktop.engine.TrackKind
+import bambi.desktop.engine.NoEngine
 import bambi.desktop.engine.VideoEngine
 import com.shieldstream.tv.domain.*
 import com.shieldstream.tv.model.*
@@ -78,7 +79,8 @@ class PlayerSession(
     subtitleRepo: SubtitleRepository = NoSubtitles,
 ) : ViewModel(scope) {
 
-    val engine: VideoEngine = engineFactory()
+    private var engineFailure: Throwable? = null
+    val engine: VideoEngine = try { engineFactory() } catch (e: Exception) { engineFailure = e; NoEngine }
 
     private val request = holder.playback.value
     private val media = request?.media
@@ -133,6 +135,7 @@ class PlayerSession(
     private var tracksApplied = false
     private var endHandled = false
     private var lastPositionMs = 0L
+    private var lastDropMs: Long? = null
     private var lastScrobble: ScrobbleAction? = null
     private var resolveJob: Job? = null
     private var saverJob: Job? = null
@@ -140,6 +143,12 @@ class PlayerSession(
     fun start() {
         if (started) return
         started = true
+        engineFailure?.let {
+            val cause = generateSequence(it) { e -> e.cause }.last()
+            System.err.println("[player] motor: $cause")
+            _ui.value = PlayerUi.Error(texts.get(StringsR.string.desktop_player_engine_missing), cause.message)
+            return
+        }
         if (request == null || request.sources.isEmpty()) {
             _ui.value = PlayerUi.Error(texts.get(StringsR.string.player_no_source_selected))
             return
@@ -187,6 +196,7 @@ class PlayerSession(
         currentSourceId = event.source.id
         playingFileName = event.source.fileName ?: event.source.title
         subtitles.onNewSource()
+        lastDropMs = null
         val resumeAt = savedResumePosition()
         resetPerLoad()
         loadNow(event.url, resumeAt)
@@ -241,7 +251,11 @@ class PlayerSession(
                 if (!checkTracks(s)) return
             }
         }
-        if (s.ended && !endHandled) { endHandled = true; onEnded(s); return }
+        if (s.ended && !endHandled) {
+            endHandled = true
+            if (endedTooSoon(s)) onDropped(s) else onEnded(s)
+            return
+        }
         if (s.durationMs > 0 && s.ready) {
             updateSkipPrompt(s.positionMs)
             updateNextUp(s.positionMs, s.durationMs)
@@ -299,6 +313,18 @@ class PlayerSession(
             System.err.println("[player] mpv: ${s.error}")
             sourceFailed(texts.get(StringsR.string.desktop_player_error), s.error)
         }
+    }
+
+    /** mpv también dice «fin» si el enlace se corta: solo es el final si queda muy poco (los metadatos no son exactos). */
+    private fun endedTooSoon(s: EngineState) =
+        s.durationMs > 0 && s.durationMs - lastPositionMs > maxOf(30_000L, s.durationMs / 50)
+
+    private fun onDropped(s: EngineState) {
+        // Cortado otra vez en el mismo sitio: el archivo está incompleto y reintentar no sirve.
+        val previous = lastDropMs
+        if (previous != null && kotlin.math.abs(lastPositionMs - previous) < 10_000) retries = 1
+        lastDropMs = lastPositionMs
+        onError(s.copy(error = "stream ended early"))
     }
 
     private fun onEnded(s: EngineState) {

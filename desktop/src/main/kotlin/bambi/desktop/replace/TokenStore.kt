@@ -21,6 +21,10 @@ class TokenStore @Inject constructor(private val store: SecretStore) {
     /** false si el llavero denegó la lectura: entonces no se guarda nada para no pisar las claves. */
     val available: StateFlow<Boolean> = _available.asStateFlow()
 
+    private val _saveFailed = MutableStateFlow(false)
+    /** true si el último guardado falló: las claves nuevas solo viven hasta cerrar la app. */
+    val saveFailed: StateFlow<Boolean> = _saveFailed.asStateFlow()
+
     init {
         when (val r = store.load()) {
             is SecretsResult.Loaded -> memory.putAll(r.values)
@@ -37,7 +41,7 @@ class TokenStore @Inject constructor(private val store: SecretStore) {
         synchronized(lock) {
             if (!_available.value) return
             if (value == null) memory.remove(name) else memory[name] = value
-            if (!store.save(memory.toMap())) Log.w("TokenStore", "No se pudo guardar en el llavero")
+            persist()
         }
     }
 
@@ -47,8 +51,14 @@ class TokenStore @Inject constructor(private val store: SecretStore) {
         if (getSecret(name).isNullOrBlank() && value.isNotBlank()) memory[name] = value
         synchronized(lock) {
             memory[flag] = "1"
-            store.save(memory.toMap())
+            persist()
         }
+    }
+
+    private fun persist() {
+        val ok = store.save(memory.toMap())
+        _saveFailed.value = !ok
+        if (!ok) Log.w("TokenStore", "No se pudo guardar en el llavero")
     }
 
     var token: String?

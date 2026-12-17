@@ -19,4 +19,7 @@
     <string name="desktop_player_loading">Cargando…</string>
     <string name="desktop_player_sync">Sincronía</string>
     <string name="desktop_player_error">No se ha podido reproducir este vídeo. Prueba otra fuente o revisa tu conexión.</string>
+    <string name="desktop_player_engine_missing">No se ha podido iniciar el reproductor. Comprueba que mpv está instalado: abre Terminal, ejecuta brew install mpv y vuelve a intentarlo.</string>
+    <string name="desktop_keychain_save_title">No se han podido guardar tus claves</string>
+    <string name="desktop_keychain_save_body">El llavero de macOS ha rechazado el guardado. Las claves funcionan ahora, pero se perderán al cerrar Bambi. Vuelve a escribirlas en Ajustes para reintentarlo.</string>
 </resources>

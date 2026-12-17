@@ -57,6 +57,17 @@ class JsonPreferencesTest {
         assertEquals("1", q.getString("a", null))
     }
 
+    @Test fun saving_after_recovery_keeps_the_good_copy() {
+        val p = ctx().getSharedPreferences("profiles", 0)
+        p.edit().putString("a", "1").commit()
+        p.edit().putString("b", "2").commit()
+        val f = File(root, "data/prefs/profiles.json")
+        f.writeText("{\"a")
+        ctx().getSharedPreferences("profiles", 0).edit().putString("c", "3").commit()
+        assertTrue(File(f.path + ".bak").readText().contains("\"a\""))
+        assertTrue(!File(f.path + ".bak").readText().endsWith("{\"a"))
+    }
+
     @Test fun concurrent_edits_are_not_lost() {
         val c = ctx()
         val p = c.getSharedPreferences("p", 0)

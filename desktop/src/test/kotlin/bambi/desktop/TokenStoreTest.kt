@@ -44,6 +44,20 @@ class TokenStoreTest {
         assertEquals("keep", backing.values["rd_token"])
     }
 
+    @Test fun failed_save_is_reported_until_one_works() {
+        val backend = object : bambi.desktop.secrets.SecretStore {
+            var ok = false
+            override fun load() = SecretsResult.Loaded(emptyMap())
+            override fun save(values: Map<String, String>) = ok
+        }
+        val s = TokenStore(backend)
+        s.setSecret("rd_token", "x")
+        assertTrue(s.saveFailed.value)
+        backend.ok = true
+        s.setSecret("rd_token", "x")
+        assertFalse(s.saveFailed.value)
+    }
+
     private class FakeBackend(var status: Int, var data: ByteArray?) : KeychainBackend {
         var writes = 0
         override fun read(service: String, account: String) = status to data

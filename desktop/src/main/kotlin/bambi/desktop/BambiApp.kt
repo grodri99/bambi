@@ -82,6 +82,7 @@ fun BambiApp(
     val density = if (size.width > 0 && size.height > 0) tvDensity(size.width, size.height) else LocalDensity.current.density
     val tokens = graph.tokenStore()
     val available by tokens.available.collectAsState()
+    val saveFailed by tokens.saveFailed.collectAsState()
 
     CompositionLocalProvider(
         LocalDesktopGraph provides graph,
@@ -138,7 +139,7 @@ fun BambiApp(
                     if (showGlobalBack(route)) {
                         BackArrow(Modifier.align(Alignment.TopStart)) { BackDispatcher.dispatch() }
                     }
-                    if (!available) KeychainNotice(Modifier.align(Alignment.BottomCenter))
+                    if (!available || saveFailed) KeychainNotice(Modifier.align(Alignment.BottomCenter), saveFailed = available)
                 }
             }
         }
@@ -147,7 +148,7 @@ fun BambiApp(
 
 /** macOS negó el acceso al llavero: se dice qué pasó, que las claves no se han tocado y cómo arreglarlo. */
 @Composable
-fun KeychainNotice(modifier: Modifier = Modifier) {
+fun KeychainNotice(modifier: Modifier = Modifier, saveFailed: Boolean = false) {
     Column(
         modifier
             .padding(12.dp)
@@ -156,8 +157,8 @@ fun KeychainNotice(modifier: Modifier = Modifier) {
             .background(Color(0xE6401010), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
             .padding(12.dp),
     ) {
-        Text(localizedStringResource(StringsR.string.desktop_keychain_denied_title), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text(localizedStringResource(StringsR.string.desktop_keychain_denied_body), color = Color(0xFFE0E0E0), fontSize = 12.sp)
+        Text(localizedStringResource(if (saveFailed) StringsR.string.desktop_keychain_save_title else StringsR.string.desktop_keychain_denied_title), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(localizedStringResource(if (saveFailed) StringsR.string.desktop_keychain_save_body else StringsR.string.desktop_keychain_denied_body), color = Color(0xFFE0E0E0), fontSize = 12.sp)
     }
 }
 

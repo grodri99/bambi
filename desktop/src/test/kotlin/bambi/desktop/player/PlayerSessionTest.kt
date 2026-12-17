@@ -193,6 +193,39 @@ class PlayerSessionTest {
         assertTrue("otra vez" !in e.message && e.message.isNotBlank())
     }
 
+    @Test fun early_end_is_a_drop_not_a_finished_episode() = runTest {
+        val r = rig("a"); r.session.start(); runCurrent()
+        r.engine.playing(12 * min, 40 * min); runCurrent()
+        r.engine.set { copy(ended = true) }; runCurrent()
+        assertEquals(FakeEngine.Load("u-a", 12 * min, emptyList()), r.engine.loads.last())
+        assertEquals(2, r.engine.loads.size)
+        assertTrue(!r.progress.map["key1"]!!.isWatched)
+        assertTrue(r.trakt.scrobbles.none { it.third == ScrobbleAction.STOP })
+        // El archivo está cortado ahí: vuelve a sonar un instante y se corta otra vez en el mismo sitio.
+        r.engine.playing(12 * min + 500, 40 * min); runCurrent()
+        r.engine.set { copy(ended = true) }; runCurrent()
+        assertEquals(2, r.engine.loads.size)
+        assertTrue(r.session.ui.value is PlayerUi.Error)
+        assertTrue(!r.progress.map["key1"]!!.isWatched)
+    }
+
+    @Test fun missing_mpv_shows_an_error_instead_of_crashing() = runTest {
+        val holder = SelectedContentHolder().also { it.playQueue(listOf(source("a")), "Serie 1x01", "key1", false, null, null, manualPick = true) }
+        var resolved = 0
+        val session = PlayerSession(
+            engineFactory = { throw java.util.concurrent.ExecutionException(IllegalStateException("sin libmpv")) },
+            resolve = { resolved++; flowOf(ResolveState.Ready("u")) },
+            holder = holder, watchProgress = FakeProgress(), trakt = FakeTrakt(), skipSegments = FakeSegments(),
+            trackMemory = FakeMemory(), texts = DesktopTexts(), options = PlayerOptions(), scope = backgroundScope,
+        )
+        session.start(); runCurrent()
+        val e = session.ui.value as PlayerUi.Error
+        assertTrue("brew install mpv" in e.message)
+        assertEquals("sin libmpv", e.detail)
+        assertEquals(0, resolved)
+        session.close()
+    }
+
     @Test fun close_saves_position_and_scrobbles_pause() = runTest {
         val r = rig("a"); r.session.start(); runCurrent()
         r.engine.playing(900_000, 40 * min); runCurrent()

@@ -19,4 +19,7 @@
     <string name="desktop_player_loading">Loading…</string>
     <string name="desktop_player_sync">Sync</string>
     <string name="desktop_player_error">Could not play this video. Try another source or check your connection.</string>
+    <string name="desktop_player_engine_missing">The player could not start. Check that mpv is installed: open Terminal, run brew install mpv and try again.</string>
+    <string name="desktop_keychain_save_title">Your keys could not be saved</string>
+    <string name="desktop_keychain_save_body">The macOS keychain rejected the save. The keys work for now, but they will be lost when you close Bambi. Enter them again in Settings to retry.</string>
 </resources>

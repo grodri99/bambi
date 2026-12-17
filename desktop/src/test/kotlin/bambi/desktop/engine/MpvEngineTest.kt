@@ -70,6 +70,32 @@ class MpvEngineTest {
 
     private fun <T> espera(block: suspend () -> T): T = runBlocking { withTimeout(10_000) { block() } }
 
+    /** El enlace muere a la mitad y no vuelve: mpv lo cuenta como «fin», con la posición lejos del final. */
+    @Test fun dead_link_looks_like_the_end_but_far_from_it() {
+        val bytes = Media.corto.readBytes()
+        val half = bytes.size / 2
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.executor = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r).apply { isDaemon = true } }
+        server.createContext("/") { x ->
+            val from = x.requestHeaders.getFirst("Range")?.substringAfter("=")?.substringBefore("-")?.toInt() ?: 0
+            if (from >= half) x.sendResponseHeaders(416, -1) else {
+                x.responseHeaders.add("Accept-Ranges", "bytes")
+                if (from > 0) x.responseHeaders.add("Content-Range", "bytes $from-${bytes.size - 1}/${bytes.size}")
+                x.sendResponseHeaders(if (from > 0) 206 else 200, (bytes.size - from).toLong())
+                runCatching { x.responseBody.write(bytes, from, half - from); x.responseBody.flush() }
+            }
+            runCatching { x.close() }
+        }
+        server.start()
+        try {
+            val e = engine()
+            e.load("http://127.0.0.1:${server.address.port}/x.mkv", 0, emptyList())
+            val s = runBlocking { withTimeout(40_000) { e.state.first { it.ended || it.error != null } } }
+            assertTrue("$s", s.ended && s.error == null)
+            assertTrue("$s", s.durationMs > 1_800 && s.positionMs < s.durationMs - 400)
+        } finally { server.stop(0) }
+    }
+
     @Test fun load_reports_duration_and_tracks() {
         val e = engine()
         e.load(Media.sdr.path, 0, emptyList())

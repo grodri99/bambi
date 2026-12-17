@@ -3,6 +3,7 @@ package bambi.desktop.engine
 import androidx.compose.ui.graphics.ImageBitmap
 import com.shieldstream.tv.model.SubtitleAppearance
 import com.shieldstream.tv.model.VideoFit
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 
@@ -49,4 +50,21 @@ interface VideoEngine : AutoCloseable {
 /** Motores que saben encajar la imagen por sí mismos (mpv dibuja ya con las bandas). */
 interface FitAware {
     fun setFit(fit: VideoFit)
+}
+
+/** Cuando libmpv no está o no arranca: no hace nada, y la sesión enseña el error. */
+object NoEngine : VideoEngine {
+    override val state: StateFlow<EngineState> = MutableStateFlow(EngineState())
+    override val frame: StateFlow<ImageBitmap?> = MutableStateFlow(null)
+    override fun load(url: String, startMs: Long, audioLanguages: List<String>) = Unit
+    override fun setPaused(paused: Boolean) = Unit
+    override fun seekTo(positionMs: Long) = Unit
+    override fun setSpeed(speed: Float) = Unit
+    override fun setVolume(percent: Int) = Unit
+    override fun selectTrack(kind: TrackKind, id: Int?) = Unit
+    override fun addSubtitle(file: File) = Unit
+    override fun setSubtitleDelay(ms: Long) = Unit
+    override fun setSubtitleStyle(appearance: SubtitleAppearance) = Unit
+    override fun resize(widthPx: Int, heightPx: Int) = Unit
+    override fun close() = Unit
 }

@@ -101,7 +101,8 @@ class MpvEngine(
         set("alang", audioLanguages.joinToString(","))
         set("start", sec(startMs))
         set("pause", "no")
-        cmd("loadfile", url, "replace")
+        val rc = cmd("loadfile", url, "replace")
+        if (rc < 0) _state.update { it.copy(error = mpv.mpv_error_string(rc) ?: "loadfile $rc") }
     }
 
     override fun setPaused(paused: Boolean) = post { set("pause", if (paused) "yes" else "no") }
@@ -391,7 +392,7 @@ class MpvEngine(
 
     private fun set(name: String, value: String) { mpv.mpv_set_property_string(handle!!, name, value) }
 
-    private fun cmd(vararg args: String) { mpv.mpv_command(handle!!, arrayOf(*args, null)) }
+    private fun cmd(vararg args: String): Int = mpv.mpv_command(handle!!, arrayOf(*args, null))
 
     private fun sec(ms: Long) = String.format(Locale.ROOT, "%.3f", ms / 1000.0)
 }
