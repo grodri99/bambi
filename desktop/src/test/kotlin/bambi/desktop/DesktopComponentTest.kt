@@ -20,7 +20,7 @@ class DesktopComponentTest {
             val c = DaggerDesktopComponent.builder()
                 .desktopModule(DesktopModule(ctx, InMemorySecretStore())).build()
             val getters = DesktopComponent::class.java.methods.filter { it.parameterCount == 0 }
-            assertEquals(28, getters.size)
+            assertEquals(29, getters.size)
             getters.forEach { assertNotNull(it.invoke(c), it.name) }
             assertSame(c.tokenStore(), c.tokenStore())
         } finally {

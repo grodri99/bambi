@@ -13,7 +13,11 @@ import javax.inject.Singleton
 
 @Singleton
 @Component(modules = [DataModule::class, UseCaseModule::class, NetworkModule::class, StringsModule::class, DesktopModule::class])
-interface DesktopComponent {
+interface DesktopComponent : DesktopGraph
+
+/** Lo que las pantallas necesitan del grafo; también lo implementa el componente de desarrollo con datos de mentira. */
+interface DesktopGraph {
+    fun viewModels(): ViewModelComponent.Factory
     fun allDebridAuth(): AllDebridAuthRepository
     fun allDebrid(): AllDebridRepository
     fun torBox(): TorBoxRepository

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_keychain_denied_title">macOS ha denegado el acceso al llavero</string>
+    <string name="desktop_keychain_denied_body">Tus claves guardadas no se han tocado ni borrado. Bambi no puede leerlas ahora, así que te pedirá otras nuevas pero no las guardará. Para arreglarlo: abre Acceso a Llaveros, busca el elemento \"Bambi\", permite el acceso a Bambi en Control de acceso y vuelve a abrir la app.</string>
+    <string name="desktop_retry">Reintentar</string>
+    <string name="desktop_player_placeholder">El reproductor aún no está disponible</string>
+    <string name="desktop_back">Volver</string>
+</resources>

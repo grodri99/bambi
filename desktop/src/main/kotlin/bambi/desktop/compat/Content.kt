@@ -30,6 +30,12 @@ interface SharedPreferences {
     }
 }
 
+/** Abre una dirección web en el navegador del sistema; los fallos se ignoran. */
+fun openInBrowser(url: String) {
+    runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) }
+        .onFailure { runCatching { ProcessBuilder("open", url).start() } }
+}
+
 /** Contexto de escritorio: las carpetas se inyectan para que las pruebas no toquen las reales. */
 open class Context(val dataDir: File, val cacheRoot: File) {
     val filesDir: File = File(dataDir, "files").also { it.mkdirs() }
@@ -38,6 +44,14 @@ open class Context(val dataDir: File, val cacheRoot: File) {
     val applicationInfo = ApplicationInfo()
     val packageName: String = "com.shieldstream.tv"
     val assets: AssetManager = AssetManager()
+    val packageManager: android.content.pm.PackageManager = android.content.pm.PackageManager(this)
+    @Volatile var versionName: String = "dev"
+
+    /** Solo las acciones de ver una dirección tienen efecto: se abren en el navegador. */
+    fun startActivity(intent: Intent) {
+        val uri = intent.data?.toString() ?: return
+        if (intent.action == Intent.ACTION_VIEW && (uri.startsWith("http://") || uri.startsWith("https://"))) openInBrowser(uri)
+    }
 
     private val prefsDir = File(dataDir, "prefs")
     private val open = ConcurrentHashMap<String, JsonPreferences>()
@@ -63,3 +77,16 @@ open class Context(val dataDir: File, val cacheRoot: File) {
         const val MODE_PRIVATE = 0
     }
 }
+
+class Intent(val action: String? = null, val data: android.net.Uri? = null) {
+    var flags: Int = 0
+    fun addFlags(f: Int): Intent { flags = flags or f; return this }
+
+    companion object {
+        const val ACTION_VIEW = "android.intent.action.VIEW"
+        const val FLAG_ACTIVITY_NEW_TASK = 0x10000000
+        const val FLAG_ACTIVITY_CLEAR_TASK = 0x00008000
+    }
+}
+
+class ActivityNotFoundException(message: String? = null) : RuntimeException(message)

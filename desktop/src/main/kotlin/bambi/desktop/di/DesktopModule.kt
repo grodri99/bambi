@@ -15,7 +15,7 @@ import java.util.Properties
 import javax.inject.Singleton
 
 /** Lo que en Android pone el módulo `app` (AppModule, DownloadsModule), más el llavero y el contexto. */
-@Module
+@Module(subcomponents = [ViewModelComponent::class])
 class DesktopModule(
     private val context: Context,
     private val secrets: SecretStore,

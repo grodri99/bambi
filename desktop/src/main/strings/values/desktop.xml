@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_keychain_denied_title">macOS denied access to the keychain</string>
+    <string name="desktop_keychain_denied_body">Your saved keys were not touched or deleted. Bambi cannot read them right now, so it will ask for new ones but will not save them. To fix it: open Keychain Access, find the \"Bambi\" item, and under Access Control allow Bambi; then reopen the app.</string>
+    <string name="desktop_retry">Retry</string>
+    <string name="desktop_player_placeholder">The player is not available yet</string>
+    <string name="desktop_back">Back</string>
+</resources>

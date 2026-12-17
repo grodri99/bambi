@@ -14,8 +14,15 @@ kotlin { jvmToolchain(17) }
 val stagedCore = layout.buildDirectory.dir("generated/bambi/core")
 val stageCore = tasks.register<Sync>("stageCore") {
     into(stagedCore)
-    listOf("model", "domain", "network", "data", "strings").forEach { from("../core/$it/src/main/kotlin") }
-    exclude("**/data/update/**", "**/data/security/TokenStore.kt", "**/strings/Texts.kt")
+    listOf("model", "domain", "network", "data", "strings", "ui").forEach { from("../core/$it/src/main/kotlin") }
+    listOf("home", "details", "settings").forEach { from("../feature/$it/src/main/kotlin") }
+    exclude(
+        "**/data/update/**", "**/data/security/TokenStore.kt", "**/strings/Texts.kt",
+        // Pantallas: lo que depende de Android y se escribe aparte en replace/.
+        "com/shieldstream/tv/ui/component/AppRestart.kt", "com/shieldstream/tv/ui/component/SoftBackdrop.kt",
+        "com/shieldstream/tv/ui/di/UiModule.kt",
+        "com/shieldstream/tv/home/HomePreloader.kt", "com/shieldstream/tv/home/TrailerPreview.kt",
+    )
 }
 kotlin.sourceSets["main"].kotlin.srcDir(stagedCore)
 // Pruebas originales que corren en JVM puro.
@@ -101,10 +108,22 @@ tasks.named("processResources") { dependsOn(generateResources) }
 
 dependencies {
     implementation(compose.desktop.currentOs)
+    implementation(compose.material3)
+    implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0")
+    implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
+    implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-savedstate:2.9.0")
+    implementation("org.jetbrains.androidx.navigation:navigation-compose:2.9.0-beta03")
+    implementation("io.coil-kt.coil3:coil-compose:3.2.0")
+    implementation("io.coil-kt.coil3:coil-svg:3.2.0")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.2.0")
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("org.nanohttpd:nanohttpd:2.3.1")
+    testImplementation(compose.desktop.uiTestJUnit4)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
     implementation("net.java.dev.jna:jna:5.14.0")
     implementation("com.google.dagger:hilt-core:2.56.2")
     ksp("com.google.dagger:dagger-compiler:2.56.2")
+    kspTest("com.google.dagger:dagger-compiler:2.56.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-kotlinx-serialization:2.11.0")
@@ -123,6 +142,8 @@ tasks.test {
     jvmArgs("-Xmx1g")
     // Las pruebas no escriben en ~/Library/Logs/Bambi.
     systemProperty("bambi.logs", layout.buildDirectory.dir("tmp/logs").get().asFile.path)
+    // Capturas de pantallas con datos inventados: ./gradlew -p desktop test --tests '*CapturesTest' -Pcaptures=<carpeta>
+    providers.gradleProperty("captures").orNull?.let { systemProperty("bambi.captures", it) }
 }
 
 // Sonda de la decisión mpv/VLC: ./gradlew -p desktop probe -Pmedia=ruta -Psecs=120
@@ -135,4 +156,19 @@ tasks.register<JavaExec>("probe") {
         providers.gradleProperty("secs").getOrElse("120"),
         providers.gradleProperty("out").getOrElse(""),
     )
+}
+
+compose.desktop {
+    application {
+        mainClass = "bambi.desktop.MainKt"
+        jvmArgs("-Xmx1g")
+        nativeDistributions { packageName = "Bambi" }
+    }
+}
+
+// Las propiedades -Pbambi.* (datos, caché, claves en memoria…) pasan como -D a `run`.
+tasks.matching { it.name == "run" }.configureEach {
+    (this as JavaExec).apply {
+        project.properties.filterKeys { it.startsWith("bambi.") }.forEach { (k, v) -> systemProperty(k, v.toString()) }
+    }
 }
