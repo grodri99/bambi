@@ -332,5 +332,5 @@
     <string name="settings_addons_only">Stremio addons only</string>
     <string name="settings_addons_only_summary">Looks for sources only in your addons, without Torrentio or finders. Without a debrid service, only direct links are shown, since those play without one.</string>
     <string name="settings_infinite_catalog">Endless catalog</string>
-    <string name="settings_infinite_catalog_summary">Rows in Home, Movies and Shows keep loading titles when you reach the end, instead of going back to the start.</string>
+    <string name="settings_infinite_catalog_summary">Rows in Home, Movies, Shows and categories keep loading titles when you reach the end, instead of going back to the start.</string>
 </resources>

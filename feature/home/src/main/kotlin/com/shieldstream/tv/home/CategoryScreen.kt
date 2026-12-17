@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -53,6 +54,7 @@ fun CategoryScreen(
                 onExitTop = null,
                 onBack = onBack,
                 header = category.localizedTitle(),
+                onNearEnd = viewModel::loadMore,
             )
         }
     }
@@ -65,15 +67,63 @@ class CategoryViewModel @Inject constructor(
     settings: SettingsRepository,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
-    val uiState: StateFlow<HomeUiState> = combine(_uiState, settings.homeRowItemLimit) { state, maxItems ->
+
+    /** Catálogo infinito (Ajustes): títulos de las tandas siguientes de cada fila, por id de fila. */
+    private val infiniteCatalog: StateFlow<Boolean> = settings.infiniteCatalog
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    private val extraRowItems = MutableStateFlow<Map<String, List<CatalogItem>>>(emptyMap())
+    private val nextRowPage = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val loadingMoreRows = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    val uiState: StateFlow<HomeUiState> = combine(
+        _uiState,
+        settings.homeRowItemLimit,
+        infiniteCatalog,
+        extraRowItems,
+    ) { state, maxItems, infinite, extra ->
         if (state !is HomeUiState.Content) return@combine state
-        state.copy(rows = state.rows.map { it.withItemLimit(maxItems) })
+        state.copy(
+            rows = state.rows.map { row ->
+                if (infinite) {
+                    val known = row.items.mapTo(HashSet()) { it.key }
+                    row.copy(items = row.items + extra[row.id].orEmpty().filter { it.key !in known }, endless = true)
+                } else {
+                    row.withItemLimit(maxItems)
+                }
+            },
+        )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState.Loading)
     private var loaded: Pair<Category, HomeFilter>? = null
+
+    /** Catálogo infinito: al acercarse al final de [rowId] se pide su tanda siguiente. */
+    fun loadMore(rowId: String) {
+        if (!infiniteCatalog.value) return
+        val filter = loaded?.second ?: return
+        val page = nextRowPage[rowId] ?: 2
+        if (!loadingMoreRows.add(rowId)) return
+        viewModelScope.launch {
+            try {
+                runCatching { catalogRepository.loadMoreRow(filter, rowId, page, 0) }
+                    .onSuccess { items ->
+                        nextRowPage[rowId] = page + 1
+                        if (items.isNotEmpty()) {
+                            extraRowItems.update { all ->
+                                all + (rowId to (all[rowId].orEmpty() + items).distinctBy { it.key })
+                            }
+                        }
+                    }
+                    .onFailure { android.util.Log.w("Category", "Más títulos de $rowId (tanda $page): ${it.message}") }
+            } finally {
+                loadingMoreRows.remove(rowId)
+            }
+        }
+    }
 
     fun load(category: Category, filter: HomeFilter, force: Boolean = false) {
         if (!force && loaded == (category to filter) && _uiState.value is HomeUiState.Content) return
         loaded = category to filter
+        extraRowItems.value = emptyMap()
+        nextRowPage.clear()
         viewModelScope.launch {
             _uiState.value = HomeUiState.Loading
             runCatching { catalogRepository.getCategoryRows(category, filter) }

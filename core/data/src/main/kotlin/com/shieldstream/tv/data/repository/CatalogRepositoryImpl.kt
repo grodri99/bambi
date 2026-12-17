@@ -235,6 +235,12 @@ class CatalogRepositoryImpl @Inject constructor(
 
     override suspend fun loadMoreRow(filter: HomeFilter, rowId: String, page: Int, maxItems: Int): List<CatalogItem> {
         if (page > MAX_ENDLESS_PAGES) return emptyList()
+        // Filas de una categoría (Por años, Aclamadas…): tanda page - 1, sin repetir las de las otras filas.
+        parseCategoryRowId(rowId)?.let { (category, index) ->
+            if (kids && category !in Category.KIDS_SAFE) return emptyList()
+            val items = extras.categoryRowPage(category, filter, index, step = page - 1)
+            return if (settings.onlyReleasedEnabled) releasedItems(items) else items
+        }
         val spec = specsFor(filter, homePages(maxItems)).firstOrNull { it.id == rowId && it.style == RowStyle.POSTER }
             ?: return emptyList()
         val items = spec.load(page).filter { it.posterUrl != null }

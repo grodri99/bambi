@@ -332,5 +332,5 @@
     <string name="settings_addons_only">Solo addons de Stremio</string>
     <string name="settings_addons_only_summary">Busca fuentes únicamente en tus addons, sin Torrentio ni buscadores. Si no tienes servicio debrid, solo salen los enlaces directos, que se pueden ver sin él.</string>
     <string name="settings_infinite_catalog">Catálogo infinito</string>
-    <string name="settings_infinite_catalog_summary">Las filas de Inicio, Películas y Series siguen cargando títulos al llegar al final, en vez de volver al principio.</string>
+    <string name="settings_infinite_catalog_summary">Las filas de Inicio, Películas, Series y categorías siguen cargando títulos al llegar al final, en vez de volver al principio.</string>
 </resources>
