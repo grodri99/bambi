@@ -1,5 +1,11 @@
 # Changelog — Bambi para Windows
 
+## [Sin publicar]
+
+- Trakt con una sola conexión (#26): Bambi para Windows usa la misma aplicación de Trakt que la tele, así que
+  conectar el PC ya no ocupa otra de las conexiones que permite Trakt ni pide crear una aplicación propia. Quien
+  quiera seguir con la suya puede poner su Client ID y su Client Secret en Ajustes → Trakt.
+
 ## [1.0.9] — 2026-11-24
 
 ### Lo que pidieron en el foro

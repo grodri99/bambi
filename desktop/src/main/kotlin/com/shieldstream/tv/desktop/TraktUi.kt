@@ -66,7 +66,15 @@ fun TraktSection(
     trakt: TraktManager?,
 ) {
     Section("Trakt", "Sincroniza «Seguir viendo», lo visto y Mi lista con la tele y con otros PC, por perfil.")
-    if (draft.traktClientId.isBlank()) {
+    val builtIn = BuiltInTrakt.CLIENT_ID.isNotBlank()
+    if (builtIn) {
+        Text(
+            "Bambi usa la misma aplicación de Trakt que en la tele: conectar este PC no ocupa otra conexión en Trakt.\n" +
+                "Solo si quieres usar una aplicación tuya, pon abajo su Client ID y su Client Secret.",
+            color = BambiColors.Muted,
+            fontSize = 13.sp,
+        )
+    } else if (draft.traktClientId.isBlank()) {
         Text(
             "1. Crea una aplicación gratis en trakt.tv/oauth/applications (Redirect URI: urn:ietf:wg:oauth:2.0:oob).\n" +
                 "2. Copia aquí su Client ID y su Client Secret.",
@@ -95,7 +103,7 @@ fun TraktSection(
             modifier = Modifier.weight(1f),
         )
     }
-    if (trakt == null || profile == null || draft.traktClientId.isBlank()) return
+    if (trakt == null || profile == null || (draft.traktClientId.isBlank() && !builtIn)) return
     if (trakt.isConnected(profile)) {
         Connected(profile, trakt)
     } else {

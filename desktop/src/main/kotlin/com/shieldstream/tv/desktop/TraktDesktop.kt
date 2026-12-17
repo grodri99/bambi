@@ -401,7 +401,15 @@ class TraktManager(
         }
     }
 
-    private fun credentials() = TraktCredentials(config.current.traktClientId.trim(), config.current.traktClientSecret.trim())
+    /**
+     * La aplicación de Trakt propia si se ha puesto; si no, la de Bambi (la misma que en la tele), para no gastar
+     * otra de las conexiones que Trakt permite (#26).
+     */
+    private fun credentials(): TraktCredentials {
+        val own = config.current.traktClientId.trim()
+        return if (own.isNotBlank()) TraktCredentials(own, config.current.traktClientSecret.trim())
+        else TraktCredentials(BuiltInTrakt.CLIENT_ID)
+    }
 
     /** La sincronización con las credenciales de ahora; null si no hay Client ID. */
     @Synchronized

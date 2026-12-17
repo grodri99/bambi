@@ -34,6 +34,30 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
 }
 
+// Client ID público de la aplicación de Trakt de Bambi (el mismo que lleva la tele, sin el secreto): así Windows y
+// Android ocupan una sola conexión en Trakt (#26). Sale de local.properties o de la variable TRAKT_CLIENT_ID.
+val builtInTraktClientId: String = run {
+    val props = java.util.Properties()
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { props.load(it) }
+    (System.getenv("TRAKT_CLIENT_ID") ?: props.getProperty("traktClientId")).orEmpty().trim()
+}
+val generatedTraktDir = layout.buildDirectory.dir("generated/bambi/kotlin")
+val generateBuiltInTrakt by tasks.registering {
+    val id = builtInTraktClientId
+    inputs.property("traktClientId", id)
+    outputs.dir(generatedTraktDir)
+    doLast {
+        val file = generatedTraktDir.get().file("com/shieldstream/tv/desktop/BuiltInTrakt.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            "package com.shieldstream.tv.desktop\n\n" +
+                "/** Generado al compilar (desktop/build.gradle.kts). */\n" +
+                "internal object BuiltInTrakt {\n    const val CLIENT_ID = \"" + id.replace("\"", "") + "\"\n}\n",
+        )
+    }
+}
+kotlin.sourceSets["main"].kotlin.srcDir(generateBuiltInTrakt)
+
 // Las imágenes de la tele (logo, letras, gatitos de perfil) y la lista de iconos de Netflix, sin copiarlas.
 sourceSets["main"].resources.srcDir("../core/ui/src/main/res/drawable-nodpi")
 sourceSets["main"].resources.srcDir("../feature/settings/src/main/assets")
