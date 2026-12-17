@@ -1,5 +1,27 @@
 # Changelog
 
+## [Sin publicar] - Bambi
+
+- **Por años (#33):** nueva categoría con una fila por cada uno de los últimos años y luego por décadas.
+- **Lo más visto (#17):** filas «Películas/Series más vistas este mes» en Inicio y «Más vistas este mes / de
+  siempre» en Películas y Series, con las reproducciones reales de Trakt.
+- **Tráiler en castellano (#8):** el tráiler de España va antes que el latino o el que no dice país.
+- **Subtítulos en la franja negra (#21):** «Zona de subtítulos → Toda la pantalla» en Apariencia de los subtítulos.
+- **Solo addons de Stremio (#15):** Ajustes → Buscadores de fuentes; sin servicio debrid salen solo enlaces directos.
+- **MediaSession (#22):** el sistema, los mandos y otras apps ven y controlan lo que suena en Bambi.
+- **Addons en casa (#3):** los enlaces stremio:// a una IP local usan http.
+- **Búsqueda por voz (#23):** micrófono en el buscador (PR de jchicano).
+- **Misma fuente en cada capítulo:** la serie empieza el siguiente capítulo con la release del anterior si está lista.
+- **Listas de Trakt:** filas en Inicio y Mi lista, y añadir o quitar desde la ficha (Más → Listas de Trakt).
+- **Audio:** realce de voces, ecualizador, decodificación por software (y cambio automático si falla el audio) y
+  audio en castellano 5.1 que salía mudo.
+- **Reproductor externo** (VLC…) con el progreso al volver; **tablets y móviles** con pantalla táctil.
+- **Ajustes:** limpiar caché, pasar la configuración a otro dispositivo, solo lo ya estrenado en portadas.
+- **Fuentes:** cada addon en su propia sección y todas plegadas al abrir; TorBox muestra los días de suscripción y
+  cada addon su estado.
+- **Ficha:** Reproducir sigue al capítulo enfocado, la sinopsis se desplaza entera y los tráileres de la portada
+  vuelven a verse; la búsqueda encuentra antes lo que empieza por lo escrito («los mi» → Los Minions).
+
 ## [1.0.8] - Bambi
 
 - **Multidebrid en todas las fuentes:** The Pirate Bay, Knaben, Nyaa, el buscador de castellano y Comet funcionan con
