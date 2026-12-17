@@ -304,6 +304,7 @@ internal class SubtitleCoordinator(
             SubtitleSync.align(refs, listOf(reference.sampledWindow), ext.intervals, isActive = { isActive })
         }
         Log.i(TAG, "SYNC_RESULT ${externalContext(candidate.item)} result=$result")
+        Log.d(TAG, "SYNC_REFS ${reference.track} " + refs.take(40).joinToString(" ") { "${it.startMs}-${it.endMs}" })
         return result?.takeIf { SubtitleSync.shouldAutoApply(refs, reference.sampledWindow, ext.intervals, it) }?.timing
     }
 

@@ -86,6 +86,11 @@ internal class PlayerSpeechReader(
             "SPEECH_SUCCESS format=${sink.formatLabel} window=${window.startMs}-${window.endMs} " +
                 "segments=${intervals.size} elapsedMs=${System.currentTimeMillis() - startedAt}",
         )
+        val db = energies.values()
+        if (db.isNotEmpty()) {
+            val sorted = db.sorted()
+            Log.d(TAG, "SPEECH_LEVELS p10=${sorted[sorted.size / 10]} p15=${sorted[sorted.size * 15 / 100]} p50=${sorted[sorted.size / 2]} p90=${sorted[sorted.size * 9 / 10]}")
+        }
         if (intervals.size < MIN_SEGMENTS || window.endMs - window.startMs < MIN_WINDOW_MS) return@withContext null
         EmbeddedReference(
             sourceUrl = sourceUrl,
