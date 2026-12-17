@@ -38,7 +38,7 @@ import android.media.MediaCodecInfo.CodecProfileLevel as AndroidProfileLevel
 @OptIn(UnstableApi::class)
 @Singleton
 class Media3Factory @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @ApplicationContext val context: Context,
 ) {
     val dataSourceFactory: DataSource.Factory = DefaultDataSource.Factory(context)
 

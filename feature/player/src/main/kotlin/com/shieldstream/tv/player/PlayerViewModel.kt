@@ -303,7 +303,7 @@ class PlayerViewModel @Inject constructor(
             trackMemoryKey?.let(trackMemory::subtitle) == TrackMemoryRepository.SUBTITLES_OFF
         },
         rememberedExternal = { seriesMemoryKey()?.let(trackMemory::externalSubtitle) },
-        speechReader = MediaCodecSpeechReader(),
+        speechReader = PlayerSpeechReader(media3Factory.context, media3Factory.dataSourceFactory),
     )
 
     /** Clave de la serie para recordar el subtítulo externo de un capítulo a otro (solo series). */

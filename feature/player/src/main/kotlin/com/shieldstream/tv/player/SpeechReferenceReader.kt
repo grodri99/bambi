@@ -1,12 +1,7 @@
 package com.shieldstream.tv.player
 
-import android.media.MediaCodec
-import android.media.MediaCodecList
-import android.media.MediaExtractor
-import android.media.MediaFormat
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.ByteOrder
@@ -15,128 +10,194 @@ import kotlin.math.sqrt
 
 /**
  * Momentos en los que se habla, sacados del audio del propio vídeo: la referencia para sincronizar un subtítulo
- * externo cuando el archivo no trae subtítulos propios (o antes de leerlos). Se decodifican unos minutos de audio
- * con los decodificadores de Android; si no hay uno para ese audio (DTS, TrueHD…) se devuelve null y se usa el otro
- * método.
+ * externo, también cuando el archivo no trae subtítulos propios. Si no sale nada fiable se usa el otro método.
  */
 internal interface SpeechReferenceReader {
     suspend fun read(sourceUrl: String, positionMs: Long): EmbeddedReference?
 }
 
-internal class MediaCodecSpeechReader : SpeechReferenceReader {
+/**
+ * Decodifica unos minutos de audio con un reproductor aparte, sin imagen ni sonido y lo más rápido posible, con los
+ * mismos decodificadores que la reproducción (FFmpeg incluido: DTS, TrueHD…). Su salida de audio no suena: solo mide
+ * la energía de la voz con el tiempo de cada trozo.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal class PlayerSpeechReader(
+    private val context: android.content.Context,
+    private val dataSourceFactory: androidx.media3.datasource.DataSource.Factory,
+) : SpeechReferenceReader {
 
-    override suspend fun read(sourceUrl: String, positionMs: Long): EmbeddedReference? = withContext(Dispatchers.IO) {
+    override suspend fun read(sourceUrl: String, positionMs: Long): EmbeddedReference? = withContext(Dispatchers.Main) {
         val startedAt = System.currentTimeMillis()
-        val result = withTimeoutOrNull(TIMEOUT_MS) {
-            runInterruptible { runCatching { decode(sourceUrl, positionMs, startedAt) }.onFailure {
-                Log.i(TAG, "SPEECH_FAILURE ${it.javaClass.simpleName}: ${it.message}")
-            }.getOrNull() }
-        }
-        if (result == null) Log.i(TAG, "SPEECH_NONE elapsedMs=${System.currentTimeMillis() - startedAt}")
-        result
-    }
-
-    private fun decode(sourceUrl: String, positionMs: Long, startedAt: Long): EmbeddedReference? {
-        val extractor = MediaExtractor()
-        var codec: MediaCodec? = null
+        val endMs = positionMs + WINDOW_MS
+        val sink = SpeechCaptureSink(FRAME_MS, endMs)
+        val renderers = object : androidx.media3.exoplayer.DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: android.content.Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): androidx.media3.exoplayer.audio.AudioSink = sink
+        }.setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+        val player = androidx.media3.exoplayer.ExoPlayer.Builder(context, renderers)
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSourceFactory))
+            .build()
+        var failed: String? = null
         try {
-            extractor.setDataSource(sourceUrl, emptyMap())
-            val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS)
-            val trackIndex = (0 until extractor.trackCount).firstOrNull { index ->
-                val format = extractor.getTrackFormat(index)
-                val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
-                mime.startsWith("audio/") && codecs.findDecoderForFormat(format) != null
-            } ?: run {
-                Log.i(TAG, "SPEECH_NO_DECODER tracks=${(0 until extractor.trackCount).joinToString { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty() }}")
-                return null
-            }
-            val format = extractor.getTrackFormat(trackIndex)
-            extractor.selectTrack(trackIndex)
-            val startUs = positionMs * 1000
-            val endUs = startUs + WINDOW_MS * 1000
-            extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-            val decoder = MediaCodec.createByCodecName(codecs.findDecoderForFormat(format))
-            codec = decoder
-            decoder.configure(format, null, null, 0)
-            decoder.start()
-
-            val energies = SpeechEnergies(FRAME_MS)
-            val info = MediaCodec.BufferInfo()
-            var inputDone = false
-            var outputDone = false
-            var channels = format.getIntegerOrNull(MediaFormat.KEY_CHANNEL_COUNT) ?: 2
-            var sampleRate = format.getIntegerOrNull(MediaFormat.KEY_SAMPLE_RATE) ?: 48_000
-            while (!outputDone) {
-                if (!inputDone) {
-                    val inIndex = decoder.dequeueInputBuffer(CODEC_TIMEOUT_US)
-                    if (inIndex >= 0) {
-                        val buffer = decoder.getInputBuffer(inIndex)!!
-                        val size = extractor.readSampleData(buffer, 0)
-                        val time = extractor.sampleTime
-                        if (size < 0 || time > endUs) {
-                            decoder.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            inputDone = true
-                        } else {
-                            decoder.queueInputBuffer(inIndex, 0, size, time, 0)
-                            extractor.advance()
-                        }
-                    }
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
+                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
+                .build()
+            player.addListener(object : androidx.media3.common.Player.Listener {
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    failed = error.errorCodeName
                 }
-                val outIndex = decoder.dequeueOutputBuffer(info, CODEC_TIMEOUT_US)
-                when {
-                    outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                        val out = decoder.outputFormat
-                        channels = out.getIntegerOrNull(MediaFormat.KEY_CHANNEL_COUNT) ?: channels
-                        sampleRate = out.getIntegerOrNull(MediaFormat.KEY_SAMPLE_RATE) ?: sampleRate
-                    }
-                    outIndex >= 0 -> {
-                        if (info.size > 0 && info.presentationTimeUs >= startUs) {
-                            val pcm = decoder.getOutputBuffer(outIndex)!!.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-                            val samples = ShortArray(info.size / 2)
-                            pcm.get(samples)
-                            energies.add(samples, channels, sampleRate, info.presentationTimeUs / 1000)
-                        }
-                        decoder.releaseOutputBuffer(outIndex, false)
-                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
-                    }
+            })
+            player.setMediaItem(androidx.media3.common.MediaItem.fromUri(sourceUrl), positionMs)
+            player.volume = 0f
+            player.prepare()
+            player.play()
+            val finished = withTimeoutOrNull(TIMEOUT_MS) {
+                while (!sink.done && failed == null && player.playbackState != androidx.media3.common.Player.STATE_ENDED) {
+                    kotlinx.coroutines.delay(POLL_MS)
                 }
-                if (Thread.interrupted()) throw InterruptedException()
-            }
-            val intervals = SpeechDetector.detect(energies.startMs, FRAME_MS, energies.values())
-            val window = SubInterval(energies.startMs.coerceAtLeast(positionMs), energies.endMs)
-            Log.i(
-                TAG,
-                "SPEECH_SUCCESS mime=${format.getString(MediaFormat.KEY_MIME)} channels=$channels window=${window.startMs}-${window.endMs} " +
-                    "segments=${intervals.size} elapsedMs=${System.currentTimeMillis() - startedAt}",
-            )
-            if (intervals.size < MIN_SEGMENTS) return null
-            return EmbeddedReference(
-                sourceUrl = sourceUrl,
-                track = "audio:${format.getString(MediaFormat.KEY_MIME)}",
-                sampledWindow = window,
-                intervals = intervals,
-                elapsedMs = System.currentTimeMillis() - startedAt,
-                bytesRead = 0,
-                seeks = 1,
-            )
+                true
+            } ?: false
+            if (!finished) Log.i(TAG, "SPEECH_TIMEOUT reachedMs=${sink.lastMediaMs}")
         } finally {
-            runCatching { codec?.stop() }
-            runCatching { codec?.release() }
-            runCatching { extractor.release() }
+            player.release()
         }
+        failed?.let {
+            Log.i(TAG, "SPEECH_FAILURE $it")
+            return@withContext null
+        }
+        val energies = sink.energies
+        val intervals = withContext(Dispatchers.Default) { SpeechDetector.detect(energies.startMs, FRAME_MS, energies.values()) }
+        val window = SubInterval(energies.startMs.coerceAtLeast(positionMs), energies.endMs)
+        Log.i(
+            TAG,
+            "SPEECH_SUCCESS format=${sink.formatLabel} window=${window.startMs}-${window.endMs} " +
+                "segments=${intervals.size} elapsedMs=${System.currentTimeMillis() - startedAt}",
+        )
+        if (intervals.size < MIN_SEGMENTS || window.endMs - window.startMs < MIN_WINDOW_MS) return@withContext null
+        EmbeddedReference(
+            sourceUrl = sourceUrl,
+            track = "audio:${sink.formatLabel}",
+            sampledWindow = window,
+            intervals = intervals,
+            elapsedMs = System.currentTimeMillis() - startedAt,
+            bytesRead = 0,
+            seeks = 1,
+        )
     }
-
-    private fun MediaFormat.getIntegerOrNull(key: String): Int? = if (containsKey(key)) getInteger(key) else null
 
     private companion object {
         const val TAG = "SubSync"
-        /** Minutos de audio que se analizan desde la posición actual. */
+        /** Audio que se analiza desde la posición actual. */
         const val WINDOW_MS = 150_000L
-        const val TIMEOUT_MS = 45_000L
+        const val MIN_WINDOW_MS = 60_000L
+        const val TIMEOUT_MS = 60_000L
+        const val POLL_MS = 200L
         const val FRAME_MS = 20
-        const val CODEC_TIMEOUT_US = 10_000L
         const val MIN_SEGMENTS = 20
     }
+}
+
+/**
+ * Salida de audio que no suena: recibe el audio ya decodificado (PCM de 16 bits), apunta la energía de la voz con el
+ * tiempo de cada trozo y lo da por reproducido al momento, así el reproductor decodifica tan rápido como puede.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal class SpeechCaptureSink(frameMs: Int, private val endMs: Long) : androidx.media3.exoplayer.audio.AudioSink {
+    val energies = SpeechEnergies(frameMs)
+
+    @Volatile var done = false
+        private set
+
+    @Volatile var lastMediaMs = -1L
+        private set
+    var formatLabel = ""
+        private set
+
+    private var channels = 2
+    private var sampleRate = 48_000
+    private var streamOffsetUs = 0L
+    private var positionUs = androidx.media3.exoplayer.audio.AudioSink.CURRENT_POSITION_NOT_SET
+    private var ended = false
+    private var params = androidx.media3.common.PlaybackParameters.DEFAULT
+    private var attributes: androidx.media3.common.AudioAttributes? = null
+
+    override fun setListener(listener: androidx.media3.exoplayer.audio.AudioSink.Listener) = Unit
+
+    override fun supportsFormat(format: androidx.media3.common.Format): Boolean =
+        getFormatSupport(format) != androidx.media3.exoplayer.audio.AudioSink.SINK_FORMAT_UNSUPPORTED
+
+    // Solo PCM de 16 bits: así el decodificador (del sistema o FFmpeg) entrega siempre audio ya decodificado.
+    override fun getFormatSupport(format: androidx.media3.common.Format): Int =
+        if (format.sampleMimeType == androidx.media3.common.MimeTypes.AUDIO_RAW &&
+            format.pcmEncoding == androidx.media3.common.C.ENCODING_PCM_16BIT
+        ) {
+            androidx.media3.exoplayer.audio.AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
+        } else {
+            androidx.media3.exoplayer.audio.AudioSink.SINK_FORMAT_UNSUPPORTED
+        }
+
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long = positionUs
+
+    override fun configure(inputFormat: androidx.media3.common.Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
+        channels = inputFormat.channelCount.takeIf { it > 0 } ?: 2
+        sampleRate = inputFormat.sampleRate.takeIf { it > 0 } ?: 48_000
+        formatLabel = "${channels}ch/${sampleRate}Hz"
+    }
+
+    override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
+        streamOffsetUs = outputStreamOffsetUs
+    }
+
+    override fun handleBuffer(buffer: java.nio.ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        val bytes = buffer.remaining()
+        if (bytes > 0) {
+            val mediaMs = (presentationTimeUs - streamOffsetUs) / 1000
+            val samples = ShortArray(bytes / 2)
+            buffer.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples)
+            if (!done) energies.add(samples, channels, sampleRate, mediaMs)
+            val frames = samples.size / channels.coerceAtLeast(1)
+            positionUs = presentationTimeUs + frames * 1_000_000L / sampleRate
+            lastMediaMs = mediaMs
+            if (mediaMs >= endMs) done = true
+        }
+        buffer.position(buffer.limit())
+        return true
+    }
+
+    override fun play() = Unit
+    override fun handleDiscontinuity() = Unit
+    override fun playToEndOfStream() {
+        ended = true
+    }
+    override fun isEnded(): Boolean = ended
+    override fun hasPendingData(): Boolean = false
+    override fun setPlaybackParameters(playbackParameters: androidx.media3.common.PlaybackParameters) {
+        params = playbackParameters
+    }
+    override fun getPlaybackParameters(): androidx.media3.common.PlaybackParameters = params
+    override fun setSkipSilenceEnabled(skipSilenceEnabled: Boolean) = Unit
+    override fun getSkipSilenceEnabled(): Boolean = false
+    override fun setAudioAttributes(audioAttributes: androidx.media3.common.AudioAttributes) {
+        attributes = audioAttributes
+    }
+    override fun getAudioAttributes(): androidx.media3.common.AudioAttributes? = attributes
+    override fun setAudioSessionId(audioSessionId: Int) = Unit
+    override fun setAuxEffectInfo(auxEffectInfo: androidx.media3.common.AuxEffectInfo) = Unit
+    override fun getAudioTrackBufferSizeUs(): Long = 0L
+    override fun enableTunnelingV21() = Unit
+    override fun disableTunneling() = Unit
+    override fun setVolume(volume: Float) = Unit
+    override fun pause() = Unit
+    override fun flush() {
+        positionUs = androidx.media3.exoplayer.audio.AudioSink.CURRENT_POSITION_NOT_SET
+        ended = false
+    }
+    override fun reset() = flush()
 }
 
 /**
