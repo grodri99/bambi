@@ -87,6 +87,12 @@ internal class PlayerSpeechReader(
                 "segments=${intervals.size} elapsedMs=${System.currentTimeMillis() - startedAt}",
         )
         val db = energies.values()
+        // Diagnóstico (solo la versión de pruebas): la energía del trozo, para afinar el detector fuera de la tele.
+        if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) runCatching {
+            java.io.File(context.cacheDir, "speech_energies.txt").writeText(
+                "${energies.startMs} ${FRAME_MS}\n" + db.joinToString(" ") { "%.1f".format(java.util.Locale.US, it) },
+            )
+        }
         if (db.isNotEmpty()) {
             val sorted = db.sorted()
             Log.d(TAG, "SPEECH_LEVELS p10=${sorted[sorted.size / 10]} p15=${sorted[sorted.size * 15 / 100]} p50=${sorted[sorted.size / 2]} p90=${sorted[sorted.size * 9 / 10]}")
