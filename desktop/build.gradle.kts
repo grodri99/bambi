@@ -1,6 +1,7 @@
 // Bambi para Windows (y Linux): Compose Multiplatform de escritorio sobre los mismos módulos puros que la app de
 // Android (:core:model, :core:domain, :core:api). El vídeo se reproduce con mpv.
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.util.Properties
 
 
 plugins {
@@ -37,8 +38,9 @@ dependencies {
 // Client ID público de la aplicación de Trakt de Bambi (el mismo que lleva la tele, sin el secreto): así Windows y
 // Android ocupan una sola conexión en Trakt (#26). Sale de local.properties o de la variable TRAKT_CLIENT_ID.
 val builtInTraktClientId: String = run {
-    val props = java.util.Properties()
-    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { props.load(it) }
+    val props = Properties()
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { props.load(it) }
     (System.getenv("TRAKT_CLIENT_ID") ?: props.getProperty("traktClientId")).orEmpty().trim()
 }
 val generatedTraktDir = layout.buildDirectory.dir("generated/bambi/kotlin")
