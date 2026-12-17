@@ -72,6 +72,13 @@ sealed interface SkipPromptUiState {
     data class Showing(val label: String, val targetMs: Long) : SkipPromptUiState
 }
 
+/** Tarjeta para puntuar en Trakt al terminar una película o el último capítulo disponible de una serie. */
+sealed interface RatingPromptState {
+    data object Hidden : RatingPromptState
+    data class Showing(val title: String, val value: Int, val saving: Boolean = false, val failed: Boolean = false) : RatingPromptState
+    data class Saved(val value: Int) : RatingPromptState
+}
+
 sealed interface NextUpUiState {
     data object Hidden : NextUpUiState
     data class Showing(val label: String, val secondsLeft: Int) : NextUpUiState
@@ -296,6 +303,7 @@ class PlayerViewModel @Inject constructor(
             trackMemoryKey?.let(trackMemory::subtitle) == TrackMemoryRepository.SUBTITLES_OFF
         },
         rememberedExternal = { seriesMemoryKey()?.let(trackMemory::externalSubtitle) },
+        speechReader = MediaCodecSpeechReader(),
     )
 
     /** Clave de la serie para recordar el subtítulo externo de un capítulo a otro (solo series). */
@@ -521,6 +529,7 @@ class PlayerViewModel @Inject constructor(
                 if (duration <= 0) continue
                 updateSkipPrompt(position)
                 updateNextUp(position, duration)
+                updateRatingPrompt(position, duration)
             }
         }
     }
@@ -653,6 +662,71 @@ class PlayerViewModel @Inject constructor(
         holder.requestNext(next)
         _nextUp.value = NextUpUiState.Hidden
         _goNext.tryEmit(Unit)
+    }
+
+    // --- Puntuar en Trakt al terminar -----------------------------------------------------------------------
+    private val _ratingPrompt = MutableStateFlow<RatingPromptState>(RatingPromptState.Hidden)
+    val ratingPrompt: StateFlow<RatingPromptState> = _ratingPrompt.asStateFlow()
+    private var ratingPromptChecked = false
+    private var ratingTarget: com.shieldstream.tv.domain.TraktRatingTarget? = null
+
+    /** Qué se puntúa: la película, o la serie si es el último capítulo disponible (sin «siguiente»). */
+    private fun ratingTargetOrNull(): com.shieldstream.tv.domain.TraktRatingTarget? {
+        val parts = progressKey?.split(':') ?: return null
+        val id = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: return null
+        return when {
+            parts[0] == "movie" -> com.shieldstream.tv.domain.TraktRatingTarget.Movie(id)
+            parts[0] == "tv" && nextSnapshot == null -> com.shieldstream.tv.domain.TraktRatingTarget.Show(id)
+            else -> null
+        }
+    }
+
+    private fun updateRatingPrompt(position: Long, duration: Long) {
+        if (ratingPromptChecked || duration <= MIN_EPISODE_MS) return
+        // Desde los créditos (si están marcados en la segunda mitad) o los últimos minutos.
+        val outro = segments.outro?.startMs?.takeIf { it in (duration / 2) until duration }
+        val from = outro ?: (duration - maxOf(duration * 4 / 100, RATING_FALLBACK_MS))
+        if (position < from) return
+        ratingPromptChecked = true
+        val target = ratingTargetOrNull() ?: return
+        val memoryKey = progressKey?.substringBeforeLast(':')?.takeIf { target is com.shieldstream.tv.domain.TraktRatingTarget.Show }
+            ?: progressKey ?: return
+        if (!trakt.isConnected || trackMemory.ratingAsked(memoryKey)) return
+        viewModelScope.launch {
+            // Si ya tiene nota en Trakt no se pregunta.
+            val current = runCatching { trakt.getRating(target) }.getOrNull()
+            if (current != null) return@launch
+            trackMemory.saveRatingAsked(memoryKey)
+            ratingTarget = target
+            _ratingPrompt.value = RatingPromptState.Showing(title = mediaSnapshot?.title ?: title.value, value = DEFAULT_RATING)
+        }
+    }
+
+    fun changeRating(delta: Int) {
+        val s = _ratingPrompt.value as? RatingPromptState.Showing ?: return
+        if (s.saving) return
+        _ratingPrompt.value = s.copy(value = (s.value + delta).coerceIn(1, 10), failed = false)
+    }
+
+    fun saveRating() {
+        val s = _ratingPrompt.value as? RatingPromptState.Showing ?: return
+        val target = ratingTarget ?: return
+        if (s.saving) return
+        _ratingPrompt.value = s.copy(saving = true, failed = false)
+        viewModelScope.launch {
+            val ok = runCatching { trakt.setRating(target, s.value) }.isSuccess
+            if (!ok) {
+                _ratingPrompt.value = s.copy(saving = false, failed = true)
+                return@launch
+            }
+            _ratingPrompt.value = RatingPromptState.Saved(s.value)
+            delay(RATING_THANKS_MS)
+            if (_ratingPrompt.value is RatingPromptState.Saved) _ratingPrompt.value = RatingPromptState.Hidden
+        }
+    }
+
+    fun dismissRating() {
+        _ratingPrompt.value = RatingPromptState.Hidden
     }
 
     fun dismissNextUp() {
@@ -1028,6 +1102,10 @@ class PlayerViewModel @Inject constructor(
     }
 
     private companion object {
+        /** Últimos minutos (si no hay créditos marcados) en los que sale la tarjeta de puntuar. */
+        const val RATING_FALLBACK_MS = 4 * 60_000L
+        const val DEFAULT_RATING = 8
+        const val RATING_THANKS_MS = 2_500L
         val PLAYBACK_SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
         const val AUDIO_SWITCH_GAP_MS = 120L
         const val STARTUP_TRACE_TAG = "StartupTrace"

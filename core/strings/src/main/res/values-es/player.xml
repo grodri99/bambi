@@ -103,4 +103,9 @@
     <string name="player_video_fit_stretch">Estirar · sin bandas, deforma la imagen</string>
     <string name="player_audio_software_fallback">El audio falló: se decodifica por software</string>
     <string name="player_finding_remembered_external_subtitle">Buscando el mismo subtítulo externo que en el capítulo anterior…</string>
+    <string name="player_rate_title">¿Qué te ha parecido %1$s?</string>
+    <string name="player_rate_hint">%1$d/10 · ◀ ▶ cambiar · OK guardar en Trakt · Atrás ahora no</string>
+    <string name="player_rate_saving">Guardando en Trakt…</string>
+    <string name="player_rate_failed">No se pudo guardar. OK para reintentar</string>
+    <string name="player_rate_saved">Guardado en Trakt: %1$d/10</string>
 </resources>

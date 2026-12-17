@@ -66,6 +66,8 @@ internal class SubtitleCoordinator(
     private val subtitlesOff: () -> Boolean = { false },
     /** Subtítulo externo elegido a mano en esta serie ([ExternalSubtitleMemory]); se repite en cada capítulo. */
     private val rememberedExternal: () -> String? = { null },
+    /** Primera opción para sincronizar: cuándo se habla en el audio. Null = solo los subtítulos del vídeo. */
+    private val speechReader: SpeechReferenceReader? = null,
 ) {
     private val _externalSubs = MutableStateFlow<ExternalSubsState>(ExternalSubsState.Idle)
     val externalSubs: StateFlow<ExternalSubsState> = _externalSubs.asStateFlow()
@@ -248,6 +250,19 @@ internal class SubtitleCoordinator(
         if (_activeExternal.value == null) _syncStatus.value = SyncStatus.Collecting(0)
         notify(texts.get(StringsR.string.player_sync_please_wait))
         syncJob = scope.launch {
+            // 1.º, el audio (sirve aunque el vídeo no traiga subtítulos); si no da un resultado fiable, lo de siempre.
+            val speechTiming = speechReader?.let { reader ->
+                val url = sourceUrl() ?: return@let null
+                val speech = reader.read(url, player()?.currentPosition ?: 0L) ?: return@let null
+                if (generation != operationGeneration) return@launch
+                alignWith(speech, candidate)
+            }
+            if (generation != operationGeneration) return@launch
+            if (speechTiming != null) {
+                Log.i(TAG, "SYNC_BY_AUDIO ${externalContext(candidate.item)} offset=${speechTiming.offsetMs}")
+                commitCandidate(candidate, speechTiming)
+                return@launch
+            }
             when (val referenceResult = readReference(generation, forceFresh)) {
                 null -> if (generation == operationGeneration) failCandidate(candidate, SyncStatus.Unsure)
                 is ReferenceReadResult.Failure -> if (generation == operationGeneration) {

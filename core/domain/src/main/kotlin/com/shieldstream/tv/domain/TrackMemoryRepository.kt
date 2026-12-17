@@ -26,6 +26,11 @@ interface TrackMemoryRepository {
     /** null lo olvida (se eligió una pista del vídeo o se apagaron los subtítulos). */
     fun saveExternalSubtitle(mediaKey: String, signature: String?) {}
 
+    /** Ya se preguntó al terminar qué nota darle en Trakt (no se vuelve a preguntar). */
+    fun ratingAsked(mediaKey: String): Boolean = false
+
+    fun saveRatingAsked(mediaKey: String) {}
+
     companion object {
         const val SUBTITLES_OFF = "off"
     }

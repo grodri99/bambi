@@ -43,6 +43,12 @@ class TrackMemoryRepositoryImpl @Inject constructor(
         }.apply()
     }
 
+    override fun ratingAsked(mediaKey: String): Boolean = prefs().getBoolean(key("rated", mediaKey), false)
+
+    override fun saveRatingAsked(mediaKey: String) {
+        prefs().edit().putBoolean(key("rated", mediaKey), true).apply()
+    }
+
     private fun prefs() = context.getSharedPreferences(
         "track_memory_${profiles.active.value.id}",
         Context.MODE_PRIVATE,

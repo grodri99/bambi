@@ -103,4 +103,9 @@
     <string name="player_video_fit_stretch">Stretch · no bars, distorts the picture</string>
     <string name="player_audio_software_fallback">Audio failed: decoding in software</string>
     <string name="player_finding_remembered_external_subtitle">Finding the same external subtitle as in the previous episode…</string>
+    <string name="player_rate_title">What did you think of %1$s?</string>
+    <string name="player_rate_hint">%1$d/10 · ◀ ▶ change · OK save to Trakt · Back not now</string>
+    <string name="player_rate_saving">Saving to Trakt…</string>
+    <string name="player_rate_failed">Could not save. OK to retry</string>
+    <string name="player_rate_saved">Saved to Trakt: %1$d/10</string>
 </resources>

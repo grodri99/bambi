@@ -117,6 +117,7 @@ fun PlayerScreen(
     val sleepTimerRemainingMinutes by viewModel.sleepTimerRemainingMinutes.collectAsStateWithLifecycle()
     val thumbnailsEnabled by viewModel.seekThumbnails.collectAsStateWithLifecycle()
     val nextUp by viewModel.nextUp.collectAsStateWithLifecycle()
+    val ratingPrompt by viewModel.ratingPrompt.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val skipPrompt by viewModel.skipPrompt.collectAsStateWithLifecycle()
     val texts = rememberTexts()
@@ -329,6 +330,14 @@ fun PlayerScreen(
             }
         }
         val okKey = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter
+        // Tarjeta de puntuar en Trakt: ◀ ▶ cambian la nota y OK la guarda; el resto de teclas siguen igual.
+        if (ratingPrompt is RatingPromptState.Showing && scrubMs == null && !syncOpen && !tracksOpen) {
+            when {
+                event.key == Key.DirectionLeft -> { viewModel.changeRating(-1); return true }
+                event.key == Key.DirectionRight -> { viewModel.changeRating(1); return true }
+                okKey -> { viewModel.saveRating(); return true }
+            }
+        }
         if (okKey && nextUp is NextUpUiState.Showing && scrubMs == null && !syncOpen) {
             viewModel.playNextNow()
             return true
@@ -416,6 +425,9 @@ fun PlayerScreen(
             .onBackKey(enabled = syncOpen) { syncOpen = false }
             .onBackKey(enabled = nextUp is NextUpUiState.Showing && !tracksOpen && !syncOpen && scrubMs == null) {
                 viewModel.dismissNextUp()
+            }
+            .onBackKey(enabled = ratingPrompt is RatingPromptState.Showing && !tracksOpen && !syncOpen && scrubMs == null) {
+                viewModel.dismissRating()
             }
             .focusRequester(focusRequester)
             .onKeyEvent(::handleKey)
@@ -592,6 +604,9 @@ fun PlayerScreen(
                     PlayerPill(skip.label, AppIcons.FastForward, null, pillModifier)
                 }
             }
+        }
+        if (state == PlayerUiState.Playing && !tracksOpen && !syncOpen) {
+            RatingCard(ratingPrompt, Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = pillBottom))
         }
 
         when (val s = state) {
@@ -830,3 +845,59 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 /** Ajuste fino de los subtítulos con ◀ ▶ (antes 100 ms); ▼ ▲ siguen moviendo 1 s. */
 private const val SUBTITLE_FINE_STEP_MS = 50L
+
+/** Tarjeta discreta para puntuar en Trakt al terminar: no pausa ni tapa la imagen. */
+@Composable
+private fun RatingCard(state: RatingPromptState, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(18.dp)
+    val visible = state !is RatingPromptState.Hidden
+    if (!visible) return
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .widthIn(max = 460.dp)
+            .clip(shape)
+            .background(Color.Black.copy(alpha = 0.72f))
+            .border(1.dp, Color.White.copy(alpha = 0.35f), shape)
+            .padding(horizontal = 22.dp, vertical = 16.dp),
+    ) {
+        when (state) {
+            is RatingPromptState.Showing -> {
+                Text(
+                    text = localizedStringResource(StringsR.string.player_rate_title, state.title),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    for (star in 1..10) {
+                        Icon(
+                            imageVector = AppIcons.Star,
+                            contentDescription = null,
+                            tint = if (star <= state.value) AppColors.Accent else Color.White.copy(alpha = 0.22f),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = when {
+                        state.saving -> localizedStringResource(StringsR.string.player_rate_saving)
+                        state.failed -> localizedStringResource(StringsR.string.player_rate_failed)
+                        else -> localizedStringResource(StringsR.string.player_rate_hint, state.value)
+                    },
+                    color = if (state.failed) AppColors.Error else Color.White.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            is RatingPromptState.Saved -> Text(
+                text = localizedStringResource(StringsR.string.player_rate_saved, state.value),
+                color = Color.White,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            )
+            RatingPromptState.Hidden -> Unit
+        }
+    }
+}
