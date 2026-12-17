@@ -20,6 +20,7 @@ import bambi.desktop.di.DesktopGraph
 import bambi.desktop.di.DesktopModule
 import bambi.desktop.input.GlobalKeys
 import bambi.desktop.input.KeyRepeat
+import bambi.desktop.player.ActivePlayer
 import androidx.compose.ui.window.WindowPlacement
 import bambi.desktop.secrets.InMemorySecretStore
 import bambi.desktop.secrets.KeychainSecretStore
@@ -78,16 +79,28 @@ fun main() {
             val p = state.position
             winFile.writeText("${state.size.width.value.toInt()} ${state.size.height.value.toInt()} ${if (p.isSpecified) p.x.value.toInt() else 100} ${if (p.isSpecified) p.y.value.toInt() else 100}")
         }
+        // Salida (⌘Q, cerrar ventana, reinicio): guarda el minuto, avisa a Trakt (hasta 2 s) y escribe todo a disco.
+        fun shutdown() {
+            ActivePlayer.closeNow(); context.flush(); ActivePlayer.awaitTrakt(); saveWindow()
+        }
+        remember {
+            runCatching {
+                if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.APP_QUIT_HANDLER)) {
+                    java.awt.Desktop.getDesktop().setQuitHandler { _, response -> response.cancelQuit(); shutdown(); exitApplication() }
+                }
+            }
+            Runtime.getRuntime().addShutdownHook(Thread { ActivePlayer.closeNow(); context.flush() })
+        }
         // Reiniciar: del .app se relanza; con `gradle run` se recrea el grafo y la navegación.
         AppLifecycle.onRestart = {
-            context.flush(); saveWindow()
+            shutdown()
             if (AppLifecycle.relaunchBundle()) exitApplication() else generation++
         }
         GlobalKeys.toggleFullscreen = {
             state.placement = if (state.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen
         }
         Window(
-            onCloseRequest = { context.flush(); saveWindow(); exitApplication() },
+            onCloseRequest = { shutdown(); exitApplication() },
             state = state,
             title = "Bambi",
             onPreviewKeyEvent = { e ->
@@ -100,7 +113,7 @@ fun main() {
             window.minimumSize = Dimension(960, 540)
             key(generation) {
                 val graph = remember { createGraph(context, secrets) }
-                BambiApp(graph, context, onExit = { context.flush(); saveWindow(); exitApplication() })
+                BambiApp(graph, context, onExit = { shutdown(); exitApplication() })
             }
         }
     }

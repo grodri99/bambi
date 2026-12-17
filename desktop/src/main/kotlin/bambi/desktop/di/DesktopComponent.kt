@@ -46,4 +46,5 @@ interface DesktopGraph {
     fun texts(): Texts
     fun tokenStore(): TokenStore
     fun secretStore(): SecretStore
+    fun okHttp(): okhttp3.OkHttpClient
 }

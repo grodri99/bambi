@@ -103,7 +103,7 @@ abstract class ViewModelsModule {
 }
 
 /** Hace de ViewModelComponent de Hilt: cada ViewModel recibe el SavedStateHandle de su destino de navegación. */
-@Subcomponent(modules = [ViewModelsModule::class])
+@Subcomponent(modules = [ViewModelsModule::class, bambi.desktop.player.PlayerModule::class])
 interface ViewModelComponent {
     fun providers(): Map<Class<*>, @JvmSuppressWildcards Provider<ViewModel>>
 

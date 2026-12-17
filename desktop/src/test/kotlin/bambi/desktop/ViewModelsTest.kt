@@ -24,7 +24,8 @@ class ViewModelsTest {
             val graph = DaggerDesktopComponent.builder()
                 .desktopModule(DesktopModule(Context(File(root, "d"), File(root, "c")), InMemorySecretStore())).build()
             val registered = graph.viewModels().create(SavedStateHandle()).providers().keys.map { it.simpleName }.toSet()
-            assertEquals(declared, registered)
+            // PlayerSession es propio del Mac (el PlayerViewModel original no se compila).
+            assertEquals(declared + "PlayerSession", registered)
         } finally {
             root.deleteRecursively()
         }

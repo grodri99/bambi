@@ -82,9 +82,16 @@ class MpvEngine(
 
     // --- API pública: solo encola ---
 
-    override fun load(url: String, startMs: Long, audioLanguages: List<String>) = post {
+    private val loads = java.util.concurrent.atomic.AtomicInteger()
+
+    override fun load(url: String, startMs: Long, audioLanguages: List<String>) {
+        val id = loads.incrementAndGet()
+        post { loadNow(id, url, startMs, audioLanguages) }
+    }
+
+    private fun loadNow(id: Int, url: String, startMs: Long, audioLanguages: List<String>) {
         fileLoaded = false
-        _state.value = EngineState(paused = false)
+        _state.value = EngineState(paused = false, loadId = id)
         set("alang", audioLanguages.joinToString(","))
         set("start", sec(startMs))
         set("pause", "no")

@@ -25,6 +25,8 @@ data class EngineState(
     val ended: Boolean = false,
     val error: String? = null,
     val tracks: List<MediaTrack> = emptyList(),
+    /** Nº de la carga a la que pertenece este estado: la sesión descarta los de cargas anteriores. */
+    val loadId: Int = 0,
 )
 
 /** Motor de vídeo: la sesión de reproducción solo habla con esta interfaz. */
