@@ -8,6 +8,8 @@
 Catálogo de TMDB, fuentes de Torrentio y compañía, reproducción a máxima calidad a través de Real-Debrid
 y una interfaz pensada para el mando: perfiles, "Seguir viendo" sincronizado con Trakt, 4K HDR10 y Dolby Vision.
 
+**Mac:** hay una versión de escritorio en [`desktop/`](desktop); mira la [guía para macOS](docs/MAC.md).
+
 ![Android TV](https://img.shields.io/badge/Android%20TV-NVIDIA%20Shield-76B900?logo=nvidia&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.1-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-TV-4285F4?logo=jetpackcompose&logoColor=white)

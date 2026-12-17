@@ -172,7 +172,16 @@ compose.desktop {
     application {
         mainClass = "bambi.desktop.MainKt"
         jvmArgs("-Xmx1g")
-        nativeDistributions { packageName = "Bambi" }
+        nativeDistributions {
+            packageName = "Bambi"
+            packageVersion = "1.0.0"
+            // El runtime recortado de jpackage pierde módulos que usan JNA, OkHttp (TLS) y JNDI: se incluyen todos.
+            includeAllModules = true
+            macOS {
+                bundleID = "io.github.raulfdeztdo.bambi"
+                iconFile.set(project.file("packaging/icon.icns"))
+            }
+        }
     }
 }
 

@@ -1,0 +1,23 @@
+name: Mac
+
+on:
+  push:
+    paths: ['desktop/**', 'core/**', 'feature/**', '.github/workflows/mac.yml']
+  pull_request:
+    paths: ['desktop/**', 'core/**', 'feature/**', '.github/workflows/mac.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: 17
+      - name: Pruebas de escritorio (las que necesitan mpv se saltan si no esta)
+        run: bash ./gradlew -p desktop test

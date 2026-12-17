@@ -25,3 +25,73 @@ Notas de afinado:
 - `FLIP_Y` de mpv debe ir a 0 para que la fila 0 del búfer sea la de arriba (comprobado en captura).
 - El vídeo de prueba es sintético (`testsrc2` etiquetado PQ): el color se juzgó por saturación,
   no contra una película real.
+
+## Requisitos
+
+- macOS en Apple Silicon (probado en un Mac de 8 núcleos y 8 GB), JDK 17 y `brew install mpv`.
+  Sin mpv la app lo explica y muestra `brew install mpv`.
+- Una app de Trakt propia y las claves de TMDB/Real-Debrid, que se escriben dentro de Bambi.
+
+## Compilar e instalar
+
+```bash
+export JAVA_HOME=<tu JDK 17>
+bash ./gradlew -p desktop createDistributable
+```
+
+Genera `desktop/build/compose/binaries/main/app/Bambi.app` (identificador `io.github.raulfdeztdo.bambi`,
+`-Xmx1g`, sin firma de Apple). Para instalarla, copia el `.app` a `/Applications`
+(`cp -R desktop/build/compose/binaries/main/app/Bambi.app /Applications/`). La primera vez, clic derecho,
+Abrir (macOS avisa porque no está firmada). Los datos viven en `~/Library/Application Support/Bambi/`,
+las cachés en `~/Library/Caches/Bambi/` y las claves en el llavero (elemento «Bambi»).
+
+## Trakt
+
+1. En trakt.tv, Ajustes, Tus apps API, crea una app nueva. Redirect URI: `urn:ietf:wg:oauth:2.0:oob`.
+2. Apunta el Client ID (y, si lo quieres, el secreto) en `local.properties`:
+
+```properties
+traktClientId=...
+traktRedirectUri=urn:ietf:wg:oauth:2.0:oob
+traktClientSecret=...   # opcional
+```
+
+Con `gradle run` se lee `../local.properties` (la raíz del proyecto). Con `Bambi.app` se lee
+`~/Library/Application Support/Bambi/local.properties` (o la ruta de `-Dbambi.localProperties`).
+Usa el mismo Client ID que en la tele para compartir el progreso.
+
+## Atajos
+
+Esc o ⌘[ vuelven atrás, ⌘F busca, ⌘, abre ajustes, ⌃⌘F pantalla completa, ⌘Q sale (guarda el minuto y avisa a Trakt).
+En el reproductor: espacio pausa, ←/→ ±10 s, ↑/↓ volumen, F pantalla completa, M silencio, doble clic pantalla completa.
+
+## Límites conocidos
+
+- El HDR se ve como SDR (mpv hace tone-mapping de PQ a SDR); no hay HDR real en pantalla.
+- Las descargas no están disponibles.
+- Vídeo 4K 60 fps: se renderiza a 1920 px de ancho, con alrededor de un 3,7 % de fotogramas perdidos en la prueba.
+- Sin firma ni notarización: macOS pedirá confirmar la primera apertura.
+
+## Qué comprobar tú (necesita tus claves)
+
+- [ ] Metes las claves, cierras con ⌘Q, reabres y siguen ahí (y el llavero no pide permiso de nuevo).
+- [ ] Película dejada a medias en la tele: aparece en «Seguir viendo» en el Mac y se reanuda en su minuto; y al revés.
+- [ ] 30 minutos de 4K sin cortes ni subida continua de memoria (Monitor de Actividad).
+- [ ] Sin conexión la ventana abre y ofrece reintentar.
+
+## Archivos copiados que revisar al traer cambios
+
+Estos archivos de `desktop/src/main/kotlin/bambi/desktop/replace/` sustituyen a los originales (que se excluyen
+al compilar). Si upstream cambia el original, hay que llevar el cambio a mano:
+`AppRestart.kt`, `CatalogCard.kt`, `DeviceCapabilityDetector.kt`, `DownloadsRepositoryDesktop.kt`,
+`HomePreloader.kt`, `MainScreen.kt`, `PlaybackPolicyProvider.kt`, `SearchScreen.kt`, `SoftBackdrop.kt`,
+`Texts.kt`, `TokenStore.kt`, `TrailerPreview.kt`, `TvFocus.kt`, `UpdateRepositoryImpl.kt`.
+`MainScreen`, `SearchScreen` y `CatalogCard` son los más probables de cambiar: compara con `git diff` tras cada merge.
+
+## Traer mejoras de upstream
+
+```bash
+git fetch upstream && git merge upstream/main && bash ./gradlew -p desktop test
+```
+
+`git diff upstream/main -- app core feature` debe salir vacío: nada de eso se toca.

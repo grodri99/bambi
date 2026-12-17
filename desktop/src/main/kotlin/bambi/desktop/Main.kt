@@ -39,7 +39,9 @@ import java.awt.Dimension
 import java.io.File
 
 fun createGraph(context: Context, secrets: SecretStore): DesktopGraph {
-    val local = File(System.getProperty("bambi.localProperties") ?: "../local.properties")
+    // Con el .app no hay carpeta de proyecto: se busca primero en los datos de la app y luego junto al proyecto.
+    val inData = File(context.dataDir, "local.properties")
+    val local = System.getProperty("bambi.localProperties")?.let(::File) ?: inData.takeIf { it.exists() } ?: File("../local.properties")
     return DaggerDesktopComponent.builder()
         .desktopModule(DesktopModule(context, secrets, DesktopModule.traktCredentials(local), context.versionName))
         .build()
