@@ -47,14 +47,17 @@ las cachés en `~/Library/Caches/Bambi/` y las claves en el llavero (elemento «
 
 ## Trakt
 
-1. En trakt.tv, Ajustes, Tus apps API, crea una app nueva. Redirect URI: `urn:ietf:wg:oauth:2.0:oob`.
-2. Apunta el Client ID (y, si lo quieres, el secreto) en `local.properties`:
+1. En https://developer.trakt.tv/apps crea una app de tipo «Production». Como Redirect URI vale cualquier dirección
+   `https://` tuya, por ejemplo `https://github.com/raulfdeztdo/bambi` (Bambi enlaza con un código, no la abre).
+2. Apunta el Client ID y esa misma dirección en `local.properties`, sin espacios ni comentarios detrás del valor:
 
 ```properties
 traktClientId=...
-traktRedirectUri=urn:ietf:wg:oauth:2.0:oob
-traktClientSecret=...   # opcional
+traktRedirectUri=https://github.com/raulfdeztdo/bambi
 ```
+
+Si Trakt te da también un secreto, es opcional: `traktClientSecret=...` en otra línea.
+Después, reinicia Bambi y entra en Administrar perfiles, tu perfil, «Conectar con Trakt».
 
 Con `gradle run` se lee `../local.properties` (la raíz del proyecto). Con `Bambi.app` se lee
 `~/Library/Application Support/Bambi/local.properties` (o la ruta de `-Dbambi.localProperties`).
