@@ -58,7 +58,7 @@ traktClientSecret=...   # opcional
 
 Con `gradle run` se lee `../local.properties` (la raíz del proyecto). Con `Bambi.app` se lee
 `~/Library/Application Support/Bambi/local.properties` (o la ruta de `-Dbambi.localProperties`).
-Usa el mismo Client ID que en la tele para compartir el progreso.
+Enlaza cada perfil con la misma cuenta de Trakt que en la tele: el progreso va con la cuenta, no con el Client ID.
 
 ## Atajos
 
