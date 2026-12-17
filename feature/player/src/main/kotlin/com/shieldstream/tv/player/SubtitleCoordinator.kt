@@ -317,7 +317,11 @@ internal class SubtitleCoordinator(
     private suspend fun syncWithAudio(candidate: PendingCandidate, generation: Long): SubtitleTiming? {
         val reader = speechReader ?: return null
         val url = sourceUrl() ?: return null
-        val speech = reader.read(url, player()?.currentPosition ?: 0L) ?: return null
+        // La misma pista de audio que se oye: en un vídeo con doblaje y versión original cada una tiene sus tiempos.
+        val audioLanguage = player()?.currentTracks?.groups
+            ?.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+            ?.let { group -> (0 until group.length).firstOrNull { group.isTrackSelected(it) }?.let { group.getTrackFormat(it).language } }
+        val speech = reader.read(url, player()?.currentPosition ?: 0L, audioLanguage) ?: return null
         if (generation != operationGeneration) return null
         val result = withContext(Dispatchers.Default) {
             SubtitleSync.alignAudio(speech.intervals, speech.sampledWindow, candidate.active.intervals, isActive = { isActive })

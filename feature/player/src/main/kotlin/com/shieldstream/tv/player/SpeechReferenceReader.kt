@@ -11,7 +11,8 @@ import java.nio.ByteOrder
  * externo, también cuando el archivo no trae subtítulos propios. Si no sale nada fiable se usa el otro método.
  */
 internal interface SpeechReferenceReader {
-    suspend fun read(sourceUrl: String, positionMs: Long): EmbeddedReference?
+    /** [audioLanguage]: idioma de la pista de audio que se está oyendo (un doblaje tiene otros tiempos). */
+    suspend fun read(sourceUrl: String, positionMs: Long, audioLanguage: String? = null): EmbeddedReference?
 }
 
 /**
@@ -25,7 +26,7 @@ internal class PlayerSpeechReader(
     private val dataSourceFactory: androidx.media3.datasource.DataSource.Factory,
 ) : SpeechReferenceReader {
 
-    override suspend fun read(sourceUrl: String, positionMs: Long): EmbeddedReference? = withContext(Dispatchers.Main) {
+    override suspend fun read(sourceUrl: String, positionMs: Long, audioLanguage: String?): EmbeddedReference? = withContext(Dispatchers.Main) {
         val startedAt = System.currentTimeMillis()
         val endMs = positionMs + WINDOW_MS
         val debuggable = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -62,6 +63,7 @@ internal class PlayerSpeechReader(
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                 .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
                 .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
+                .setPreferredAudioLanguage(audioLanguage)
                 .build()
             player.addListener(object : androidx.media3.common.Player.Listener {
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -93,7 +95,7 @@ internal class PlayerSpeechReader(
         val window = SubInterval(voice.startMs.coerceAtLeast(positionMs), voice.endMs)
         Log.i(
             TAG,
-            "SPEECH_SUCCESS format=${sink.formatLabel} window=${window.startMs}-${window.endMs} " +
+            "SPEECH_SUCCESS format=${sink.formatLabel} lang=$audioLanguage window=${window.startMs}-${window.endMs} " +
                 "segments=${intervals.size} speech=${voice.flags().count { it } * VoiceActivityCollector.FRAME_MS / 1000}s " +
                 "elapsedMs=${System.currentTimeMillis() - startedAt}",
         )
@@ -117,7 +119,7 @@ internal class PlayerSpeechReader(
         const val TIMEOUT_MS = 60_000L
         const val POLL_MS = 200L
         const val MIN_SEGMENTS = 20
-        val VAD_MODE = com.konovalov.vad.webrtc.config.Mode.AGGRESSIVE
+        val VAD_MODE = com.konovalov.vad.webrtc.config.Mode.VERY_AGGRESSIVE
         const val BUFFER_BYTES = 160 * 1024 * 1024
         const val MIN_BUFFER_MS = 30_000
         const val MAX_BUFFER_MS = 180_000
