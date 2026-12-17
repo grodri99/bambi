@@ -153,6 +153,7 @@ tasks.test {
     systemProperty("bambi.logs", layout.buildDirectory.dir("tmp/logs").get().asFile.path)
     // Capturas de pantallas con datos inventados: ./gradlew -p desktop test --tests '*CapturesTest' -Pcaptures=<carpeta>
     providers.gradleProperty("captures").orNull?.let { systemProperty("bambi.captures", it) }
+    providers.gradleProperty("devMedia").orNull?.let { systemProperty("bambi.devMedia", it) }
 }
 
 // Sonda de la decisión mpv/VLC: ./gradlew -p desktop probe -Pmedia=ruta -Psecs=120

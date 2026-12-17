@@ -80,6 +80,7 @@ class PlayerSession(
     private val queue = SourceQueue(request?.sources.orEmpty(), resolve, texts, options.spanishOnly, options.spanishFirst)
 
     val title: String = request?.label.orEmpty()
+    val hasNext: Boolean = nextEpisode != null
     private val _ui = MutableStateFlow<PlayerUi>(PlayerUi.Resolving(texts.get(StringsR.string.player_preparing), 1, 1))
     val ui: StateFlow<PlayerUi> = _ui.asStateFlow()
     private val _notice = MutableStateFlow<String?>(null)

@@ -24,6 +24,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.activity.compose.BackHandler
 import bambi.desktop.di.DesktopGraph
+import bambi.desktop.di.LocalDesktopGraph
+import bambi.desktop.input.GlobalKeys
+import bambi.desktop.input.WindowMode
+import bambi.desktop.player.ActivePlayer
+import bambi.desktop.player.PlayerScreen
+import bambi.desktop.player.PlayerSession
+import androidx.compose.runtime.LaunchedEffect
 import com.shieldstream.tv.details.DetailsScreen
 import com.shieldstream.tv.details.PersonScreen
 import com.shieldstream.tv.domain.EpisodeTarget
@@ -135,7 +142,16 @@ fun DesktopNavHost(graph: DesktopGraph, onExit: () -> Unit, navController: NavHo
         composable("person/{id}") { entry ->
             PersonScreen(onOpenItem = { item -> if (entry.isVisible()) { holder.selectItem(item); navController.navigate("details") } })
         }
-        composable("player") { PlayerPlaceholder(onBack = { navController.popBackStack() }) }
+        composable("player") {
+            val session: PlayerSession = hiltViewModel()
+            val client = LocalDesktopGraph.current.okHttp()
+            LaunchedEffect(client) { ActivePlayer.client = client }
+            PlayerScreen(
+                session, fullscreen = WindowMode.fullscreen,
+                onToggleFullscreen = GlobalKeys.toggleFullscreen, onExitFullscreen = GlobalKeys.toggleFullscreen,
+                onBack = { navController.popBackStack() },
+            )
+        }
         composable("settings") {
             SettingsScreen(
                 onBack = { navController.popBackStack() },
@@ -174,15 +190,3 @@ fun DesktopNavHost(graph: DesktopGraph, onExit: () -> Unit, navController: NavHo
 private fun openDetails(entry: NavBackStackEntry, block: () -> Unit) { if (entry.isVisible()) block() }
 
 private fun NavBackStackEntry.isVisible() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-
-/** Hasta las tareas 7-9 no hay reproductor: se avisa y se vuelve. */
-@Composable
-private fun PlayerPlaceholder(onBack: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(localizedStringResource(StringsR.string.desktop_player_placeholder), color = Color.White, fontSize = 24.sp)
-            androidx.compose.foundation.layout.Spacer(Modifier.padding(12.dp))
-            TvButton(localizedStringResource(StringsR.string.desktop_back), onClick = onBack)
-        }
-    }
-}

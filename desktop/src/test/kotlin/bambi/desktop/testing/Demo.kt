@@ -99,7 +99,15 @@ class FakeCatalog @Inject constructor() : CatalogRepository {
     override suspend fun getEpisodes(item: CatalogItem, season: Int) = (1..6).map {
         Episode(season, it, "Episodio $it", "Resumen inventado del episodio $it.", item.backdropUrl, 45, "2024-0$it-01")
     }
-    override fun getStreams(item: CatalogItem, episode: Episode?): Flow<StreamResults> = flowOf(
+    /** Con -PdevMedia=<carpeta> la fuente de mentira reproduce ep1.mkv / ep2.mkv locales (dos audios, un subtítulo incrustado). */
+    override fun getStreams(item: CatalogItem, episode: Episode?): Flow<StreamResults> {
+        val dir = System.getProperty("bambi.devMedia")
+        if (dir == null) return demoStreams()
+        val ep = if ((episode?.number ?: 1) >= 2) 2 else 1
+        return flowOf(StreamResults(listOf(src("dev$ep", "Cartas.1080p.WEB.x264-DEMO", Quality.FHD_1080, HdrType.SDR, 900_000_000, 50, true).copy(directUrl = "$dir/ep$ep.mkv", fileName = "ep$ep.mkv"))))
+    }
+
+    private fun demoStreams(): Flow<StreamResults> = flowOf(
         StreamResults(
             listOf(
                 src("1", "Faro.2160p.UHD.BluRay.REMUX.HDR10.HEVC-GRUPO", Quality.UHD_2160, HdrType.HDR10, 58_000_000_000, 120, true),

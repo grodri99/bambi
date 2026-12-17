@@ -5,4 +5,16 @@
     <string name="desktop_retry">Reintentar</string>
     <string name="desktop_player_placeholder">El reproductor aún no está disponible</string>
     <string name="desktop_back">Volver</string>
+    <string name="desktop_player_fullscreen">Pantalla completa</string>
+    <string name="desktop_player_exit_fullscreen">Salir de pantalla completa</string>
+    <string name="desktop_player_volume">Volumen</string>
+    <string name="desktop_player_mute">Silenciar</string>
+    <string name="desktop_player_unmute">Activar sonido</string>
+    <string name="desktop_player_tracks">Audio y subtítulos</string>
+    <string name="desktop_player_audio">Audio</string>
+    <string name="desktop_player_close">Cerrar</string>
+    <string name="desktop_player_play_now">Reproducir ahora</string>
+    <string name="desktop_player_cancel">Cancelar</string>
+    <string name="desktop_player_next_in">Siguiente en %1$d s</string>
+    <string name="desktop_player_loading">Cargando…</string>
 </resources>

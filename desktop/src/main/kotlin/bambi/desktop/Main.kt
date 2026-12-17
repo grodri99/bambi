@@ -21,6 +21,9 @@ import bambi.desktop.di.DesktopModule
 import bambi.desktop.input.GlobalKeys
 import bambi.desktop.input.KeyRepeat
 import bambi.desktop.player.ActivePlayer
+import bambi.desktop.player.KeepAwake
+import bambi.desktop.input.WindowMode
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.window.WindowPlacement
 import bambi.desktop.secrets.InMemorySecretStore
 import bambi.desktop.secrets.KeychainSecretStore
@@ -81,7 +84,7 @@ fun main() {
         }
         // Salida (⌘Q, cerrar ventana, reinicio): guarda el minuto, avisa a Trakt (hasta 2 s) y escribe todo a disco.
         fun shutdown() {
-            ActivePlayer.closeNow(); context.flush(); ActivePlayer.awaitTrakt(); saveWindow()
+            KeepAwake.shared.stop(); ActivePlayer.closeNow(); context.flush(); ActivePlayer.awaitTrakt(); saveWindow()
         }
         remember {
             runCatching {
@@ -96,6 +99,7 @@ fun main() {
             shutdown()
             if (AppLifecycle.relaunchBundle()) exitApplication() else generation++
         }
+        SideEffect { WindowMode.fullscreen = state.placement == WindowPlacement.Fullscreen }
         GlobalKeys.toggleFullscreen = {
             state.placement = if (state.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen
         }

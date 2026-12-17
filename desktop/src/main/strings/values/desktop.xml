@@ -5,4 +5,16 @@
     <string name="desktop_retry">Retry</string>
     <string name="desktop_player_placeholder">The player is not available yet</string>
     <string name="desktop_back">Back</string>
+    <string name="desktop_player_fullscreen">Full screen</string>
+    <string name="desktop_player_exit_fullscreen">Exit full screen</string>
+    <string name="desktop_player_volume">Volume</string>
+    <string name="desktop_player_mute">Mute</string>
+    <string name="desktop_player_unmute">Unmute</string>
+    <string name="desktop_player_tracks">Audio and subtitles</string>
+    <string name="desktop_player_audio">Audio</string>
+    <string name="desktop_player_close">Close</string>
+    <string name="desktop_player_play_now">Play now</string>
+    <string name="desktop_player_cancel">Cancel</string>
+    <string name="desktop_player_next_in">Next in %1$d s</string>
+    <string name="desktop_player_loading">Loading…</string>
 </resources>
