@@ -381,6 +381,8 @@ class HomeExtrasSource @Inject constructor(
         return buildMap {
             put("sort_by", "popularity.desc")
             put("vote_count.gte", if (movie) "50" else "20")
+            // Sin programas de tele: noticias, realities, culebrones ni talk shows (salían «The Tonight Show»…).
+            if (!movie) put("without_genres", "10763,10764,10766,10767")
             range.from?.let { put("$field.gte", "$it-01-01") }
             put("$field.lte", end)
         }
