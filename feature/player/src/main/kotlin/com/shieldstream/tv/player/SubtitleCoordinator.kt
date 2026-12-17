@@ -66,7 +66,7 @@ internal class SubtitleCoordinator(
     private val subtitlesOff: () -> Boolean = { false },
     /** Subtítulo externo elegido a mano en esta serie ([ExternalSubtitleMemory]); se repite en cada capítulo. */
     private val rememberedExternal: () -> String? = { null },
-    /** Primera opción para sincronizar: cuándo se habla en el audio. Null = solo los subtítulos del vídeo. */
+    /** Cuando el vídeo no trae subtítulos (o no bastan): cuándo se habla en el audio. Null = solo los del vídeo. */
     private val speechReader: SpeechReferenceReader? = null,
 ) {
     private val _externalSubs = MutableStateFlow<ExternalSubsState>(ExternalSubsState.Idle)
@@ -250,49 +250,78 @@ internal class SubtitleCoordinator(
         if (_activeExternal.value == null) _syncStatus.value = SyncStatus.Collecting(0)
         notify(texts.get(StringsR.string.player_sync_please_wait))
         syncJob = scope.launch {
-            // 1.º, el audio (sirve aunque el vídeo no traiga subtítulos); si no da un resultado fiable, lo de siempre.
-            val speechTiming = speechReader?.let { reader ->
-                val url = sourceUrl() ?: return@let null
-                val speech = reader.read(url, player()?.currentPosition ?: 0L) ?: return@let null
-                if (generation != operationGeneration) return@launch
-                val result = withContext(Dispatchers.Default) {
-                    SubtitleSync.alignAudio(speech.intervals, speech.sampledWindow, candidate.active.intervals, isActive = { isActive })
+            // 1.º, los subtítulos del propio vídeo (exactos cuando los hay); si no los trae o no bastan, el audio.
+            val hasEmbeddedText = player()?.currentTracks?.groups?.any { it.type == C.TRACK_TYPE_TEXT } == true
+            var failure: SyncStatus = SyncStatus.Unsure
+            // Sin lector de audio (tests) siempre se intenta con los subtítulos del vídeo, como antes.
+            if (hasEmbeddedText || speechReader == null) {
+                when (val embedded = syncWithEmbedded(candidate, generation, forceFresh)) {
+                    is EmbeddedSyncOutcome.Synced -> {
+                        if (generation == operationGeneration) commitCandidate(candidate, embedded.timing)
+                        return@launch
+                    }
+                    is EmbeddedSyncOutcome.Failed -> failure = embedded.status
+                    EmbeddedSyncOutcome.Cancelled -> return@launch
                 }
-                Log.i(TAG, "SYNC_AUDIO_RESULT ${externalContext(candidate.item)} result=$result")
-                result?.timing
+            } else {
+                Log.i(TAG, "SYNC_NO_EMBEDDED_TEXT: directamente por el audio")
             }
             if (generation != operationGeneration) return@launch
-            if (speechTiming != null) {
-                Log.i(TAG, "SYNC_BY_AUDIO ${externalContext(candidate.item)} offset=${speechTiming.offsetMs}")
-                commitCandidate(candidate, speechTiming)
-                return@launch
-            }
-            when (val referenceResult = readReference(generation, forceFresh)) {
-                null -> if (generation == operationGeneration) failCandidate(candidate, SyncStatus.Unsure)
-                is ReferenceReadResult.Failure -> if (generation == operationGeneration) {
-                    failCandidate(candidate, SyncStatus.ReferenceError(referenceResult.failure))
-                }
-                is ReferenceReadResult.Success -> {
-                    if (generation != operationGeneration) return@launch
-                    var timing = alignWith(referenceResult.reference, candidate)
-                    // Con pocas frases del vídeo (20, menos de un minuto) una versión distinta del subtítulo no se
-                    // reconoce: antes de rendirse se lee un trozo más largo y se compara otra vez.
-                    if (timing == null && referenceResult.reference.intervals.size < EXTENDED_REFERENCE_CUES) {
-                        if (generation != operationGeneration) return@launch
-                        val url = sourceUrl()
-                        val position = player()?.currentPosition ?: 0L
-                        val more = url?.let { referenceReader.readMore(it, position, EXTENDED_REFERENCE_CUES) }
-                        if (generation != operationGeneration) return@launch
-                        if (more is ReferenceReadResult.Success) {
-                            if (url != null) cachedReference = url to more
-                            timing = alignWith(more.reference, candidate)
-                        }
-                    }
-                    if (generation != operationGeneration) return@launch
-                    if (timing != null) commitCandidate(candidate, timing) else failCandidate(candidate, SyncStatus.Unsure)
-                }
+            val audioTiming = syncWithAudio(candidate, generation)
+            if (generation != operationGeneration) return@launch
+            if (audioTiming != null) {
+                Log.i(TAG, "SYNC_BY_AUDIO ${externalContext(candidate.item)} offset=${audioTiming.offsetMs}")
+                commitCandidate(candidate, audioTiming)
+            } else {
+                failCandidate(candidate, failure)
             }
         }
+    }
+
+    private sealed interface EmbeddedSyncOutcome {
+        data class Synced(val timing: SubtitleTiming) : EmbeddedSyncOutcome
+        data class Failed(val status: SyncStatus) : EmbeddedSyncOutcome
+        data object Cancelled : EmbeddedSyncOutcome
+    }
+
+    /** Con las frases de los subtítulos que trae el vídeo; si 20 no bastan, una segunda lectura más larga. */
+    private suspend fun syncWithEmbedded(candidate: PendingCandidate, generation: Long, forceFresh: Boolean): EmbeddedSyncOutcome {
+        val referenceResult = readReference(generation, forceFresh)
+        if (generation != operationGeneration) return EmbeddedSyncOutcome.Cancelled
+        return when (referenceResult) {
+            null -> EmbeddedSyncOutcome.Failed(SyncStatus.Unsure)
+            is ReferenceReadResult.Failure -> EmbeddedSyncOutcome.Failed(SyncStatus.ReferenceError(referenceResult.failure))
+            is ReferenceReadResult.Success -> {
+                var timing = alignWith(referenceResult.reference, candidate)
+                // Con pocas frases del vídeo (20, menos de un minuto) una versión distinta del subtítulo no se
+                // reconoce: antes de rendirse se lee un trozo más largo y se compara otra vez.
+                if (timing == null && referenceResult.reference.intervals.size < EXTENDED_REFERENCE_CUES) {
+                    val url = sourceUrl()
+                    val position = player()?.currentPosition ?: 0L
+                    val more = url?.let { referenceReader.readMore(it, position, EXTENDED_REFERENCE_CUES) }
+                    if (generation != operationGeneration) return EmbeddedSyncOutcome.Cancelled
+                    if (more is ReferenceReadResult.Success) {
+                        if (url != null) cachedReference = url to more
+                        timing = alignWith(more.reference, candidate)
+                    }
+                }
+                if (generation != operationGeneration) return EmbeddedSyncOutcome.Cancelled
+                timing?.let { EmbeddedSyncOutcome.Synced(it) } ?: EmbeddedSyncOutcome.Failed(SyncStatus.Unsure)
+            }
+        }
+    }
+
+    /** Con los momentos en que se habla en el audio del vídeo; null si no sale nada fiable. */
+    private suspend fun syncWithAudio(candidate: PendingCandidate, generation: Long): SubtitleTiming? {
+        val reader = speechReader ?: return null
+        val url = sourceUrl() ?: return null
+        val speech = reader.read(url, player()?.currentPosition ?: 0L) ?: return null
+        if (generation != operationGeneration) return null
+        val result = withContext(Dispatchers.Default) {
+            SubtitleSync.alignAudio(speech.intervals, speech.sampledWindow, candidate.active.intervals, isActive = { isActive })
+        }
+        Log.i(TAG, "SYNC_AUDIO_RESULT ${externalContext(candidate.item)} result=$result")
+        return result?.timing
     }
 
     /** Desfase del subtítulo externo respecto a las frases del vídeo; null si no hay uno fiable. */
