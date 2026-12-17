@@ -20,6 +20,12 @@ interface TrackMemoryRepository {
 
     fun saveSource(mediaKey: String, signature: String) {}
 
+    /** Subtítulo externo elegido a mano (ver [com.shieldstream.tv.model.ExternalSubtitleMemory]); null si no hay. */
+    fun externalSubtitle(mediaKey: String): String? = null
+
+    /** null lo olvida (se eligió una pista del vídeo o se apagaron los subtítulos). */
+    fun saveExternalSubtitle(mediaKey: String, signature: String?) {}
+
     companion object {
         const val SUBTITLES_OFF = "off"
     }

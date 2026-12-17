@@ -13,6 +13,7 @@ import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleParser
 import com.shieldstream.tv.domain.SubtitleRepository
 import com.shieldstream.tv.model.ExternalSubtitle
+import com.shieldstream.tv.model.ExternalSubtitleMemory
 import com.shieldstream.tv.model.PlaybackMedia
 import com.shieldstream.tv.model.SubtitlePreference
 import com.shieldstream.tv.model.SubtitleQuery
@@ -63,6 +64,8 @@ internal class SubtitleCoordinator(
     private val preferredSubtitle: () -> String? = { null },
     /** El usuario apagó los subtítulos para este título. */
     private val subtitlesOff: () -> Boolean = { false },
+    /** Subtítulo externo elegido a mano en esta serie ([ExternalSubtitleMemory]); se repite en cada capítulo. */
+    private val rememberedExternal: () -> String? = { null },
 ) {
     private val _externalSubs = MutableStateFlow<ExternalSubsState>(ExternalSubsState.Idle)
     val externalSubs: StateFlow<ExternalSubsState> = _externalSubs.asStateFlow()
@@ -114,7 +117,7 @@ internal class SubtitleCoordinator(
         if (active == null) subtitleDefaultHandled = false
     }
 
-    fun search(language: String, automatic: Boolean = false) {
+    fun search(language: String, automatic: Boolean = false, remembered: String? = null) {
         if (!automatic) subtitleDefaultHandled = true
         val query = buildQuery(language) ?: run {
             _externalSubs.value = ExternalSubsState.Error(language, texts.get(StringsR.string.player_unknown_what_s_playing))
@@ -133,9 +136,13 @@ internal class SubtitleCoordinator(
                         _externalSubs.value = ExternalSubsState.Results(language, items)
                         if (automatic) notify(texts.get(StringsR.string.player_no_external_subtitles_found_in_this_language))
                     } else if (automatic) {
+                        // Con un subtítulo recordado de la serie, primero el del mismo grupo de release y proveedor.
                         val best = items.sortedWith(
-                            compareByDescending<ExternalSubtitle> { it.matchScore }.thenBy { it.hearingImpaired },
+                            compareByDescending<ExternalSubtitle> { item ->
+                                remembered?.let { ExternalSubtitleMemory.score(item, it) } ?: 0
+                            }.thenByDescending { it.matchScore }.thenBy { it.hearingImpaired },
                         ).first()
+                        if (remembered != null) Log.i(TAG, "SUBTITLE_REMEMBERED ${externalContext(best)}")
                         downloadAndSync(best, query)
                     } else {
                         _externalSubs.value = ExternalSubsState.Results(language, items)
@@ -397,6 +404,19 @@ internal class SubtitleCoordinator(
                 .clearOverridesOfType(C.TRACK_TYPE_TEXT)
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                 .build()
+            return
+        }
+        // Un externo elegido a mano en el capítulo anterior manda sobre las pistas del vídeo.
+        val rememberedExternalSignature = rememberedExternal()
+        val rememberedExternalLanguage = rememberedExternalSignature?.let(ExternalSubtitleMemory::language)
+        if (rememberedExternalLanguage != null) {
+            subtitleDefaultHandled = true
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .build()
+            notify(texts.get(StringsR.string.player_finding_remembered_external_subtitle))
+            search(rememberedExternalLanguage, automatic = true, remembered = rememberedExternalSignature)
             return
         }
         val remembered = preferredSubtitle()

@@ -295,7 +295,11 @@ class PlayerViewModel @Inject constructor(
         subtitlesOff = {
             trackMemoryKey?.let(trackMemory::subtitle) == TrackMemoryRepository.SUBTITLES_OFF
         },
+        rememberedExternal = { seriesMemoryKey()?.let(trackMemory::externalSubtitle) },
     )
+
+    /** Clave de la serie para recordar el subtítulo externo de un capítulo a otro (solo series). */
+    private fun seriesMemoryKey(): String? = trackMemoryKey?.takeIf { mediaSnapshot?.type == com.shieldstream.tv.model.MediaType.TV }
     val externalSubs: StateFlow<ExternalSubsState> = subtitleCoordinator.externalSubs
     val activeExternal: StateFlow<ActiveExternalSubtitle?> = subtitleCoordinator.activeExternal
     val subtitleTiming: StateFlow<SubtitleTiming> = subtitleCoordinator.subtitleTiming
@@ -385,10 +389,14 @@ class PlayerViewModel @Inject constructor(
     fun rememberSubtitleLanguage(language: String?) {
         val key = trackMemoryKey ?: return
         if (!language.isNullOrBlank()) trackMemory.saveSubtitle(key, language)
+        trackMemory.saveExternalSubtitle(key, null)
     }
 
     fun rememberSubtitlesOff() {
-        trackMemoryKey?.let(trackMemory::saveSubtitlesOff)
+        trackMemoryKey?.let {
+            trackMemory.saveSubtitlesOff(it)
+            trackMemory.saveExternalSubtitle(it, null)
+        }
     }
 
     // --- Velocidad y temporizador de apagado -------------------------------------------------------------
@@ -465,7 +473,10 @@ class PlayerViewModel @Inject constructor(
 
     fun searchExternalSubtitles(language: String) = subtitleCoordinator.search(language)
 
-    fun downloadExternalSubtitle(item: ExternalSubtitle) = subtitleCoordinator.download(item)
+    fun downloadExternalSubtitle(item: ExternalSubtitle) {
+        seriesMemoryKey()?.let { trackMemory.saveExternalSubtitle(it, com.shieldstream.tv.model.ExternalSubtitleMemory.signature(item)) }
+        subtitleCoordinator.download(item)
+    }
 
     fun resetExternalSubtitles() = subtitleCoordinator.reset()
 

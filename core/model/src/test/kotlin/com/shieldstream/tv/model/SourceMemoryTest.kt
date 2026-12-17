@@ -48,4 +48,19 @@ class SourceMemoryTest {
         assertEquals(listOf("b", "c"), SourceMemory.prefer(other, signature) { it.isCached }.map { it.id })
         assertEquals(other, SourceMemory.prefer(other, null) { true })
     }
+
+    private fun sub(provider: String, release: String) =
+        ExternalSubtitle(provider = provider, id = release, release = release, language = "es", hearingImpaired = false, downloadUrl = "")
+
+    @Test
+    fun `remembered external subtitle prefers the same release group and provider`() {
+        val signature = ExternalSubtitleMemory.signature(sub("OpenSubtitles", "Show.S01E01.720p.HDTV.x264-KILLERS.srt"))
+        assertEquals("es", ExternalSubtitleMemory.language(signature))
+        val same = sub("OpenSubtitles", "Show.S01E02.720p.HDTV.x264-KILLERS.srt")
+        val sameGroupOtherSite = sub("SubDL", "Show.S01E02.HDTV-KILLERS")
+        val other = sub("OpenSubtitles", "Show.S01E02.1080p.WEB-DL-NTb.srt")
+        assertEquals(3, ExternalSubtitleMemory.score(same, signature))
+        assertEquals(2, ExternalSubtitleMemory.score(sameGroupOtherSite, signature))
+        assertEquals(1, ExternalSubtitleMemory.score(other, signature))
+    }
 }

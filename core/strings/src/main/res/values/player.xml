@@ -102,4 +102,5 @@
     <string name="player_video_fit_zoom">Zoom · no bars, crops the sides</string>
     <string name="player_video_fit_stretch">Stretch · no bars, distorts the picture</string>
     <string name="player_audio_software_fallback">Audio failed: decoding in software</string>
+    <string name="player_finding_remembered_external_subtitle">Finding the same external subtitle as in the previous episode…</string>
 </resources>

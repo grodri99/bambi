@@ -5,7 +5,7 @@ package com.shieldstream.tv.model
  * capítulo con la misma: así no cambian el idioma, el audio ni los subtítulos de un capítulo a otro.
  */
 object SourceMemory {
-    private val GROUP = Regex("-([A-Za-z0-9]{2,16})(?:\\.(?:mkv|mp4|avi|m2ts|ts|webm))?$", RegexOption.IGNORE_CASE)
+    private val GROUP = Regex("-([A-Za-z0-9]{2,16})(?:\\.(?:mkv|mp4|avi|m2ts|ts|webm|srt|ass|ssa|sub|vtt|zip))?$", RegexOption.IGNORE_CASE)
 
     /** Lo que va tras el último guion y no es el grupo («WEB-DL», «x264-HEVC»…). */
     private val NOT_GROUPS = setOf(
@@ -54,4 +54,32 @@ object SourceMemory {
 
     private const val SEPARATOR = "|"
     private const val MIN_SCORE = 3
+}
+
+/**
+ * Subtítulo externo elegido a mano en una serie: idioma, proveedor y grupo de la release. En el capítulo siguiente se
+ * busca y se pone el que más se le parezca.
+ */
+object ExternalSubtitleMemory {
+    private const val SEPARATOR = "|"
+
+    fun signature(item: ExternalSubtitle): String = listOf(
+        item.language,
+        item.provider,
+        SourceMemory.releaseGroup(item.release.removePrefix("(Latino) ")).orEmpty(),
+    ).joinToString(SEPARATOR)
+
+    fun language(signature: String): String? = signature.split(SEPARATOR).firstOrNull()?.ifBlank { null }
+
+    /** 0 = nada en común; el grupo de la release pesa más que el proveedor. */
+    fun score(item: ExternalSubtitle, signature: String): Int {
+        val parts = signature.split(SEPARATOR)
+        if (parts.size != 3) return 0
+        val (_, provider, group) = parts
+        val itemGroup = SourceMemory.releaseGroup(item.release.removePrefix("(Latino) ")).orEmpty()
+        var score = 0
+        if (group.isNotBlank() && itemGroup == group) score += 2
+        if (item.provider == provider) score += 1
+        return score
+    }
 }

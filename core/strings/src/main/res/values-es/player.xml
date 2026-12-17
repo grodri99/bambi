@@ -102,4 +102,5 @@
     <string name="player_video_fit_zoom">Ampliar · sin bandas, recorta los lados</string>
     <string name="player_video_fit_stretch">Estirar · sin bandas, deforma la imagen</string>
     <string name="player_audio_software_fallback">El audio falló: se decodifica por software</string>
+    <string name="player_finding_remembered_external_subtitle">Buscando el mismo subtítulo externo que en el capítulo anterior…</string>
 </resources>
