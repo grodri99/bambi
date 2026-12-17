@@ -89,6 +89,28 @@ class SubtitleSyncTest {
     }
 
     @Test
+    fun `audio alignment finds the offset and rejects far away matches`() {
+        // Frases irregulares durante 150 s; la voz va 5 s más tarde que el subtítulo.
+        val random = java.util.Random(7)
+        var t = 1_000L
+        val external = ArrayList<SubInterval>()
+        while (t < 300_000) {
+            val length = 800L + random.nextInt(3_000)
+            external += SubInterval(t, t + length)
+            t += length + 400 + random.nextInt(4_000)
+        }
+        val window = SubInterval(100_000, 250_000)
+        val speech = external.map { SubInterval(it.startMs + 5_000, it.endMs + 5_000 - 300) }
+            .filter { it.startMs >= window.startMs && it.endMs <= window.endMs }
+        val result = SubtitleSync.alignAudio(speech, window, external)
+        assertTrue("Expected an audio match: $result", result != null && abs(result.timing.offsetMs - 5_000) <= 300)
+        // Más allá de ±60 s no se busca.
+        val far = external.map { SubInterval(it.startMs + 90_000, it.endMs + 90_000) }
+            .filter { it.startMs >= window.startMs && it.endMs <= window.endMs }
+        assertNull(SubtitleSync.alignAudio(far, window, external))
+    }
+
+    @Test
     fun `align rejects insufficient references and playback windows`() {
         val references = cues(12)
         val longWindow = listOf(SubInterval(0, 60_000))

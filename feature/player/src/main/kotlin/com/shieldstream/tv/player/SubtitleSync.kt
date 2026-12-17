@@ -76,6 +76,12 @@ internal object SubtitleSync {
     const val MIN_REFERENCE_CUES = 10
     private const val BIN_MS = 100L
     private const val MAX_OFFSET_MS = 300_000L
+    private const val AUDIO_MAX_OFFSET_MS = 60_000L
+    private const val AUDIO_MIN_CORRELATION = 0.5f
+    private const val AUDIO_MIN_RATIO = 1.2f
+    private const val AUDIO_HALF_MIN_CORRELATION = 0.35f
+    private const val AUDIO_HALF_MIN_RATIO = 1.1f
+    private const val AUDIO_HALVES_TOLERANCE_MS = 1_000L
     private const val MIN_WINDOW_MS = 20_000L
     private const val PEAK_EXCLUSION_BINS = 20 // 2 s
     private val SCALES = doubleArrayOf(1.0, 25.0 / 23.976, 23.976 / 25.0)
@@ -85,6 +91,7 @@ internal object SubtitleSync {
         windows: List<SubInterval>,
         external: List<SubInterval>,
         isActive: () -> Boolean = { true },
+        maxOffsetMs: Long = MAX_OFFSET_MS,
     ): SyncResult? {
         val usable = windows.filter { it.endMs - it.startMs >= MIN_WINDOW_MS }
         if (usable.isEmpty() || external.isEmpty()) return null
@@ -95,7 +102,7 @@ internal object SubtitleSync {
         var best: Candidate? = null
         for (scale in SCALES) {
             if (!isActive()) return null
-            val c = bestOffset(signals, external, scale, isActive) ?: continue
+            val c = bestOffset(signals, external, scale, isActive, maxOffsetMs) ?: continue
             val adjusted = if (scale == 1.0) c.score.toDouble() else c.score * 0.97
             if (best == null || adjusted > best.adjusted) best = c.copy(adjusted = adjusted)
         }
@@ -104,6 +111,31 @@ internal object SubtitleSync {
         val fine = refine(refs, usable, external, b.scale, b.offsetMs, isActive)
         if (!isActive()) return null
         return SyncResult(SubtitleTiming(fine, b.scale), b.score, ratio, refs.size)
+    }
+
+    /**
+     * Sincronía por el audio: los tramos de voz se parecen menos a los subtítulos que las frases del propio vídeo, así
+     * que se busca solo hasta ±[AUDIO_MAX_OFFSET_MS] (lo normal entre versiones) y se acepta si las dos mitades del
+     * trozo dan lo mismo por separado.
+     */
+    fun alignAudio(
+        speech: List<SubInterval>,
+        window: SubInterval,
+        external: List<SubInterval>,
+        isActive: () -> Boolean = { true },
+    ): SyncResult? {
+        val result = align(speech, listOf(window), external, isActive, AUDIO_MAX_OFFSET_MS) ?: return null
+        if (result.correlation < AUDIO_MIN_CORRELATION || result.ratio < AUDIO_MIN_RATIO) return null
+        val middle = (window.startMs + window.endMs) / 2
+        val halves = listOf(SubInterval(window.startMs, middle), SubInterval(middle, window.endMs)).map { half ->
+            align(speech, listOf(half), external, isActive, AUDIO_MAX_OFFSET_MS)
+        }
+        val agree = halves.all { half ->
+            half != null && half.correlation >= AUDIO_HALF_MIN_CORRELATION && half.ratio >= AUDIO_HALF_MIN_RATIO &&
+                half.timing.scale == result.timing.scale &&
+                abs(half.timing.offsetMs - result.timing.offsetMs) <= AUDIO_HALVES_TOLERANCE_MS
+        }
+        return result.takeIf { agree }
     }
 
     fun shouldAutoApply(
@@ -192,6 +224,7 @@ internal object SubtitleSync {
         external: List<SubInterval>,
         scale: Double,
         isActive: () -> Boolean,
+        maxOffsetMs: Long = MAX_OFFSET_MS,
     ): Candidate? {
         val lo = floor(external.minOf { it.startMs } * scale / BIN_MS).toLong() - 1
         val hi = ceil(external.maxOf { it.endMs } * scale / BIN_MS).toLong() + 1
@@ -207,7 +240,7 @@ internal object SubtitleSync {
         val sumR = signals.sumOf { s -> s.values.sum() }.toDouble()
         val varR = sumR - sumR * sumR / n
         if (varR <= 0.0) return null
-        val maxBins = (MAX_OFFSET_MS / BIN_MS).toInt()
+        val maxBins = (maxOffsetMs / BIN_MS).toInt()
         val scores = FloatArray(2 * maxBins + 1)
         for (k in scores.indices) {
             if (k % 256 == 0 && !isActive()) return null

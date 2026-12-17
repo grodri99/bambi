@@ -255,7 +255,11 @@ internal class SubtitleCoordinator(
                 val url = sourceUrl() ?: return@let null
                 val speech = reader.read(url, player()?.currentPosition ?: 0L) ?: return@let null
                 if (generation != operationGeneration) return@launch
-                alignWith(speech, candidate)
+                val result = withContext(Dispatchers.Default) {
+                    SubtitleSync.alignAudio(speech.intervals, speech.sampledWindow, candidate.active.intervals, isActive = { isActive })
+                }
+                Log.i(TAG, "SYNC_AUDIO_RESULT ${externalContext(candidate.item)} result=$result")
+                result?.timing
             }
             if (generation != operationGeneration) return@launch
             if (speechTiming != null) {
@@ -304,7 +308,6 @@ internal class SubtitleCoordinator(
             SubtitleSync.align(refs, listOf(reference.sampledWindow), ext.intervals, isActive = { isActive })
         }
         Log.i(TAG, "SYNC_RESULT ${externalContext(candidate.item)} result=$result")
-        Log.d(TAG, "SYNC_REFS ${reference.track} " + refs.take(40).joinToString(" ") { "${it.startMs}-${it.endMs}" })
         return result?.takeIf { SubtitleSync.shouldAutoApply(refs, reference.sampledWindow, ext.intervals, it) }?.timing
     }
 

@@ -265,18 +265,21 @@ internal class SpeechEnergies(private val frameMs: Int) {
 /** Detector de voz sencillo por energía, con umbral según el ruido de fondo del propio trozo. */
 internal object SpeechDetector {
     private const val NOISE_PERCENTILE = 0.15
-    private const val SPEECH_ABOVE_NOISE_DB = 8f
-    private const val MAX_GAP_MS = 300L
+    private const val LOUD_PERCENTILE = 0.90
+    /** Umbral a este punto entre el ruido de fondo y la voz alta (afinado con Better Call Saul 1x01 en la Shield). */
+    private const val THRESHOLD_FRACTION = 0.55f
+    private const val MAX_GAP_MS = 200L
     private const val MIN_SEGMENT_MS = 300L
-    private const val MAX_SEGMENT_MS = 8_000L
+    private const val MAX_SEGMENT_MS = 6_000L
 
     fun detect(startMs: Long, frameMs: Int, energiesDb: FloatArray): List<SubInterval> {
         if (energiesDb.size < 50) return emptyList()
         val sorted = energiesDb.sorted()
         val noise = sorted[(sorted.size * NOISE_PERCENTILE).toInt()]
-        // Solo respecto al ruido de fondo: en escenas con mucho diálogo se habla más de la mitad del tiempo, y un
-        // umbral por la mediana dejaba fuera casi toda la voz.
-        val threshold = noise + SPEECH_ABOVE_NOISE_DB
+        // Justo por encima del ruido el diálogo y el ambiente se unen en bloques de 8 s; a medio camino entre el
+        // ruido y la voz alta salen las frases sueltas.
+        val loud = sorted[(sorted.size * LOUD_PERCENTILE).toInt().coerceAtMost(sorted.lastIndex)]
+        val threshold = noise + (loud - noise) * THRESHOLD_FRACTION
         val raw = ArrayList<SubInterval>()
         var runStart = -1
         for (i in energiesDb.indices) {
