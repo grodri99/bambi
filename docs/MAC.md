@@ -47,7 +47,7 @@ las cachés en `~/Library/Caches/Bambi/` y las claves en el llavero (elemento «
 
 ## Trakt
 
-1. En https://developer.trakt.tv/apps crea una app de tipo «Production». Como Redirect URI vale cualquier dirección
+1. En https://developer.trakt.tv/apps crea una app de tipo «Development» (solo entráis tú y hasta 16 personas que añadas). Como Redirect URI vale cualquier dirección
    `https://` tuya, por ejemplo `https://github.com/raulfdeztdo/bambi` (Bambi enlaza con un código, no la abre).
 2. Apunta el Client ID y esa misma dirección en `local.properties`, sin espacios ni comentarios detrás del valor:
 
