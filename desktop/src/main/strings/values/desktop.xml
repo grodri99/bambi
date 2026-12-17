@@ -18,4 +18,5 @@
     <string name="desktop_player_next_in">Next in %1$d s</string>
     <string name="desktop_player_loading">Loading…</string>
     <string name="desktop_player_sync">Sync</string>
+    <string name="desktop_player_error">Could not play this video. Try another source or check your connection.</string>
 </resources>

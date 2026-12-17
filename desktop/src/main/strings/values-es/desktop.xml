@@ -18,4 +18,5 @@
     <string name="desktop_player_next_in">Siguiente en %1$d s</string>
     <string name="desktop_player_loading">Cargando…</string>
     <string name="desktop_player_sync">Sincronía</string>
+    <string name="desktop_player_error">No se ha podido reproducir este vídeo. Prueba otra fuente o revisa tu conexión.</string>
 </resources>

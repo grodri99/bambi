@@ -135,7 +135,7 @@ fun BambiApp(
                 ) {
                     DesktopNavHost(graph, onExit, navController)
                     // «‹» para ir atrás con el ratón, fuera de las pantallas raíz.
-                    if (route != null && route !in ROOT_ROUTES) {
+                    if (showGlobalBack(route)) {
                         BackArrow(Modifier.align(Alignment.TopStart)) { BackDispatcher.dispatch() }
                     }
                     if (!available) KeychainNotice(Modifier.align(Alignment.BottomCenter))
@@ -162,6 +162,9 @@ fun KeychainNotice(modifier: Modifier = Modifier) {
 }
 
 private val ROOT_ROUTES = setOf("main", "profiles", "setup")
+
+/** El reproductor trae su propio «Volver»: el «‹» global no se pinta encima. */
+internal fun showGlobalBack(route: String?) = route != null && route !in ROOT_ROUTES && route != "player"
 
 /** Botón «‹» arriba a la izquierda: lo mismo que Esc. */
 @Composable

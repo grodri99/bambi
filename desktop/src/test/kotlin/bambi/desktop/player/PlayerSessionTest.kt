@@ -188,7 +188,9 @@ class PlayerSessionTest {
         assertTrue(r.session.ui.value !is PlayerUi.Error)
         r.engine.set { copy(error = "otra vez") }; runCurrent()
         assertEquals(2, r.engine.loads.size)
-        assertTrue(r.session.ui.value is PlayerUi.Error)
+        val e = r.session.ui.value as PlayerUi.Error
+        assertEquals("otra vez", e.detail)
+        assertTrue("otra vez" !in e.message && e.message.isNotBlank())
     }
 
     @Test fun close_saves_position_and_scrobbles_pause() = runTest {

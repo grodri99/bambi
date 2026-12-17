@@ -123,6 +123,7 @@ fun PlayerScreen(
             }
             is PlayerUi.Error -> Column(Modifier.align(Alignment.Center).padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(u.message, color = Color.White, fontSize = 18.sp, modifier = Modifier.testTag("error_message").widthIn(max = 700.dp))
+                u.detail?.let { Text(it, color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.testTag("error_detail").widthIn(max = 700.dp)) }
                 Spacer(Modifier.height(20.dp))
                 TvButton(localizedStringResource(StringsR.string.desktop_back), onClick = onBack, modifier = Modifier.testTag("error_back"))
             }

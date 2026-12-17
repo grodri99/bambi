@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.*
 sealed interface PlayerUi {
     data class Resolving(val message: String, val attempt: Int, val total: Int) : PlayerUi
     data object Playing : PlayerUi
-    data class Error(val message: String) : PlayerUi
+    data class Error(val message: String, val detail: String? = null) : PlayerUi
 }
 
 sealed interface SkipPromptUi {
@@ -173,12 +173,12 @@ class PlayerSession(
     }
 
     /** Fuente elegida a mano con el cambio automático apagado: se vuelve a la lista; si no, pantalla de error. */
-    private fun sourceFailed(message: String) {
+    private fun sourceFailed(message: String, detail: String? = null) {
         if (request?.manualPick == true) {
             holder.reportPickedSourceFailed(message.lineSequence().lastOrNull { it.isNotBlank() } ?: message)
             _backToSources.tryEmit(Unit)
         } else {
-            _ui.value = PlayerUi.Error(message)
+            _ui.value = PlayerUi.Error(message, detail)
         }
     }
 
@@ -296,7 +296,8 @@ class PlayerSession(
             resetPerLoad()
             loadNow(url, lastPositionMs)
         } else {
-            sourceFailed(texts.get(StringsR.string.player_playback_stopped, s.error))
+            System.err.println("[player] mpv: ${s.error}")
+            sourceFailed(texts.get(StringsR.string.desktop_player_error), s.error)
         }
     }
 
