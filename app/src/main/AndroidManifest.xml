@@ -17,6 +17,14 @@
         android:name="android.hardware.touchscreen"
         android:required="false" />
 
+    <!-- Búsqueda por voz: la graba el reconocedor del sistema, la app no pide micrófono.
+         Android 11+ filtra paquetes; sin esto no se ve el reconocedor para mostrar el botón. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <application
         android:name=".App"
         android:largeHeap="true"

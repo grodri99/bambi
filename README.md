@@ -230,7 +230,8 @@ aparece un código (y un QR), lo escribes en el móvil y listo.
 <p align="center"><img src="docs/screenshots/11-buscar.jpg" alt="Buscar" width="760" /></p>
 
 Teclado en pantalla pensado para el mando (ABC o QWERTY, con Ñ) o el teclado del sistema, resultados al momento
-y, sin escribir nada, **lo más visto hoy**.
+y, sin escribir nada, **lo más visto hoy**. Si la tele tiene reconocedor de voz, el micrófono de la barra dicta la
+búsqueda en el idioma de la app; en cajas sin reconocedor el botón no aparece.
 
 ### Ajustes y guía de configuración
 
