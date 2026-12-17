@@ -207,6 +207,18 @@ internal fun HighResBackdropsCard(viewModel: SettingsViewModel = hiltViewModel()
     )
 }
 
+/** Fuentes solo de los addons de Stremio (#15): para quien no tiene servicio debrid. */
+@Composable
+internal fun AddonsOnlySourcesCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val enabled by viewModel.addonsOnlySources.collectAsStateWithLifecycle()
+    OnOffCard(
+        title = localizedStringResource(StringsR.string.settings_addons_only),
+        summary = localizedStringResource(StringsR.string.settings_addons_only_summary),
+        enabled = enabled,
+        onChange = viewModel::setAddonsOnlySources,
+    )
+}
+
 /** Fuera del Inicio lo que aún no se puede ver: estrenos futuros y películas que solo están en cines. */
 @Composable
 internal fun OnlyReleasedCard(viewModel: SettingsViewModel = hiltViewModel()) {

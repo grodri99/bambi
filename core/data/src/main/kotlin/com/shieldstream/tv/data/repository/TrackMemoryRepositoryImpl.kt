@@ -29,6 +29,12 @@ class TrackMemoryRepositoryImpl @Inject constructor(
         prefs().edit().putString(key("s", mediaKey), TrackMemoryRepository.SUBTITLES_OFF).apply()
     }
 
+    override fun source(mediaKey: String): String? = prefs().getString(key("src", mediaKey), null)
+
+    override fun saveSource(mediaKey: String, signature: String) {
+        prefs().edit().putString(key("src", mediaKey), signature).apply()
+    }
+
     private fun prefs() = context.getSharedPreferences(
         "track_memory_${profiles.active.value.id}",
         Context.MODE_PRIVATE,

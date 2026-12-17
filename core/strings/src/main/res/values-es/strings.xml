@@ -106,6 +106,7 @@
     <string name="featured_rising">Arrasa esta semana</string>
     <string name="featured_acclaimed">Aclamada por la crítica</string>
     <string name="category_acclaimed">Aclamadas</string>
+    <string name="category_years">Por años</string>
     <string name="category_classics">Películas clásicas</string>
     <string name="category_dramas">Dramas</string>
     <string name="category_thrillers">Thrillers</string>
@@ -152,6 +153,9 @@
     <string name="subtitle_style_original">Original</string>
     <string name="subtitle_style_custom">Personalizado</string>
     <string name="subtitle_size_value">%1$d%%</string>
+    <string name="subtitle_area">Zona de subtítulos</string>
+    <string name="subtitle_area_image">Dentro de la imagen</string>
+    <string name="subtitle_area_screen">Toda la pantalla</string>
     <string name="subtitle_position_value">%1$d%%</string>
     <string name="subtitle_color_white">Blanco</string>
     <string name="subtitle_color_yellow">Amarillo</string>

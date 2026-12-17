@@ -9,6 +9,8 @@ data class SubtitleAppearance(
     val applyEmbeddedStyles: Boolean = true,
     val font: SubtitleFont = SubtitleFont.DEFAULT,
     val edge: SubtitleEdge = SubtitleEdge.OUTLINE,
+    /** true: el margen se mide desde el borde de la pantalla (también en las franjas negras), no desde la imagen. */
+    val screenEdge: Boolean = false,
 ) {
     fun normalized(): SubtitleAppearance = copy(
         sizePercent = sizePercent.coerceIn(MIN_SIZE, MAX_SIZE) / SIZE_STEP * SIZE_STEP,

@@ -125,4 +125,11 @@
     <string name="data_addons_some_down">%1$d de %2$d responden · no responde: %3$s</string>
     <string name="data_addon_no_test_sources">%1$s responde, pero sin fuentes en la prueba</string>
     <string name="data_addons_no_test_sources">%1$d de %2$d responden · sin fuentes en la prueba: %3$s</string>
+    <string name="data_most_watched_movies_month">Películas más vistas este mes</string>
+    <string name="data_most_watched_tv_month">Series más vistas este mes</string>
+    <string name="data_most_watched_month">Más vistas este mes</string>
+    <string name="data_most_watched_all">Más vistas de siempre</string>
+    <string name="data_years_before">Anteriores a %1$d</string>
+    <string name="data_years_decade">Años %1$d</string>
+    <string name="data_addons_only_without_addons">Tienes activado «Solo addons de Stremio» pero no hay ningún addon añadido. Añádelo en Ajustes › Otros servicios.</string>
 </resources>

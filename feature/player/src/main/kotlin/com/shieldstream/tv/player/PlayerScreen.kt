@@ -455,6 +455,15 @@ fun PlayerScreen(
                     isFocusable = false
                 }
             }
+            // MediaSession estándar (#22): el sistema, los mandos y otras apps ven y controlan la reproducción.
+            DisposableEffect(exoPlayer) {
+                val session = runCatching {
+                    androidx.media3.session.MediaSession.Builder(context, exoPlayer)
+                        .setId("bambi-${System.identityHashCode(exoPlayer)}")
+                        .build()
+                }.onFailure { android.util.Log.w("Player", "MediaSession no disponible: ${it.message}") }.getOrNull()
+                onDispose { session?.release() }
+            }
             DisposableEffect(playerView, exoPlayer) {
                 val matcher = ContentFrameRateMatcher(
                     playerView = playerView,
@@ -484,6 +493,7 @@ fun PlayerScreen(
                         surface.scaleY = sy
                     }
                     val evaluating = (externalSubs as? ExternalSubsState.Results)?.evaluating == true
+                    view.placeSubtitles(fullScreen = subtitleAppearance.screenEdge)
                     view.subtitleView?.applySubtitleAppearance(subtitleAppearance)
                     view.subtitleView?.visibility = if (activeExternal != null || evaluating) View.GONE else View.VISIBLE
                 },

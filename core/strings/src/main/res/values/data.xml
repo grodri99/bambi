@@ -125,4 +125,11 @@
     <string name="data_addons_some_down">%1$d of %2$d responding · not responding: %3$s</string>
     <string name="data_addon_no_test_sources">%1$s responds, but no sources in the test</string>
     <string name="data_addons_no_test_sources">%1$d of %2$d responding · no sources in the test: %3$s</string>
+    <string name="data_most_watched_movies_month">Most watched movies this month</string>
+    <string name="data_most_watched_tv_month">Most watched shows this month</string>
+    <string name="data_most_watched_month">Most watched this month</string>
+    <string name="data_most_watched_all">Most watched of all time</string>
+    <string name="data_years_before">Before %1$d</string>
+    <string name="data_years_decade">The %1$ds</string>
+    <string name="data_addons_only_without_addons">“Stremio addons only” is on but no addon has been added. Add one in Settings › Other services.</string>
 </resources>

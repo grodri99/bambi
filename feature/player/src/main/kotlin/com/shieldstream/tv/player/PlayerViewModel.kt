@@ -352,6 +352,10 @@ class PlayerViewModel @Inject constructor(
         Log.i("PlayerVM", "Fuente ${event.index + 1}/${queueSnapshot.size}: ${(source.fileName ?: source.title).take(120)}")
         playingFileName = source.fileName ?: source.title
         currentSourceId = source.id
+        // Series: la fuente que arranca se recuerda para empezar el siguiente capítulo con una igual.
+        if (mediaSnapshot?.type == com.shieldstream.tv.model.MediaType.TV && !source.id.startsWith("LOCAL:")) {
+            trackMemoryKey?.let { trackMemory.saveSource(it, com.shieldstream.tv.model.SourceMemory.signature(source)) }
+        }
         val resumeAt = savedResumePosition()
         trackSelectionToRestore = null // Es otra fuente: las pistas de la anterior no aplican.
         launchPlayer(event.url, startPositionMs = resumeAt)
@@ -479,7 +483,11 @@ class PlayerViewModel @Inject constructor(
 
     fun autoSyncNow() = subtitleCoordinator.autoSyncNow()
 
-    private fun buildMediaItem(url: String): MediaItem = MediaItem.Builder().setUri(url).build()
+    private fun buildMediaItem(url: String): MediaItem = MediaItem.Builder()
+        .setUri(url)
+        // Lo que enseñan la MediaSession y las apps que la leen (#22).
+        .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setTitle(title.value.ifBlank { null }).build())
+        .build()
 
     // -----------------------------------------------------------------------
     // Progreso y ciclo de vida

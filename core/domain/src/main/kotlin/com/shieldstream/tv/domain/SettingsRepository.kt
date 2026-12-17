@@ -45,6 +45,10 @@ interface SettingsRepository {
     val onlyReleasedEnabled: Boolean
     suspend fun setOnlyReleased(enabled: Boolean)
 
+    /** Fuentes solo de los addons de Stremio del usuario, sin buscadores ni Torrentio (#15). Sin servicio debrid, solo enlaces directos. */
+    val addonsOnlySources: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(false)
+    suspend fun setAddonsOnlySources(enabled: Boolean) {}
+
     val billboardTrailers: Flow<Boolean>
     val billboardTrailersEnabled: Boolean
     suspend fun setBillboardTrailers(enabled: Boolean)

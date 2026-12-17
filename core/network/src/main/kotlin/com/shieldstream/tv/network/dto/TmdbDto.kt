@@ -235,6 +235,7 @@ data class TmdbVideoDto(
     val type: String = "",
     val official: Boolean = false,
     val iso_639_1: String? = null,
+    val iso_3166_1: String? = null,
     val name: String = "",
 )
 

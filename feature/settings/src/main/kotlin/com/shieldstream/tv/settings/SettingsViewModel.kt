@@ -191,6 +191,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setHighResBackdrops(enabled) }
     }
 
+    val addonsOnlySources: StateFlow<Boolean> =
+        settings.addonsOnlySources.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setAddonsOnlySources(enabled: Boolean) {
+        viewModelScope.launch { settings.setAddonsOnlySources(enabled) }
+    }
+
     val onlyReleased: StateFlow<Boolean> =
         settings.onlyReleased.stateIn(viewModelScope, SharingStarted.Eagerly, settings.onlyReleasedEnabled)
 

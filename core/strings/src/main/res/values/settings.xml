@@ -329,4 +329,6 @@
     <string name="settings_eq_treble">More treble</string>
     <string name="settings_auto_software_audio">If audio fails, decode in software</string>
     <string name="settings_auto_software_audio_summary">When the device decoder errors on the audio (Dolby, DTS…), Bambi retries at the same point with FFmpeg. It cannot detect audio that is silent without an error: use «Decode audio in software» for that.</string>
+    <string name="settings_addons_only">Stremio addons only</string>
+    <string name="settings_addons_only_summary">Looks for sources only in your addons, without Torrentio or finders. Without a debrid service, only direct links are shown, since those play without one.</string>
 </resources>

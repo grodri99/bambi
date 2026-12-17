@@ -231,6 +231,7 @@ private fun SettingsList(
                 )
             }
             item { SectionTitle(localizedStringResource(StringsR.string.settings_source_finders)) }
+            item { AddonsOnlySourcesCard() }
             items(providerSections.distinctBy { it.second }) { (provider, section) ->
                 val enabled = providerSections.filter { it.second == section }.all { it.first in providers }
                 ProviderCard(provider, enabled = enabled, onClick = { onToggleProvider(provider) })

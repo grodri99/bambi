@@ -227,6 +227,8 @@ class HomeExtrasSource @Inject constructor(
         type = type,
         official = official,
         language = iso_639_1,
+        country = iso_3166_1,
+        name = name,
     )
 
     private fun readPicks(raw: String?, week: String): List<Pick>? {
@@ -268,6 +270,7 @@ class HomeExtrasSource @Inject constructor(
     private fun spec(category: Category): Spec = when (category) {
         Category.ACCLAIMED -> Spec(Query(), Query())
         Category.CLASSICS -> Spec(Query(), null)
+        Category.YEARS -> Spec(Query(), Query())
         Category.DRAMAS -> Spec(Query("18"), Query("18"))
         Category.THRILLERS -> Spec(Query("53"), Query("9648"))
         Category.CRIME -> Spec(Query("80"), Query("80"))
@@ -303,6 +306,7 @@ class HomeExtrasSource @Inject constructor(
             Category.MOODS -> moodRows(filter)
             Category.ACCLAIMED -> acclaimedRows(filter)
             Category.CLASSICS -> classicRows(filter)
+            Category.YEARS -> yearRows(filter)
             else -> standardRows(category, filter)
         }
         loaders.mapIndexed { index, (title, load) ->
@@ -345,6 +349,41 @@ class HomeExtrasSource @Inject constructor(
             texts.get(StringsR.string.data_more_classic_movies) to suspend { movies(Query(), CLASSIC_MOVIES, page = 2) },
             texts.get(StringsR.string.data_classics_to_discover) to suspend { movies(Query(), CLASSIC_MOVIES, page = 3) },
         )
+    }
+
+    /** Una fila por año reciente y luego por décadas, de lo más popular a lo menos (#33). */
+    private fun yearRows(filter: HomeFilter): List<Pair<String, suspend () -> List<CatalogItem>>> {
+        val today = isoDate(Date())
+        val year = today.take(4).toInt()
+        return YearRanges.forYear(year).map { range ->
+            val title = when {
+                range.from == range.to -> range.from.toString()
+                range.from == null -> texts.get(StringsR.string.data_years_before, range.to!! + 1)
+                range.from % 10 == 0 && range.to == range.from + 9 ->
+                    texts.get(StringsR.string.data_years_decade, if (range.from < 2000) range.from % 100 else range.from)
+                else -> "${range.from}–${range.to}"
+            }
+            val movie = yearParams(range, today, movie = true)
+            val tv = yearParams(range, today, movie = false)
+            title to suspend {
+                when (filter) {
+                    HomeFilter.MOVIES -> movies(Query(), movie)
+                    HomeFilter.TV -> series(Query(), tv)
+                    HomeFilter.ALL -> mix(movies(Query(), movie), series(Query(), tv))
+                }
+            }
+        }
+    }
+
+    private fun yearParams(range: YearRanges.Range, today: String, movie: Boolean): Map<String, String> {
+        val field = if (movie) "primary_release_date" else "first_air_date"
+        val end = range.to?.let { "$it-12-31" }?.let { if (it > today) today else it } ?: today
+        return buildMap {
+            put("sort_by", "popularity.desc")
+            put("vote_count.gte", if (movie) "50" else "20")
+            range.from?.let { put("$field.gte", "$it-01-01") }
+            put("$field.lte", end)
+        }
     }
 
     private fun standardRows(category: Category, filter: HomeFilter): List<Pair<String, suspend () -> List<CatalogItem>>> {

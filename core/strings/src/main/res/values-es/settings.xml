@@ -329,4 +329,6 @@
     <string name="settings_eq_treble">Más agudos</string>
     <string name="settings_auto_software_audio">Si falla el audio, decodificar por software</string>
     <string name="settings_auto_software_audio_summary">Cuando el decodificador del aparato da error con el audio (Dolby, DTS…), Bambi reintenta en el mismo punto con FFmpeg. No detecta el audio que suena mudo sin error: para eso, «Decodificar el audio por software».</string>
+    <string name="settings_addons_only">Solo addons de Stremio</string>
+    <string name="settings_addons_only_summary">Busca fuentes únicamente en tus addons, sin Torrentio ni buscadores. Si no tienes servicio debrid, solo salen los enlaces directos, que se pueden ver sin él.</string>
 </resources>

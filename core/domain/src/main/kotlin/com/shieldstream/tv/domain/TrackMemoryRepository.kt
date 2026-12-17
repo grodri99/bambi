@@ -15,6 +15,11 @@ interface TrackMemoryRepository {
 
     fun saveSubtitlesOff(mediaKey: String)
 
+    /** Firma de la última fuente con la que se vio la serie (ver [com.shieldstream.tv.model.SourceMemory]). */
+    fun source(mediaKey: String): String? = null
+
+    fun saveSource(mediaKey: String, signature: String) {}
+
     companion object {
         const val SUBTITLES_OFF = "off"
     }

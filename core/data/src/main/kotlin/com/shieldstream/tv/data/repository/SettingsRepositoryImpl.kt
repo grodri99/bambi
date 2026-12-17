@@ -91,6 +91,14 @@ class SettingsRepositoryImpl @Inject constructor(
         highResBackdropsFlow.value = enabled
     }
 
+    private val addonsOnlyFlow = MutableStateFlow(prefs.getBoolean(KEY_ADDONS_ONLY, false))
+    override val addonsOnlySources: Flow<Boolean> = addonsOnlyFlow
+
+    override suspend fun setAddonsOnlySources(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ADDONS_ONLY, enabled).apply()
+        addonsOnlyFlow.value = enabled
+    }
+
     private val onlyReleasedFlow = MutableStateFlow(prefs.getBoolean(KEY_ONLY_RELEASED, true))
     override val onlyReleased: Flow<Boolean> = onlyReleasedFlow
     override val onlyReleasedEnabled: Boolean get() = onlyReleasedFlow.value
@@ -410,6 +418,7 @@ class SettingsRepositoryImpl @Inject constructor(
         const val KEY_HIGH_RES_BACKDROPS = "high_res_backdrops"
         const val KEY_BILLBOARD_TRAILERS = "billboard_trailers"
         const val KEY_ONLY_RELEASED = "only_released"
+        const val KEY_ADDONS_ONLY = "addons_only_sources"
         const val KEY_SEARCH_QWERTY = "search_qwerty"
         const val KEY_AUTO_NEXT = "auto_next_episode"
         const val KEY_SWITCH_PICKED_SOURCE = "switch_from_picked_source"
