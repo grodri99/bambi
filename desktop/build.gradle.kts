@@ -15,12 +15,17 @@ dependencies {
     implementation(compose.desktop.currentOs)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
     implementation("net.java.dev.jna:jna:5.14.0")
+    implementation("com.google.dagger:hilt-core:2.56.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     testImplementation("junit:junit:4.13.2")
+    testImplementation(kotlin("test-junit"))
 }
 
 tasks.test {
     useJUnit()
     jvmArgs("-Xmx1g")
+    // Las pruebas no escriben en ~/Library/Logs/Bambi.
+    systemProperty("bambi.logs", layout.buildDirectory.dir("tmp/logs").get().asFile.path)
 }
 
 // Sonda de la decisión mpv/VLC: ./gradlew -p desktop probe -Pmedia=ruta -Psecs=120
