@@ -79,6 +79,16 @@ class SubtitleSyncTest {
     }
 
     @Test
+    fun `long sample with high correlation is accepted with a smaller peak ratio`() {
+        // Better Call Saul 1x01 con el subtítulo 720p HDTV de KILLERS: segunda lectura de 47 frases.
+        val long = SyncResult(SubtitleTiming(3_930), correlation = 0.8037824f, ratio = 1.223985f, referenceCues = 47)
+        assertTrue(long.strong)
+        // La misma correlación con una muestra corta sigue necesitando más margen.
+        assertFalse(long.copy(referenceCues = 20).strong)
+        assertFalse(long.copy(ratio = 1.1f).strong)
+    }
+
+    @Test
     fun `align rejects insufficient references and playback windows`() {
         val references = cues(12)
         val longWindow = listOf(SubInterval(0, 60_000))
