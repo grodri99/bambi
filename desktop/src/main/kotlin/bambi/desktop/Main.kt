@@ -18,7 +18,9 @@ import androidx.compose.ui.window.rememberWindowState
 import bambi.desktop.di.DaggerDesktopComponent
 import bambi.desktop.di.DesktopGraph
 import bambi.desktop.di.DesktopModule
+import bambi.desktop.input.GlobalKeys
 import bambi.desktop.input.KeyRepeat
+import androidx.compose.ui.window.WindowPlacement
 import bambi.desktop.secrets.InMemorySecretStore
 import bambi.desktop.secrets.KeychainSecretStore
 import bambi.desktop.secrets.SecretStore
@@ -81,6 +83,9 @@ fun main() {
             context.flush(); saveWindow()
             if (AppLifecycle.relaunchBundle()) exitApplication() else generation++
         }
+        GlobalKeys.toggleFullscreen = {
+            state.placement = if (state.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen
+        }
         Window(
             onCloseRequest = { context.flush(); saveWindow(); exitApplication() },
             state = state,
@@ -89,6 +94,8 @@ fun main() {
                 KeyRepeat.onKey(e.nativeKeyEvent, e.type == KeyEventType.KeyDown)
                 false
             },
+            // Atajos aunque ningún elemento tenga el foco (Esc, ⌘[, ⌘F, ⌘, y ⌃⌘F).
+            onKeyEvent = { GlobalKeys.handle(it) },
         ) {
             window.minimumSize = Dimension(960, 540)
             key(generation) {

@@ -21,8 +21,17 @@ val stageCore = tasks.register<Sync>("stageCore") {
         // Pantallas: lo que depende de Android y se escribe aparte en replace/.
         "com/shieldstream/tv/ui/component/AppRestart.kt", "com/shieldstream/tv/ui/component/SoftBackdrop.kt",
         "com/shieldstream/tv/ui/di/UiModule.kt",
+        // Ratón y teclado (tarea 6).
+        "com/shieldstream/tv/ui/component/TvFocus.kt", "com/shieldstream/tv/ui/component/CatalogCard.kt",
+        "com/shieldstream/tv/home/MainScreen.kt", "com/shieldstream/tv/home/SearchScreen.kt",
         "com/shieldstream/tv/home/HomePreloader.kt", "com/shieldstream/tv/home/TrailerPreview.kt",
     )
+}
+// Los campos de texto avisan a InputMode (Esc dentro de un campo no cambia de pantalla): se cambia solo el import.
+tasks.named<Sync>("stageCore") {
+    filesMatching("**/settings/*.kt") {
+        filter { it.replace("import androidx.compose.foundation.text.BasicTextField", "import bambi.desktop.input.BasicTextField") }
+    }
 }
 kotlin.sourceSets["main"].kotlin.srcDir(stagedCore)
 // Pruebas originales que corren en JVM puro.
@@ -171,4 +180,16 @@ tasks.matching { it.name == "run" }.configureEach {
     (this as JavaExec).apply {
         project.properties.filterKeys { it.startsWith("bambi.") }.forEach { (k, v) -> systemProperty(k, v.toString()) }
     }
+}
+
+// Solo desarrollo: VideoSurface en una ventana real. -Pmedia=ruta -Psecs=20 -Pout=carpeta
+tasks.register<JavaExec>("runSurfaceProbe") {
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("bambi.desktop.engine.SurfaceProbeKt")
+    jvmArgs("-Xmx1g")
+    args(
+        providers.gradleProperty("media").getOrElse("/private/tmp/claude-501/s/051112005967/scratchpad/media/hdr.mkv"),
+        providers.gradleProperty("secs").getOrElse("20"),
+        providers.gradleProperty("out").getOrElse(""),
+    )
 }

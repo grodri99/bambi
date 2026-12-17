@@ -21,6 +21,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.activity.compose.BackHandler
 import bambi.desktop.di.DesktopGraph
 import com.shieldstream.tv.details.DetailsScreen
@@ -59,7 +60,8 @@ fun DesktopNavHost(graph: DesktopGraph, onExit: () -> Unit, navController: NavHo
     val toMainFresh = { navController.navigate("main") { popUpTo(navController.graph.id) { inclusive = true } } }
 
     // Esc o ⌘[ vuelven una pantalla; el último BackHandler activo (diálogos, selectores) tiene prioridad.
-    BackHandler(enabled = navController.previousBackStackEntry != null) { navController.popBackStack() }
+    val current by navController.currentBackStackEntryAsState()
+    BackHandler(enabled = current != null && navController.previousBackStackEntry != null) { navController.popBackStack() }
 
     NavHost(navController = navController, startDestination = start) {
         composable("setup") {

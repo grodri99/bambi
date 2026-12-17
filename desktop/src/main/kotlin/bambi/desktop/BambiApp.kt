@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -26,6 +27,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.navigation.compose.currentBackStackEntryAsState
+import bambi.desktop.input.BackDispatcher
+import bambi.desktop.input.GlobalKeys
+import bambi.desktop.input.TabRequests
+import bambi.desktop.input.inputRoot
+import bambi.desktop.input.ProvideMouseAwareDefault
+import com.shieldstream.tv.ui.component.TopTab
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -79,9 +94,52 @@ fun BambiApp(
         LocalHighResBackdrops provides highRes,
     ) {
         ShieldStreamTheme {
-            Box(Modifier.fillMaxSize().background(Color.Black)) {
-                DesktopNavHost(graph, onExit, navController)
-                if (!available) KeychainNotice(Modifier.align(Alignment.BottomCenter))
+            val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+            val entry by navController.currentBackStackEntryAsState()
+            val route = entry?.destination?.route
+            DisposableEffect(navController, focusManager) {
+                GlobalKeys.actions = GlobalKeys.Actions(
+                    back = { BackDispatcher.dispatch() },
+                    search = {
+                        if (navController.currentDestination?.route == "main") TabRequests.request(TopTab.SEARCH)
+                        else if (navController.currentDestination?.route !in setOf("setup", "profiles", "player")) {
+                            navController.navigate("main") { popUpTo(navController.graph.id) { inclusive = true } }
+                            TabRequests.request(TopTab.SEARCH)
+                        }
+                    },
+                    settings = {
+                        if (navController.currentDestination?.route !in setOf("setup", "settings", "player")) navController.navigate("settings")
+                    },
+                    clearFocus = { focusManager.clearFocus() },
+                    moveFocus = { focusManager.moveFocus(it) },
+                )
+                onDispose { GlobalKeys.actions = null }
+            }
+            ProvideMouseAwareDefault {
+                // La raíz es enfocable: si ningún elemento tiene el foco, las teclas llegan igualmente a los atajos.
+                val rootFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+                var rootHasFocus by remember { androidx.compose.runtime.mutableStateOf(false) }
+                // Si el foco se pierde del todo (pantalla que desaparece), vuelve a la raíz para que las teclas sigan llegando.
+                LaunchedEffect(rootHasFocus) {
+                    if (!rootHasFocus) {
+                        androidx.compose.runtime.withFrameNanos { }
+                        runCatching { rootFocus.requestFocus() }
+                    }
+                }
+                Box(
+                    Modifier.fillMaxSize().background(Color.Black).inputRoot()
+                        .onKeyEvent { GlobalKeys.handle(it) }
+                        .onFocusChanged { rootHasFocus = it.hasFocus }
+                        .focusRequester(rootFocus)
+                        .focusable(),
+                ) {
+                    DesktopNavHost(graph, onExit, navController)
+                    // «‹» para ir atrás con el ratón, fuera de las pantallas raíz.
+                    if (route != null && route !in ROOT_ROUTES) {
+                        BackArrow(Modifier.align(Alignment.TopStart)) { BackDispatcher.dispatch() }
+                    }
+                    if (!available) KeychainNotice(Modifier.align(Alignment.BottomCenter))
+                }
             }
         }
     }
@@ -100,5 +158,22 @@ fun KeychainNotice(modifier: Modifier = Modifier) {
     ) {
         Text(localizedStringResource(StringsR.string.desktop_keychain_denied_title), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text(localizedStringResource(StringsR.string.desktop_keychain_denied_body), color = Color(0xFFE0E0E0), fontSize = 12.sp)
+    }
+}
+
+private val ROOT_ROUTES = setOf("main", "profiles", "setup")
+
+/** Botón «‹» arriba a la izquierda: lo mismo que Esc. */
+@Composable
+private fun BackArrow(modifier: Modifier, onBack: () -> Unit) {
+    Box(
+        modifier
+            .padding(10.dp)
+            .size(32.dp)
+            .background(Color(0x99000000), CircleShape)
+            .clickable(onClick = onBack),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("‹", color = Color.White, fontSize = 24.sp, modifier = Modifier.padding(bottom = 3.dp))
     }
 }
