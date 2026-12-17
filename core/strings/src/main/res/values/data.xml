@@ -132,4 +132,5 @@
     <string name="data_years_before">Before %1$d</string>
     <string name="data_years_decade">The %1$ds</string>
     <string name="data_addons_only_without_addons">“Stremio addons only” is on but no addon has been added. Add one in Settings › Other services.</string>
+    <string name="data_opensubtitles_http_error">OpenSubtitles answered with error %1$d</string>
 </resources>

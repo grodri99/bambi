@@ -86,7 +86,7 @@ internal fun ExternalSubtitlesView(
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             )
             Text(
-                text = "OpenSubtitles · Podnapisi · SubDL",
+                text = "OpenSubtitles · SubDL",
                 color = Color.White.copy(alpha = 0.5f),
                 style = MaterialTheme.typography.bodySmall,
             )

@@ -21,7 +21,7 @@
     <string name="player_sdh">SDH</string>
     <string name="player_matches_your_release">matches your release</string>
     <string name="player_external_subtitles_6520c3">External subtitles ›</string>
-    <string name="player_search_opensubtitles_podnapisi_and_subdl">Search OpenSubtitles, Podnapisi and SubDL</string>
+    <string name="player_search_opensubtitles_podnapisi_and_subdl">Search OpenSubtitles and SubDL</string>
     <string name="player_this_file_has_no_english_subtitles_search">This file has no English subtitles: search for them here</string>
     <string name="player_off">Off</string>
     <string name="player_forced"> (forced)</string>

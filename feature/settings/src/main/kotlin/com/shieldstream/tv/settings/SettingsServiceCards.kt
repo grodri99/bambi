@@ -120,6 +120,7 @@ private fun ServiceLogo(service: ApiService) {
         ApiService.DEBRID_LINK -> "DL" to Color(0xFF2F7DE1)
         ApiService.OFFCLOUD -> "OC" to Color(0xFF1FA58E)
         ApiService.TMDB -> "TM" to Color(0xFF01B4E4)
+        ApiService.OPENSUBTITLES -> "OS" to Color(0xFF3A8DDE)
         ApiService.SUBDL -> "SD" to Color(0xFFF08A24)
         ApiService.AIOSTREAMS -> "+" to Color(0xFF8E5CF7)
     }

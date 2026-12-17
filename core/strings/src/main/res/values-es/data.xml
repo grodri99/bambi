@@ -132,4 +132,5 @@
     <string name="data_years_before">Anteriores a %1$d</string>
     <string name="data_years_decade">Años %1$d</string>
     <string name="data_addons_only_without_addons">Tienes activado «Solo addons de Stremio» pero no hay ningún addon añadido. Añádelo en Ajustes › Otros servicios.</string>
+    <string name="data_opensubtitles_http_error">OpenSubtitles respondió con error %1$d</string>
 </resources>

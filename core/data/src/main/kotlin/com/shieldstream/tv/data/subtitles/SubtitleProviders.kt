@@ -9,6 +9,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URLEncoder
@@ -22,6 +24,9 @@ interface SubtitleProvider {
     val enabled: Boolean get() = true
 
     suspend fun search(query: SubtitleQuery): List<ExternalSubtitle>
+
+    /** Enlace de descarga real; la mayoría ya lo trae en [ExternalSubtitle.downloadUrl]. */
+    suspend fun downloadUrl(subtitle: ExternalSubtitle): String = subtitle.downloadUrl
 }
 
 internal const val USER_AGENT = "Bambi/1.0 (Android TV)"
@@ -320,4 +325,117 @@ internal fun similarity(a: String, b: String): Float {
     val tb = tokens(b)
     if (ta.isEmpty() || tb.isEmpty()) return 0f
     return (ta intersect tb).size.toFloat() / (ta union tb).size
+}
+
+// ---------------------------------------------------------------------------
+// OpenSubtitles.com (API oficial, clave gratuita en opensubtitles.com/consumers). El addon de Stremio solo devuelve unos
+// pocos subtítulos por idioma; esta API da todos los de la web. Descargar cuesta una petición más (y cuenta en su cupo).
+// ---------------------------------------------------------------------------
+
+@Serializable
+internal data class OsComResponse(val data: List<OsComItem> = emptyList(), val total_pages: Int = 1)
+
+@Serializable
+internal data class OsComItem(val id: String = "", val attributes: OsComAttributes = OsComAttributes())
+
+@Serializable
+internal data class OsComAttributes(
+    val language: String = "",
+    val release: String = "",
+    val hearing_impaired: Boolean = false,
+    val files: List<OsComFile> = emptyList(),
+)
+
+@Serializable
+internal data class OsComFile(val file_id: Long = 0, val file_name: String = "")
+
+@Serializable
+internal data class OsComDownload(val link: String = "", val remaining: Int? = null, val message: String? = null)
+
+@Singleton
+class OpenSubtitlesComProvider @Inject constructor(
+    private val http: SubtitleHttp,
+    private val store: TokenStore,
+) : SubtitleProvider {
+    override val name = "OpenSubtitles.com"
+
+    private val apiKey: String get() = store.openSubtitlesKey.orEmpty().trim()
+    override val enabled: Boolean get() = apiKey.isNotBlank()
+
+    override suspend fun search(query: SubtitleQuery): List<ExternalSubtitle> {
+        val first = page(query, 1)
+        val more = if (first.total_pages > 1) runCatching { page(query, 2).data }.getOrDefault(emptyList()) else emptyList()
+        return (first.data + more)
+            .filter { it.attributes.language.substringBefore('-').equals(query.language, ignoreCase = true) }
+            .mapNotNull { item ->
+                val file = item.attributes.files.firstOrNull() ?: return@mapNotNull null
+                val latino = item.attributes.language.equals("es-MX", ignoreCase = true) ||
+                    item.attributes.language.equals("ea", ignoreCase = true)
+                val release = item.attributes.release.ifBlank { file.file_name }
+                ExternalSubtitle(
+                    provider = name,
+                    id = file.file_id.toString(),
+                    release = if (latino) "(Latino) $release" else release,
+                    language = query.language,
+                    hearingImpaired = item.attributes.hearing_impaired,
+                    downloadUrl = "$SCHEME${file.file_id}",
+                )
+            }
+    }
+
+    private suspend fun page(query: SubtitleQuery, page: Int): OsComResponse {
+        val media = query.media
+        val imdb = media.imdbId?.removePrefix("tt")?.trimStart('0')
+        val url = "$API/subtitles".toHttpUrl().newBuilder()
+            .addQueryParameter("languages", query.language)
+            .apply {
+                if (media.type == MediaType.TV && media.season != null && media.episode != null) {
+                    if (imdb != null) addQueryParameter("parent_imdb_id", imdb) else addQueryParameter("query", media.originalTitle ?: media.title)
+                    addQueryParameter("season_number", media.season.toString())
+                    addQueryParameter("episode_number", media.episode.toString())
+                } else if (imdb != null) {
+                    addQueryParameter("imdb_id", imdb)
+                } else {
+                    addQueryParameter("query", media.originalTitle ?: media.title)
+                    media.year?.let { addQueryParameter("year", it.toString()) }
+                }
+                if (page > 1) addQueryParameter("page", page.toString())
+            }
+            .build()
+        val request = Request.Builder().url(url).headers().build()
+        return subtitleJson.decodeFromString(OsComResponse.serializer(), http.client.getString(request))
+    }
+
+    override suspend fun downloadUrl(subtitle: ExternalSubtitle): String {
+        val fileId = subtitle.downloadUrl.removePrefix(SCHEME)
+        val body = """{"file_id":$fileId}""".toRequestBody("application/json".toMediaType())
+        val request = Request.Builder().url("$API/download").headers().post(body).build()
+        val response = withContext(Dispatchers.IO) {
+            http.client.newCall(request).execute().use { response ->
+                val text = response.body?.string().orEmpty()
+                // 406: se ha acabado el cupo diario de descargas de la clave.
+                check(response.isSuccessful) {
+                    runCatching { subtitleJson.decodeFromString(OsComDownload.serializer(), text).message }.getOrNull()
+                        ?: "OpenSubtitles.com: HTTP ${response.code}"
+                }
+                text
+            }
+        }
+        val download = subtitleJson.decodeFromString(OsComDownload.serializer(), response)
+        check(download.link.isNotBlank()) { download.message ?: "OpenSubtitles.com: sin enlace de descarga" }
+        android.util.Log.i("Subtitles", "OpenSubtitles.com: quedan ${download.remaining} descargas hoy")
+        return download.link
+    }
+
+    private fun Request.Builder.headers(): Request.Builder = this
+        .header("Api-Key", apiKey)
+        .header("User-Agent", OS_USER_AGENT)
+        .header("Accept", "application/json")
+
+    private companion object {
+        const val API = "https://api.opensubtitles.com/api/v1"
+        const val SCHEME = "opensubtitles-com:"
+        /** OpenSubtitles.com pide «Nombre vVersión» en el User-Agent. */
+        const val OS_USER_AGENT = "Bambi v1.0"
+    }
 }

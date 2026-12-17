@@ -75,6 +75,7 @@ class ApiKeysRepositoryImpl @Inject constructor(
                     }
                 }
                 ApiService.SUBDL -> checkSubDl(key)
+                ApiService.OPENSUBTITLES -> checkOpenSubtitles(key)
                 ApiService.AIOSTREAMS -> checkAioStreams(key)
                 ApiService.ALLDEBRID -> checkAllDebrid(key)
                 // TorBox se comprueba con su propia API (Bambi ya resuelve con ella), no a través de Torrentio.
@@ -218,6 +219,20 @@ class ApiKeysRepositoryImpl @Inject constructor(
 
     private fun addonHost(base: String): String =
         base.removePrefix("https://").removePrefix("http://").substringBefore('/')
+
+    private fun checkOpenSubtitles(key: String): KeyCheck {
+        val request = Request.Builder()
+            .url("https://api.opensubtitles.com/api/v1/subtitles?imdb_id=137523&languages=es")
+            .header("Api-Key", key)
+            .header("User-Agent", "Bambi v1.0")
+            .header("Accept", "application/json")
+            .build()
+        http.client.newCall(request).execute().use { response ->
+            if (response.code == 401 || response.code == 403) return KeyCheck.Invalid(texts.get(StringsR.string.data_invalid_key))
+            if (!response.isSuccessful) return KeyCheck.Invalid(texts.get(StringsR.string.data_opensubtitles_http_error, response.code))
+            return KeyCheck.Valid()
+        }
+    }
 
     private fun checkSubDl(key: String): KeyCheck {
         val request = Request.Builder()

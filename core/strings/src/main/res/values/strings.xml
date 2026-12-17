@@ -9,7 +9,7 @@
     <string name="setup_debrid_intro">The debrid service is what plays movies at full speed. Choose yours with ◀ ▶ and connect it.</string>
     <string name="setup_debrid_torrentio"> It works through Torrentio, like in Stremio.</string>
     <string name="setup_extra_subtitles">Extra subtitles</string>
-    <string name="setup_subdl_intro">Optional. With a SubDL key you get more external subtitles. OpenSubtitles and Podnapisi already work without a key.</string>
+    <string name="setup_subdl_intro">Optional. With a SubDL key you get more external subtitles. OpenSubtitles already works without a key.</string>
     <string name="setup_subdl_step_account">Create a free account at subdl.com.</string>
     <string name="setup_subdl_step_api">Go to your panel → API and generate a key.</string>
     <string name="setup_subdl_step_copy">Copy it and type it here. If you don\'t want it, press “Skip”.</string>

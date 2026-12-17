@@ -21,7 +21,7 @@
     <string name="player_sdh">para sordos</string>
     <string name="player_matches_your_release">coincide con tu versión</string>
     <string name="player_external_subtitles_6520c3">Subtítulos externos ›</string>
-    <string name="player_search_opensubtitles_podnapisi_and_subdl">Buscar en OpenSubtitles, Podnapisi y SubDL</string>
+    <string name="player_search_opensubtitles_podnapisi_and_subdl">Buscar en OpenSubtitles y SubDL</string>
     <string name="player_this_file_has_no_english_subtitles_search">Este archivo no trae subtítulos en español: búscalos aquí</string>
     <string name="player_off">Desactivados</string>
     <string name="player_forced"> (forzados)</string>

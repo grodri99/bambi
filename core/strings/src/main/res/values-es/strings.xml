@@ -9,7 +9,7 @@
     <string name="setup_debrid_intro">El debrid es el que reproduce las películas a toda velocidad. Elige el tuyo con ◀ ▶ y conéctalo.</string>
     <string name="setup_debrid_torrentio"> Va a través de Torrentio, como en Stremio.</string>
     <string name="setup_extra_subtitles">Subtítulos extra</string>
-    <string name="setup_subdl_intro">Opcional. Con una clave de SubDL aparecen más subtítulos externos. OpenSubtitles y Podnapisi ya funcionan sin clave.</string>
+    <string name="setup_subdl_intro">Opcional. Con una clave de SubDL aparecen más subtítulos externos. OpenSubtitles ya funciona sin clave.</string>
     <string name="setup_subdl_step_account">Crea una cuenta gratis en subdl.com.</string>
     <string name="setup_subdl_step_api">Entra en tu panel → API y genera una clave.</string>
     <string name="setup_subdl_step_copy">Cópiala y escríbela aquí. Si no la quieres, pulsa «Saltar».</string>

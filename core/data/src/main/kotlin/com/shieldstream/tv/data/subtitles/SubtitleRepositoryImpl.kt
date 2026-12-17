@@ -52,12 +52,13 @@ class SubtitleRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val http: SubtitleHttp,
     openSubtitles: OpenSubtitlesProvider,
-    podnapisi: PodnapisiProvider,
     subDl: SubDlProvider,
+    openSubtitlesCom: OpenSubtitlesComProvider,
     private val texts: Texts,
 ) : SubtitleRepository {
 
-    private val providers: List<SubtitleProvider> = listOf(openSubtitles, podnapisi, subDl)
+    // Podnapisi ya no responde (su dominio no existe): se deja fuera hasta que vuelva.
+    private val providers: List<SubtitleProvider> = listOf(openSubtitlesCom, openSubtitles, subDl)
 
     override suspend fun search(query: SubtitleQuery): List<ExternalSubtitle> = coroutineScope {
         providers
@@ -83,6 +84,11 @@ class SubtitleRepositoryImpl @Inject constructor(
                 sub.copy(matchScore = score)
             }
             .distinctBy { it.provider to it.id }
+            // El mismo subtítulo en el addon de Stremio y en OpenSubtitles.com: mejor el del addon (no gasta cupo).
+            .let { all ->
+                val viaAddon = all.filter { it.provider == "OpenSubtitles" }.mapTo(HashSet()) { it.release.lowercase() }
+                all.filterNot { it.provider == "OpenSubtitles.com" && it.release.lowercase() in viaAddon }
+            }
             .sortedWith(
                 compareBy<ExternalSubtitle> { hasPartMismatch(it.release, query.fileName) }
                     .thenByDescending { it.matchScore }
@@ -92,8 +98,9 @@ class SubtitleRepositoryImpl @Inject constructor(
 
     override suspend fun download(subtitle: ExternalSubtitle, query: SubtitleQuery): SubtitleFile =
         withContext(Dispatchers.IO) {
+            val url = providers.firstOrNull { it.name == subtitle.provider }?.downloadUrl(subtitle) ?: subtitle.downloadUrl
             val request = Request.Builder()
-                .url(subtitle.downloadUrl)
+                .url(url)
                 .header("User-Agent", USER_AGENT)
                 .build()
             val raw = http.client.newCall(request).execute().use { response ->
