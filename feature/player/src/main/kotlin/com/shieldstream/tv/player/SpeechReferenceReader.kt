@@ -5,8 +5,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.ByteOrder
-import kotlin.math.log10
-import kotlin.math.sqrt
 
 /**
  * Momentos en los que se habla, sacados del audio del propio vídeo: la referencia para sincronizar un subtítulo
@@ -30,7 +28,17 @@ internal class PlayerSpeechReader(
     override suspend fun read(sourceUrl: String, positionMs: Long): EmbeddedReference? = withContext(Dispatchers.Main) {
         val startedAt = System.currentTimeMillis()
         val endMs = positionMs + WINDOW_MS
-        val sink = SpeechCaptureSink(FRAME_MS, endMs)
+        val debuggable = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        // WebRTC VAD (el detector de voz de ffsubsync): distingue la voz de la música y los efectos.
+        val vad = runCatching {
+            com.konovalov.vad.webrtc.VadWebRTC(
+                sampleRate = com.konovalov.vad.webrtc.config.SampleRate.SAMPLE_RATE_16K,
+                frameSize = com.konovalov.vad.webrtc.config.FrameSize.FRAME_SIZE_320,
+                mode = VAD_MODE,
+            )
+        }.onFailure { Log.i(TAG, "SPEECH_NO_VAD ${it.message}") }.getOrNull() ?: return@withContext null
+        val dump = if (debuggable) runCatching { java.io.File(context.cacheDir, "speech16k.pcm").outputStream().buffered() }.getOrNull() else null
+        val sink = SpeechCaptureSink(VoiceActivityCollector({ vad.isSpeech(it) }, dump), endMs)
         val renderers = object : androidx.media3.exoplayer.DefaultRenderersFactory(context) {
             override fun buildAudioSink(
                 context: android.content.Context,
@@ -73,30 +81,22 @@ internal class PlayerSpeechReader(
             if (!finished) Log.i(TAG, "SPEECH_TIMEOUT reachedMs=${sink.lastMediaMs} from=$positionMs")
         } finally {
             player.release()
+            runCatching { dump?.close() }
+            runCatching { vad.close() }
         }
         failed?.let {
             Log.i(TAG, "SPEECH_FAILURE $it")
             return@withContext null
         }
-        val energies = sink.energies
-        val intervals = withContext(Dispatchers.Default) { SpeechDetector.detect(energies.startMs, FRAME_MS, energies.values()) }
-        val window = SubInterval(energies.startMs.coerceAtLeast(positionMs), energies.endMs)
+        val voice = sink.voice
+        val intervals = SpeechDetector.segments(voice.startMs, VoiceActivityCollector.FRAME_MS, voice.flags())
+        val window = SubInterval(voice.startMs.coerceAtLeast(positionMs), voice.endMs)
         Log.i(
             TAG,
             "SPEECH_SUCCESS format=${sink.formatLabel} window=${window.startMs}-${window.endMs} " +
-                "segments=${intervals.size} elapsedMs=${System.currentTimeMillis() - startedAt}",
+                "segments=${intervals.size} speech=${voice.flags().count { it } * VoiceActivityCollector.FRAME_MS / 1000}s " +
+                "elapsedMs=${System.currentTimeMillis() - startedAt}",
         )
-        val db = energies.values()
-        // Diagnóstico (solo la versión de pruebas): la energía del trozo, para afinar el detector fuera de la tele.
-        if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) runCatching {
-            java.io.File(context.cacheDir, "speech_energies.txt").writeText(
-                "${energies.startMs} ${FRAME_MS}\n" + db.joinToString(" ") { "%.1f".format(java.util.Locale.US, it) },
-            )
-        }
-        if (db.isNotEmpty()) {
-            val sorted = db.sorted()
-            Log.d(TAG, "SPEECH_LEVELS p10=${sorted[sorted.size / 10]} p15=${sorted[sorted.size * 15 / 100]} p50=${sorted[sorted.size / 2]} p90=${sorted[sorted.size * 9 / 10]}")
-        }
         if (intervals.size < MIN_SEGMENTS || window.endMs - window.startMs < MIN_WINDOW_MS) return@withContext null
         EmbeddedReference(
             sourceUrl = sourceUrl,
@@ -116,8 +116,8 @@ internal class PlayerSpeechReader(
         const val MIN_WINDOW_MS = 60_000L
         const val TIMEOUT_MS = 60_000L
         const val POLL_MS = 200L
-        const val FRAME_MS = 20
         const val MIN_SEGMENTS = 20
+        val VAD_MODE = com.konovalov.vad.webrtc.config.Mode.AGGRESSIVE
         const val BUFFER_BYTES = 160 * 1024 * 1024
         const val MIN_BUFFER_MS = 30_000
         const val MAX_BUFFER_MS = 180_000
@@ -129,8 +129,7 @@ internal class PlayerSpeechReader(
  * tiempo de cada trozo y lo da por reproducido al momento, así el reproductor decodifica tan rápido como puede.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-internal class SpeechCaptureSink(frameMs: Int, private val endMs: Long) : androidx.media3.exoplayer.audio.AudioSink {
-    val energies = SpeechEnergies(frameMs)
+internal class SpeechCaptureSink(val voice: VoiceActivityCollector, private val endMs: Long) : androidx.media3.exoplayer.audio.AudioSink {
 
     @Volatile var done = false
         private set
@@ -181,7 +180,7 @@ internal class SpeechCaptureSink(frameMs: Int, private val endMs: Long) : androi
             val mediaMs = (presentationTimeUs - streamOffsetUs) / 1000
             val samples = ShortArray(bytes / 2)
             buffer.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples)
-            if (!done) energies.add(samples, channels, sampleRate, mediaMs)
+            if (!done) voice.add(samples, channels, sampleRate, mediaMs)
             val frames = samples.size / channels.coerceAtLeast(1)
             positionUs = presentationTimeUs + frames * 1_000_000L / sampleRate
             lastMediaMs = mediaMs
@@ -223,35 +222,38 @@ internal class SpeechCaptureSink(frameMs: Int, private val endMs: Long) : androi
 }
 
 /**
- * Energía (dB) del habla en tramos de [frameMs]. En 5.1 se mira solo el canal central, donde van los diálogos; en
- * estéreo, la mezcla de los dos.
+ * Voz sí/no cada 20 ms. Del audio se toma el canal central en 5.1 (donde van los diálogos) o la mezcla en estéreo,
+ * se pasa a 16 kHz y se le pregunta al detector de voz ([classify]) por cada tramo.
  */
-internal class SpeechEnergies(private val frameMs: Int) {
-    private val energies = ArrayList<Float>()
-    var startMs: Long = -1
-        private set
-    val endMs: Long get() = startMs + energies.size.toLong() * frameMs
+internal class VoiceActivityCollector(
+    private val classify: (ShortArray) -> Boolean,
+    private val dump: java.io.OutputStream? = null,
+) {
+    private val flags = ArrayList<Boolean>()
+    private val frame = ShortArray(FRAME_SAMPLES)
+    private var filled = 0
+    private var phase = 0.0
     private var sum = 0.0
     private var count = 0
-    private var samplesPerFrame = 0
+    var startMs: Long = -1
+        private set
+    val endMs: Long get() = startMs + flags.size.toLong() * FRAME_MS
 
     fun add(samples: ShortArray, channels: Int, sampleRate: Int, timeMs: Long) {
-        if (channels <= 0) return
+        if (channels <= 0 || sampleRate <= 0) return
         if (startMs < 0) startMs = timeMs
-        samplesPerFrame = sampleRate * frameMs / 1000
         val center = if (channels >= 6) 2 else -1
+        val step = TARGET_RATE.toDouble() / sampleRate
         var i = 0
         while (i + channels <= samples.size) {
-            val value = if (center >= 0) {
-                samples[i + center].toDouble()
-            } else {
-                (samples[i].toDouble() + samples[i + minOf(1, channels - 1)]) / 2
-            }
-            sum += value * value
+            val value = if (center >= 0) samples[i + center].toDouble() else (samples[i].toDouble() + samples[i + minOf(1, channels - 1)]) / 2
+            // Remuestreo a 16 kHz promediando las muestras de cada hueco (suficiente para detectar voz).
+            sum += value
             count++
-            if (count >= samplesPerFrame) {
-                val rms = sqrt(sum / count)
-                energies += (20 * log10(rms.coerceAtLeast(1.0))).toFloat()
+            phase += step
+            if (phase >= 1.0) {
+                phase -= 1.0
+                push((sum / count).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
                 sum = 0.0
                 count = 0
             }
@@ -259,39 +261,45 @@ internal class SpeechEnergies(private val frameMs: Int) {
         }
     }
 
-    fun values(): FloatArray = energies.toFloatArray()
+    private fun push(sample: Short) {
+        frame[filled++] = sample
+        if (filled == FRAME_SAMPLES) {
+            flags += classify(frame)
+            dump?.let { out ->
+                val bytes = java.nio.ByteBuffer.allocate(FRAME_SAMPLES * 2).order(ByteOrder.LITTLE_ENDIAN)
+                frame.forEach { bytes.putShort(it) }
+                out.write(bytes.array())
+            }
+            filled = 0
+        }
+    }
+
+    fun flags(): BooleanArray = flags.toBooleanArray()
+
+    companion object {
+        const val TARGET_RATE = 16_000
+        const val FRAME_MS = 20
+        const val FRAME_SAMPLES = TARGET_RATE * FRAME_MS / 1000
+    }
 }
 
-/** Detector de voz sencillo por energía, con umbral según el ruido de fondo del propio trozo. */
+/** Tramos de voz a partir de sí/no cada [frameMs]: se unen las pausas cortas y se quitan los ruidos sueltos. */
 internal object SpeechDetector {
-    private const val NOISE_PERCENTILE = 0.15
-    private const val LOUD_PERCENTILE = 0.90
-    /** Umbral a este punto entre el ruido de fondo y la voz alta (afinado con Better Call Saul 1x01 en la Shield). */
-    private const val THRESHOLD_FRACTION = 0.55f
     private const val MAX_GAP_MS = 200L
-    private const val MIN_SEGMENT_MS = 300L
-    private const val MAX_SEGMENT_MS = 6_000L
+    private const val MIN_SEGMENT_MS = 200L
+    private const val MAX_SEGMENT_MS = 8_000L
 
-    fun detect(startMs: Long, frameMs: Int, energiesDb: FloatArray): List<SubInterval> {
-        if (energiesDb.size < 50) return emptyList()
-        val sorted = energiesDb.sorted()
-        val noise = sorted[(sorted.size * NOISE_PERCENTILE).toInt()]
-        // Justo por encima del ruido el diálogo y el ambiente se unen en bloques de 8 s; a medio camino entre el
-        // ruido y la voz alta salen las frases sueltas.
-        val loud = sorted[(sorted.size * LOUD_PERCENTILE).toInt().coerceAtMost(sorted.lastIndex)]
-        val threshold = noise + (loud - noise) * THRESHOLD_FRACTION
+    fun segments(startMs: Long, frameMs: Int, speech: BooleanArray): List<SubInterval> {
         val raw = ArrayList<SubInterval>()
         var runStart = -1
-        for (i in energiesDb.indices) {
-            val speech = energiesDb[i] >= threshold
-            if (speech && runStart < 0) runStart = i
-            if ((!speech || i == energiesDb.lastIndex) && runStart >= 0) {
-                val end = if (speech) i + 1 else i
+        for (i in speech.indices) {
+            if (speech[i] && runStart < 0) runStart = i
+            if ((!speech[i] || i == speech.lastIndex) && runStart >= 0) {
+                val end = if (speech[i]) i + 1 else i
                 raw += SubInterval(startMs + runStart.toLong() * frameMs, startMs + end.toLong() * frameMs)
                 runStart = -1
             }
         }
-        // Se unen los cortes cortos (respiraciones, consonantes) y se descartan los ruidos sueltos.
         val merged = ArrayList<SubInterval>()
         for (interval in raw) {
             val last = merged.lastOrNull()
