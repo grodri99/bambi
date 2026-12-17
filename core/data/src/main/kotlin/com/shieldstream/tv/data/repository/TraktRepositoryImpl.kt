@@ -383,18 +383,27 @@ class TraktRepositoryImpl @Inject constructor(
         val profileId = profiles.active.value.id
         val token = validToken(profileId) ?: return false
         val tmdb = tmdbId.toIntOrNull() ?: return false
-        val body = buildJsonObject {
-            put(
-                if (type == MediaType.MOVIE) "movies" else "shows",
-                buildJsonArray { add(buildJsonObject { put("ids", buildJsonObject { put("tmdb", tmdb) }) }) },
-            )
-        }
+        val kind = if (type == MediaType.MOVIE) "movies" else "shows"
         val path = "/users/me/lists/$listId/items" + if (listed) "" else "/remove"
-        val response = runCatching { client.post(path, body, token) }.getOrNull()
-        if (response?.ok != true) {
-            Log.w(TAG, "Lista $listId: no se pudo ${if (listed) "añadir" else "quitar"} ($type $tmdbId): ${response?.code}")
-            return false
+        fun body(ids: JsonObject) = buildJsonObject {
+            put(kind, buildJsonArray { add(buildJsonObject { put("ids", ids) }) })
         }
+        var response = runCatching { client.post(path, body(buildJsonObject { put("tmdb", tmdb) }), token) }.getOrNull()
+        // Trakt responde 201 aunque no reconozca el id: el título vuelve en "not_found"
+        // y no se añade nada. En ese caso se busca su id de Trakt y se reintenta.
+        if (response?.ok == true && listChangeCount(response.body, listed, kind) == 0 && hasNotFound(response.body)) {
+            val traktId = resolveTraktId(type, tmdb, token)
+            Log.i(TAG, "Lista $listId: Trakt no reconoce tmdb $tmdb; id de Trakt: $traktId")
+            if (traktId != null) {
+                response = runCatching { client.post(path, body(buildJsonObject { put("trakt", traktId) }), token) }.getOrNull()
+            }
+        }
+        val changed = response?.takeIf { it.ok }?.let { listChangeCount(it.body, listed, kind) }
+        val stillMissing = response?.body?.let { hasNotFound(it) } ?: false
+        // Quitar algo que ya no estaba también cuenta como hecho.
+        val success = changed != null && (changed > 0 || (!listed && !stillMissing))
+        Log.i(TAG, "Lista $listId: ${if (listed) "añadir" else "quitar"} $type $tmdbId -> HTTP ${response?.code}, cambios=$changed, noEncontrado=$stillMissing")
+        if (!success) return false
         val updated = _lists.value.map { list ->
             if (list.id != listId) return@map list
             val others = list.entries.filterNot { it.type == type && it.id == tmdbId }
@@ -403,6 +412,28 @@ class TraktRepositoryImpl @Inject constructor(
         _lists.value = updated
         syncPrefs.edit().putString(listsKey(profileId), encodeLists(updated)).apply()
         return true
+    }
+
+    /** Elementos añadidos (o ya existentes) / borrados según la respuesta de Trakt. */
+    private fun listChangeCount(body: JsonElement?, listed: Boolean, kind: String): Int {
+        val obj = body as? JsonObject ?: return 0
+        fun count(section: String) = ((obj[section] as? JsonObject)?.get(kind) as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+        return if (listed) count("added") + count("existing") else count("deleted")
+    }
+
+    private fun hasNotFound(body: JsonElement?): Boolean {
+        val notFound = (body as? JsonObject)?.get("not_found") as? JsonObject ?: return false
+        return notFound.values.any { (it as? JsonArray)?.isNotEmpty() == true }
+    }
+
+    private suspend fun resolveTraktId(type: MediaType, tmdb: Int, token: String): Long? {
+        val kind = if (type == MediaType.MOVIE) "movie" else "show"
+        val response = runCatching { client.get("/search/tmdb/$tmdb?type=$kind", token) }.getOrNull() ?: return null
+        if (!response.ok) return null
+        return (response.body as? JsonArray)?.firstNotNullOfOrNull { hit ->
+            val ids = ((hit as? JsonObject)?.get(kind) as? JsonObject)?.get("ids") as? JsonObject
+            (ids?.get("trakt") as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
+        }
     }
 
     private fun listsKey(profileId: String) = "lists_$profileId"
