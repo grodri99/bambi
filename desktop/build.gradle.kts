@@ -1,14 +1,27 @@
 plugins {
     kotlin("jvm") version "2.1.21"
     kotlin("plugin.compose") version "2.1.21"
+    kotlin("plugin.serialization") version "2.1.21"
+    id("com.google.devtools.ksp") version "2.1.21-2.0.1"
     id("org.jetbrains.compose") version "1.8.2"
 }
 
 kotlin { jvmToolchain(17) }
 
 // Los .kt de core se compilan aquí con srcDir; lo propio vive en src/main/kotlin.
-kotlin.sourceSets["main"].kotlin.apply {
-    srcDir("../core/model/src/main/kotlin")
+// Los .kt originales se copian a build/ sin los tres archivos que se sustituyen
+// (src/main/kotlin/bambi/desktop/replace): ni el compilador ni KSP respetan un exclude sobre srcDir.
+val stagedCore = layout.buildDirectory.dir("generated/bambi/core")
+val stageCore = tasks.register<Sync>("stageCore") {
+    into(stagedCore)
+    listOf("model", "domain", "network", "data", "strings").forEach { from("../core/$it/src/main/kotlin") }
+    exclude("**/data/update/**", "**/data/security/TokenStore.kt", "**/strings/Texts.kt")
+}
+kotlin.sourceSets["main"].kotlin.srcDir(stagedCore)
+// Pruebas originales que corren en JVM puro.
+kotlin.sourceSets["test"].kotlin.apply {
+    srcDir("../core/model/src/test/kotlin")
+    srcDir("../core/domain/src/test/kotlin")
 }
 
 // Textos y recursos: lee los XML de Android y genera R, un JSON por idioma y los recursos del classpath.
@@ -83,7 +96,7 @@ val generateResources = tasks.register("generateResources") {
 }
 kotlin.sourceSets["main"].kotlin.srcDir(genKotlin)
 sourceSets["main"].resources.srcDir(genRes)
-tasks.named("compileKotlin") { dependsOn(generateResources) }
+tasks.configureEach { if (name.startsWith("ksp") || name.startsWith("compile")) dependsOn(generateResources, stageCore) }
 tasks.named("processResources") { dependsOn(generateResources) }
 
 dependencies {
@@ -91,6 +104,15 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
     implementation("net.java.dev.jna:jna:5.14.0")
     implementation("com.google.dagger:hilt-core:2.56.2")
+    ksp("com.google.dagger:dagger-compiler:2.56.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
+    implementation("com.squareup.retrofit2:retrofit:2.11.0")
+    implementation("com.squareup.retrofit2:converter-kotlinx-serialization:2.11.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
+    implementation("androidx.annotation:annotation:1.9.1")
+    implementation("org.json:json:20240303")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     testImplementation("junit:junit:4.13.2")
     testImplementation(kotlin("test-junit"))
