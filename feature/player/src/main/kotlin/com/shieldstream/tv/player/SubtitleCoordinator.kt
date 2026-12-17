@@ -68,6 +68,8 @@ internal class SubtitleCoordinator(
     private val rememberedExternal: () -> String? = { null },
     /** Cuando el vídeo no trae subtítulos (o no bastan): cuándo se habla en el audio. Null = solo los del vídeo. */
     private val speechReader: SpeechReferenceReader? = null,
+    /** Solo pruebas en builds debug: saltarse los subtítulos del vídeo para probar la sincronía por audio. */
+    private val forceAudioSync: () -> Boolean = { false },
 ) {
     private val _externalSubs = MutableStateFlow<ExternalSubsState>(ExternalSubsState.Idle)
     val externalSubs: StateFlow<ExternalSubsState> = _externalSubs.asStateFlow()
@@ -254,7 +256,7 @@ internal class SubtitleCoordinator(
             val hasEmbeddedText = player()?.currentTracks?.groups?.any { it.type == C.TRACK_TYPE_TEXT } == true
             var failure: SyncStatus = SyncStatus.Unsure
             // Sin lector de audio (tests) siempre se intenta con los subtítulos del vídeo, como antes.
-            if (hasEmbeddedText || speechReader == null) {
+            if ((hasEmbeddedText && !forceAudioSync()) || speechReader == null) {
                 when (val embedded = syncWithEmbedded(candidate, generation, forceFresh)) {
                     is EmbeddedSyncOutcome.Synced -> {
                         if (generation == operationGeneration) commitCandidate(candidate, embedded.timing)

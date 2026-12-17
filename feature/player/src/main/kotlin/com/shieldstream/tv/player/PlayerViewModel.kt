@@ -304,6 +304,11 @@ class PlayerViewModel @Inject constructor(
         },
         rememberedExternal = { seriesMemoryKey()?.let(trackMemory::externalSubtitle) },
         speechReader = PlayerSpeechReader(media3Factory.context, media3Factory.dataSourceFactory),
+        forceAudioSync = {
+            val ctx = media3Factory.context
+            ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+                java.io.File(ctx.cacheDir, "force_audio_sync").exists()
+        },
     )
 
     /** Clave de la serie para recordar el subtítulo externo de un capítulo a otro (solo series). */
