@@ -117,6 +117,7 @@ internal class MediaCodecSpeechReader : SpeechReferenceReader {
                 intervals = intervals,
                 elapsedMs = System.currentTimeMillis() - startedAt,
                 bytesRead = 0,
+                seeks = 1,
             )
         } finally {
             runCatching { codec?.stop() }
