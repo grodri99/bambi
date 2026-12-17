@@ -276,7 +276,10 @@ internal object SubtitleSync {
 private val UiLocale: Locale get() = Lang.locale
 
 fun SubtitleTiming.describe(texts: Texts): String {
-    val seconds = String.format(UiLocale, "%.1f", abs(offsetMs) / 1000.0)
+    // Con los milisegundos que hagan falta: 1,25 s; 0,05 s; 2,0 s.
+    val seconds = String.format(UiLocale, "%.3f", abs(offsetMs) / 1000.0).trimEnd('0').let { s ->
+        if (s.last().isDigit()) s else s + "0"
+    }
     val offsetText = when {
         offsetMs == 0L -> texts.get(StringsR.string.player_0_0_s)
         offsetMs > 0 -> texts.get(StringsR.string.player_subtitle_offset_later, seconds)

@@ -87,6 +87,8 @@ internal fun RowsBrowser(
     onRemoveUpNext: ((CatalogItem, Episode) -> Unit)? = null,
     onBack: () -> Unit,
     header: String? = null,
+    /** Catálogo infinito: se llama al acercarse al final de una fila [CatalogRow.endless]. */
+    onNearEnd: ((String) -> Unit)? = null,
 ) {
     val savedFocus = rememberSaveable { mutableStateOf(firstKey(rows.first())) }
     fun validKey(key: String) = if (findByKey(rows, key) != null) key else firstKey(rows.first())
@@ -189,7 +191,10 @@ internal fun RowsBrowser(
                             row = row,
                             focusKey = restoreKey,
                             restoreRequester = restoreRequester,
-                            onFocused = { virtual -> savedFocus.value = keyOf(row, virtual) },
+                            onFocused = { virtual ->
+                                savedFocus.value = keyOf(row, virtual)
+                                if (row.endless && virtual >= row.items.size - NEAR_END_ITEMS) onNearEnd?.invoke(row.id)
+                            },
                             onItemClick = onItemClick,
                             onNewEpisodeClick = onNewEpisodeClick,
                             onContinueClick = onContinueClick,
@@ -349,15 +354,15 @@ private fun CatalogRowView(
                 )
             }
         }
-        key(shouldLoop(row.items.size)) {
+        key(row.loops()) {
             // + 6 dp: lo que crece por cada lado el póster enfocado; así su borde sigue alineado con el título.
             ProvidePivotScroll(leading = ContentStart + 6.dp) {
                 LazyRow(
-                    state = rememberLoopingRowState(row.items.size),
+                    state = rememberLoopingRowState(row.items.size, row.loops()),
                     contentPadding = PaddingValues(horizontal = ContentStart, vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(if (row.style == RowStyle.TOP10) 6.dp else 12.dp),
                 ) {
-                    loopingItems(row.items) { virtual, index, item ->
+                    loopingItems(row.items, row.loops()) { virtual, index, item ->
                         val itemModifier = if (keyOf(row, virtual) == focusKey) Modifier.focusRequester(restoreRequester) else Modifier
                         when (row.style) {
                             RowStyle.POSTER -> CatalogPosterCard(
@@ -470,14 +475,22 @@ private fun CatalogRowView(
 
 private fun keyOf(row: CatalogRow, virtual: Int) = "${row.id}/$virtual"
 
-private fun firstKey(row: CatalogRow) = keyOf(row, firstVirtualIndex(row.items.size))
+/** Las filas del catálogo infinito no dan la vuelta: crecen al llegar al final. */
+private fun CatalogRow.loops(): Boolean = !endless && shouldLoop(items.size)
+
+private fun CatalogRow.firstVirtual(size: Int = items.size): Int = if (!endless && shouldLoop(size)) firstVirtualIndex(size) else 0
+
+/** Con cuántos títulos de margen se pide la página siguiente. */
+private const val NEAR_END_ITEMS = 8
+
+private fun firstKey(row: CatalogRow) = keyOf(row, row.firstVirtual())
 
 private fun findByKey(rows: List<CatalogRow>, key: String?): CatalogItem? {
     if (key == null) return null
     val row = rows.firstOrNull { it.id == key.substringBeforeLast('/') } ?: return null
     if (row.items.isEmpty()) return null
     val virtual = key.substringAfterLast('/').toIntOrNull() ?: return null
-    if (!shouldLoop(row.items.size) && virtual >= row.items.size) return null
+    if (!row.loops() && virtual >= row.items.size) return null
     return row.items[virtual % row.items.size]
 }
 
@@ -485,7 +498,7 @@ internal fun focusKeyForItem(rows: List<CatalogRow>, rowId: String, itemKey: Str
     val row = rows.firstOrNull { it.id == rowId } ?: return null
     val index = row.items.indexOfFirst { it.key == itemKey }
     if (index < 0) return null
-    return keyOf(row, firstVirtualIndex(row.items.size) + index)
+    return keyOf(row, row.firstVirtual() + index)
 }
 
 private fun neighbourKey(rows: List<CatalogRow>, row: CatalogRow, virtual: Int): String {
@@ -495,5 +508,5 @@ private fun neighbourKey(rows: List<CatalogRow>, row: CatalogRow, virtual: Int):
         return firstKey(below)
     }
     val index = minOf(virtual % row.items.size, newSize - 1)
-    return keyOf(row, firstVirtualIndex(newSize) + index)
+    return keyOf(row, row.firstVirtual(newSize) + index)
 }

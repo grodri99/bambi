@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -136,6 +137,13 @@ class HomeViewModel @Inject constructor(
         listRow?.plus(traktRows)?.plus(recommendationRow)
     }
 
+    /** Catálogo infinito (Ajustes): títulos de las páginas siguientes de cada fila, por id de fila. */
+    val infiniteCatalog: StateFlow<Boolean> = settings.infiniteCatalog
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    private val extraRowItems = MutableStateFlow<Map<String, List<CatalogItem>>>(emptyMap())
+    private val nextRowPage = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val loadingMoreRows = java.util.Collections.synchronizedSet(HashSet<String>())
+
     val uiState: StateFlow<HomeUiState> = combine(
         _uiState,
         continueRows,
@@ -165,14 +173,47 @@ class HomeViewModel @Inject constructor(
                 )
             }
         }
-    }.combine(settings.homeRowItemLimit) { state, maxItems ->
+    }.combine(combine(settings.homeRowItemLimit, infiniteCatalog, extraRowItems, ::Triple)) { state, (maxItems, infinite, extra) ->
         if (state !is HomeUiState.Content) return@combine state
+        val endless = if (infinite) catalogRepository.pageableRows(filterFlow.value ?: HomeFilter.ALL, maxItems) else emptyMap()
         state.copy(
             rows = state.rows.map { row ->
-                if (row.style == RowStyle.CONTINUE) row else row.withItemLimit(maxItems)
+                when {
+                    row.style == RowStyle.CONTINUE -> row
+                    row.id in endless -> {
+                        val known = row.items.mapTo(HashSet()) { it.key }
+                        row.copy(items = row.items + extra[row.id].orEmpty().filter { it.key !in known }, endless = true)
+                    }
+                    else -> row.withItemLimit(maxItems)
+                }
             },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState.Loading)
+
+    /** Catálogo infinito: al acercarse al final de [rowId] se pide su página siguiente. */
+    fun loadMore(rowId: String) {
+        if (!infiniteCatalog.value) return
+        val filter = loadedFilter ?: return
+        val limit = rowItemLimit.value
+        val page = nextRowPage[rowId] ?: catalogRepository.pageableRows(filter, limit)[rowId]?.plus(1) ?: return
+        if (!loadingMoreRows.add(rowId)) return
+        viewModelScope.launch {
+            try {
+                runCatching { catalogRepository.loadMoreRow(filter, rowId, page, limit) }
+                    .onSuccess { items ->
+                        nextRowPage[rowId] = page + 1
+                        if (items.isNotEmpty()) {
+                            extraRowItems.update { all ->
+                                all + (rowId to (all[rowId].orEmpty() + items).distinctBy { it.key })
+                            }
+                        }
+                    }
+                    .onFailure { android.util.Log.w("Home", "Más títulos de $rowId (página $page): ${it.message}") }
+            } finally {
+                loadingMoreRows.remove(rowId)
+            }
+        }
+    }
 
     private var loadedFilter: HomeFilter? = null
     /** Máximo de títulos por fila (Ajustes): decide cuántas páginas se piden a TMDB. */
@@ -601,6 +642,11 @@ class HomeViewModel @Inject constructor(
         prefetchJob?.cancel()
         loadedFilter = filter
         loadedLimit = limit
+        if (force) {
+            // Filas nuevas: el catálogo infinito empieza otra vez desde las páginas del Inicio.
+            extraRowItems.value = emptyMap()
+            nextRowPage.clear()
+        }
         viewModelScope.launch {
             // En silencio se mantiene lo que hay en pantalla hasta que llega lo nuevo.
             if (!(silent && _uiState.value is HomeUiState.Content)) _uiState.value = HomeUiState.Loading

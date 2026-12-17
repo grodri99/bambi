@@ -91,6 +91,14 @@ class SettingsRepositoryImpl @Inject constructor(
         highResBackdropsFlow.value = enabled
     }
 
+    private val infiniteCatalogFlow = MutableStateFlow(prefs.getBoolean(KEY_INFINITE_CATALOG, false))
+    override val infiniteCatalog: Flow<Boolean> = infiniteCatalogFlow
+
+    override suspend fun setInfiniteCatalog(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_INFINITE_CATALOG, enabled).apply()
+        infiniteCatalogFlow.value = enabled
+    }
+
     private val addonsOnlyFlow = MutableStateFlow(prefs.getBoolean(KEY_ADDONS_ONLY, false))
     override val addonsOnlySources: Flow<Boolean> = addonsOnlyFlow
 
@@ -419,6 +427,7 @@ class SettingsRepositoryImpl @Inject constructor(
         const val KEY_BILLBOARD_TRAILERS = "billboard_trailers"
         const val KEY_ONLY_RELEASED = "only_released"
         const val KEY_ADDONS_ONLY = "addons_only_sources"
+        const val KEY_INFINITE_CATALOG = "infinite_catalog"
         const val KEY_SEARCH_QWERTY = "search_qwerty"
         const val KEY_AUTO_NEXT = "auto_next_episode"
         const val KEY_SWITCH_PICKED_SOURCE = "switch_from_picked_source"

@@ -37,6 +37,8 @@ data class CatalogRow(
     val newEpisodes: Map<String, Episode> = emptyMap(),
     val newEpisodeCounts: Map<String, Int> = emptyMap(),
     val upNext: Map<String, UpNextInfo> = emptyMap(),
+    /** Catálogo infinito: la fila no da la vuelta y pide más títulos al llegar al final. */
+    val endless: Boolean = false,
 )
 
 data class UpNextInfo(

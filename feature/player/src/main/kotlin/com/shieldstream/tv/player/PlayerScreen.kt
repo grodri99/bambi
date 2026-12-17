@@ -298,11 +298,11 @@ fun PlayerScreen(
         if (tracksOpen || syncOpen) {
             return when (event.key) {
                 Key.DirectionLeft -> if (syncOpen) {
-                    viewModel.adjustSubtitleOffset(-100)
+                    viewModel.adjustSubtitleOffset(-SUBTITLE_FINE_STEP_MS)
                     true
                 } else false
                 Key.DirectionRight -> if (syncOpen) {
-                    viewModel.adjustSubtitleOffset(100)
+                    viewModel.adjustSubtitleOffset(SUBTITLE_FINE_STEP_MS)
                     true
                 } else false
                 Key.DirectionDown -> if (syncOpen) {
@@ -828,3 +828,5 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+/** Ajuste fino de los subtítulos con ◀ ▶ (antes 100 ms); ▼ ▲ siguen moviendo 1 s. */
+private const val SUBTITLE_FINE_STEP_MS = 50L

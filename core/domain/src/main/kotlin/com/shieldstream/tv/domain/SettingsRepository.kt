@@ -45,6 +45,10 @@ interface SettingsRepository {
     val onlyReleasedEnabled: Boolean
     suspend fun setOnlyReleased(enabled: Boolean)
 
+    /** Filas del Inicio, Películas y Series que cargan más títulos al llegar al final, en vez de dar la vuelta. */
+    val infiniteCatalog: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(false)
+    suspend fun setInfiniteCatalog(enabled: Boolean) {}
+
     /** Fuentes solo de los addons de Stremio del usuario, sin buscadores ni Torrentio (#15). Sin servicio debrid, solo enlaces directos. */
     val addonsOnlySources: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(false)
     suspend fun setAddonsOnlySources(enabled: Boolean) {}

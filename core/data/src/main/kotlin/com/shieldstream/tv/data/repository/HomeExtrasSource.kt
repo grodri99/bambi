@@ -152,17 +152,6 @@ class HomeExtrasSource @Inject constructor(
         return picks.take(5)
     }
 
-    /**
-     * Primer estreno en casa de una película (digital, físico o TV: tipos 4, 5 y 6 de TMDB) en cualquier país. Sin
-     * ninguno, solo está en cines (o ni eso): no se puede ver todavía.
-     */
-    private fun homeReleaseDate(dates: com.shieldstream.tv.network.dto.TmdbReleaseDatesDto?): String =
-        dates?.results.orEmpty()
-            .flatMap { it.release_dates }
-            .filter { it.type in 4..6 && it.release_date.length >= 10 }
-            .minOfOrNull { it.release_date.take(10) }
-            ?: CatalogItem.NOT_AT_HOME_YET
-
     private suspend fun loadFeatured(pick: Pick): FeaturedItem? {
         return if (pick.type == MediaType.MOVIE) loadFeaturedMovie(pick) else loadFeaturedSeries(pick)
     }

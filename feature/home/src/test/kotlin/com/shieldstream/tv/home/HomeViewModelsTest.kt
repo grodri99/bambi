@@ -645,6 +645,7 @@ class HomeViewModelsTest {
             every { homeRowItemLimit } returns MutableStateFlow(SettingsRepository.DEFAULT_HOME_ROW_ITEM_LIMIT)
             every { billboardTrailers } returns billboard
             every { billboardTrailersEnabled } returns true
+            every { infiniteCatalog } returns MutableStateFlow(false)
         }
         val viewModel = homeViewModel(
             catalog = mockk(relaxed = true),
@@ -746,6 +747,7 @@ class HomeViewModelsTest {
         every { homeRowItemLimit } returns rowItemLimit
         every { billboardTrailers } returns MutableStateFlow(true)
         every { billboardTrailersEnabled } returns true
+        every { infiniteCatalog } returns MutableStateFlow(false)
     }
 
     private fun catalog(base: CatalogItem, vararg hydrated: CatalogItem): CatalogRepository {

@@ -207,6 +207,18 @@ internal fun HighResBackdropsCard(viewModel: SettingsViewModel = hiltViewModel()
     )
 }
 
+/** Catálogo infinito: las filas siguen cargando títulos al llegar al final. */
+@Composable
+internal fun InfiniteCatalogCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val enabled by viewModel.infiniteCatalog.collectAsStateWithLifecycle()
+    OnOffCard(
+        title = localizedStringResource(StringsR.string.settings_infinite_catalog),
+        summary = localizedStringResource(StringsR.string.settings_infinite_catalog_summary),
+        enabled = enabled,
+        onChange = viewModel::setInfiniteCatalog,
+    )
+}
+
 /** Fuentes solo de los addons de Stremio (#15): para quien no tiene servicio debrid. */
 @Composable
 internal fun AddonsOnlySourcesCard(viewModel: SettingsViewModel = hiltViewModel()) {

@@ -35,8 +35,16 @@ internal class AddonStreams(
         bases.map { base ->
             async {
                 // Cada addon en su propia sección de Fuentes, con el nombre de su manifiesto (AIOStreams, PeLis...).
-                val label = addonName(base) ?: addonLabel(base, bases.size)
-                runCatching { streams(base, item, type, streamId, label = label).map { it.copy(provider = label) } }
+                val info = manifest(base)
+                val label = info?.name ?: addonLabel(base, bases.size)
+                // Cada addon con el id que entiende: IMDb casi siempre; TMDB si solo acepta ese (como Nebula).
+                val id = addonStreamId(info, type, streamId, item.id.takeIf { it.all(Char::isDigit) })
+                if (id == null) {
+                    Log.i("Catalog", "Addon $label: no da fuentes de $type")
+                    return@async emptyList()
+                }
+                runCatching { streams(base, item, type, id, label = label).map { it.copy(provider = label) } }
+                    .onSuccess { Log.i("Catalog", "Addon $label: ${it.size} fuentes (id ${id.substringBefore(':')})") }
                     .onFailure { Log.w("Catalog", "Addon $label falló (${it.javaClass.simpleName})") }
                     .getOrDefault(emptyList())
             }
@@ -89,18 +97,17 @@ internal class AddonStreams(
         }
     }
 
-    /** Nombre del addon según su manifiesto; se pide una vez por addon y se recuerda. */
-    private suspend fun addonName(base: String): String? {
-        names[base]?.let { return it.ifBlank { null } }
-        val name = runCatching {
-            val body = torrentio.raw("$base/manifest.json").use { it.string() }
-            org.json.JSONObject(body).optString("name").trim()
+    /** Manifiesto del addon (nombre, tipos e ids que acepta); se pide una vez por addon y se recuerda. */
+    private suspend fun manifest(base: String): AddonManifestInfo? {
+        manifests[base]?.let { return it }
+        val info = runCatching {
+            parseAddonManifest(torrentio.raw("$base/manifest.json").use { it.string() })
         }.getOrNull() ?: return null
-        names[base] = name
-        return name.ifBlank { null }
+        manifests[base] = info
+        return info
     }
 
-    private val names = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val manifests = java.util.concurrent.ConcurrentHashMap<String, AddonManifestInfo>()
 
     private fun addonLabel(base: String, count: Int): String =
         if (count <= 1) texts.get(StringsR.string.data_the_stremio_addon)

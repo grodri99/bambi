@@ -125,6 +125,7 @@ fun HomeScreen(
             onRemoveMyList = viewModel::removeFromMyList,
             onMarkUpNextWatched = viewModel::markUpNextWatched,
             onRemoveUpNext = viewModel::removeUpNext,
+            onNearEnd = viewModel::loadMore,
             topBar = topBar,
             topBarRequester = topBarRequester,
             focusTopBar = focusTopBar,
@@ -159,6 +160,7 @@ private fun HomeContent(
     onRemoveMyList: (CatalogItem) -> Unit,
     onMarkUpNextWatched: (CatalogItem, Episode) -> Unit,
     onRemoveUpNext: (CatalogItem, Episode) -> Unit,
+    onNearEnd: (String) -> Unit = {},
     topBar: @Composable (Modifier) -> Unit,
     topBarRequester: FocusRequester,
     focusTopBar: () -> Unit,
@@ -200,6 +202,7 @@ private fun HomeContent(
                 onRemoveMyList = onRemoveMyList,
                 onMarkUpNextWatched = onMarkUpNextWatched,
                 onRemoveUpNext = onRemoveUpNext,
+                onNearEnd = onNearEnd,
                 onExitTop = {
                     topFocus = TopFocus.CHIPS
                     switchView { inRows = false }

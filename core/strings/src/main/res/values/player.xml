@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="player_sync_subtitles">Sync subtitles</string>
-    <string name="player_0_1_s_1_s_ok_auto">◀ ▶  ±0.1 s     ▼ ▲  ±1 s     OK  auto-sync     Back  close</string>
+    <string name="player_0_1_s_1_s_ok_auto">◀ ▶  ±50 ms     ▼ ▲  ±1 s     OK  auto-sync     Back  close</string>
     <string name="player_next_episode">Next episode</string>
     <string name="player_pause">Pause</string>
     <string name="player_play">Play</string>

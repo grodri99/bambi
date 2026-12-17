@@ -115,7 +115,11 @@ class OpenSubtitlesProvider @Inject constructor(
 // ---------------------------------------------------------------------------
 
 @Serializable
-internal data class PodnapisiResponse(val data: List<PodnapisiItem> = emptyList())
+internal data class PodnapisiResponse(
+    val data: List<PodnapisiItem> = emptyList(),
+    /** Páginas de resultados (Podnapisi da unos pocos por página). */
+    val all_pages: Int = 1,
+)
 
 @Serializable
 internal data class PodnapisiItem(
@@ -134,8 +138,28 @@ class PodnapisiProvider @Inject constructor(
     override val name = "Podnapisi"
 
     override suspend fun search(query: SubtitleQuery): List<ExternalSubtitle> {
+        val keywords = query.media.originalTitle?.takeIf { it.isNotBlank() } ?: query.media.title
+        val first = page(query, keywords, 1)
+        val more = (2..first.all_pages.coerceAtMost(MAX_PAGES)).flatMap { n ->
+            runCatching { page(query, keywords, n).data }.getOrDefault(emptyList())
+        }
+        return (first.data + more)
+            .filter { it.publish_id != null && it.language.equals(query.language, ignoreCase = true) }
+            .distinctBy { it.publish_id }
+            .map { item ->
+                ExternalSubtitle(
+                    provider = name,
+                    id = item.publish_id!!,
+                    release = bestRelease(item.custom_releases, query.fileName),
+                    language = query.language,
+                    hearingImpaired = "hearing_impaired" in item.flags,
+                    downloadUrl = "$BASE/subtitles/${item.publish_id}/download",
+                )
+            }
+    }
+
+    private suspend fun page(query: SubtitleQuery, keywords: String, page: Int): PodnapisiResponse {
         val media = query.media
-        val keywords = media.originalTitle?.takeIf { it.isNotBlank() } ?: media.title
         val url = "$BASE/subtitles/search/advanced".toHttpUrl().newBuilder()
             .addQueryParameter("keywords", keywords)
             .addQueryParameter("language", query.language)
@@ -150,30 +174,19 @@ class PodnapisiProvider @Inject constructor(
                     media.year?.let { addQueryParameter("year", it.toString()) }
                 }
             }
+            .apply { if (page > 1) addQueryParameter("page", page.toString()) }
             .build()
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
             .header("User-Agent", USER_AGENT)
             .build()
-        val body = client.getString(request)
-        val response = subtitleJson.decodeFromString(PodnapisiResponse.serializer(), body)
-        return response.data
-            .filter { it.publish_id != null && it.language.equals(query.language, ignoreCase = true) }
-            .map { item ->
-                ExternalSubtitle(
-                    provider = name,
-                    id = item.publish_id!!,
-                    release = bestRelease(item.custom_releases, query.fileName),
-                    language = query.language,
-                    hearingImpaired = "hearing_impaired" in item.flags,
-                    downloadUrl = "$BASE/subtitles/${item.publish_id}/download",
-                )
-            }
+        return subtitleJson.decodeFromString(PodnapisiResponse.serializer(), client.getString(request))
     }
 
     private companion object {
         const val BASE = "https://www.podnapisi.net"
+        const val MAX_PAGES = 3
     }
 }
 
@@ -188,6 +201,8 @@ internal data class SubDlResponse(val subtitles: List<SubDlItem> = emptyList())
 internal data class SubDlItem(
     val release_name: String = "",
     val language: String = "",
+    /** v1: nombre del idioma en inglés ("spanish"); [language] trae el código ("ES"). */
+    val lang: String = "",
     val hi: Boolean = false,
     val url: String = "",
 )
@@ -204,6 +219,51 @@ class SubDlProvider @Inject constructor(
     override val enabled: Boolean get() = apiKey.isNotBlank()
 
     override suspend fun search(query: SubtitleQuery): List<ExternalSubtitle> {
+        // v1 (la documentada) admite 30 resultados por búsqueda; por defecto SubDL da solo 10. Si falla, la v2.
+        val items = runCatching { searchV1(query) }
+            .onFailure { android.util.Log.w("Subtitles", "SubDL v1: ${it.message}") }
+            .getOrNull()
+            ?.takeIf { it.isNotEmpty() }
+            ?: searchV2(query)
+        return items
+            .filter { it.url.isNotBlank() && (languageMatches(it.language, query.language) || languageMatches(it.lang, query.language)) }
+            .distinctBy { it.url }
+            .map { item ->
+                ExternalSubtitle(
+                    provider = name,
+                    id = item.url,
+                    release = item.release_name,
+                    language = query.language,
+                    hearingImpaired = item.hi,
+                    downloadUrl = "$DOWNLOAD${item.url}",
+                )
+            }
+    }
+
+    private suspend fun searchV1(query: SubtitleQuery): List<SubDlItem> {
+        val media = query.media
+        val url = "$API/api/v1/subtitles".toHttpUrl().newBuilder()
+            .addQueryParameter("api_key", apiKey)
+            .addQueryParameter("languages", query.language.uppercase())
+            .addQueryParameter("subs_per_page", SUBS_PER_PAGE.toString())
+            .apply {
+                val imdb = media.imdbId
+                if (imdb != null) addQueryParameter("imdb_id", imdb) else addQueryParameter("film_name", media.originalTitle ?: media.title)
+                if (media.type == MediaType.TV) {
+                    addQueryParameter("type", "tv")
+                    media.season?.let { addQueryParameter("season_number", it.toString()) }
+                    media.episode?.let { addQueryParameter("episode_number", it.toString()) }
+                } else {
+                    addQueryParameter("type", "movie")
+                    if (imdb == null) media.year?.let { addQueryParameter("year", it.toString()) }
+                }
+            }
+            .build()
+        val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+        return subtitleJson.decodeFromString(SubDlResponse.serializer(), client.getString(request)).subtitles
+    }
+
+    private suspend fun searchV2(query: SubtitleQuery): List<SubDlItem> {
         val media = query.media
         val url = "$API/api/v2/subtitles/search".toHttpUrl().newBuilder()
             .addQueryParameter("languages", query.language.uppercase())
@@ -225,20 +285,7 @@ class SubDlProvider @Inject constructor(
             .header("Authorization", "Bearer $apiKey")
             .header("User-Agent", USER_AGENT)
             .build()
-        val body = client.getString(request)
-        val response = subtitleJson.decodeFromString(SubDlResponse.serializer(), body)
-        return response.subtitles
-            .filter { it.url.isNotBlank() && languageMatches(it.language, query.language) }
-            .map { item ->
-                ExternalSubtitle(
-                    provider = name,
-                    id = item.url,
-                    release = item.release_name,
-                    language = query.language,
-                    hearingImpaired = item.hi,
-                    downloadUrl = "$DOWNLOAD${item.url}",
-                )
-            }
+        return subtitleJson.decodeFromString(SubDlResponse.serializer(), client.getString(request)).subtitles
     }
 
     private fun languageMatches(value: String, iso1: String): Boolean {
@@ -249,6 +296,7 @@ class SubDlProvider @Inject constructor(
     private companion object {
         const val API = "https://api.subdl.com"
         const val DOWNLOAD = "https://dl.subdl.com"
+        const val SUBS_PER_PAGE = 30
         val ENGLISH_NAMES = mapOf(
             "es" to "spanish", "en" to "english", "ca" to "catalan", "fr" to "french",
             "it" to "italian", "pt" to "portuguese", "de" to "german",

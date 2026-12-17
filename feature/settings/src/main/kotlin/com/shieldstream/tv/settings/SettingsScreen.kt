@@ -320,6 +320,7 @@ private fun SettingsList(
             }
             item { SectionTitle(localizedStringResource(StringsR.string.settings_home)) }
             item { HomeRowLimitCard() }
+            item { InfiniteCatalogCard() }
             item { LightweightModeCard() }
             item { IntroAlwaysCard() }
             item { SoftBackdropsCard() }

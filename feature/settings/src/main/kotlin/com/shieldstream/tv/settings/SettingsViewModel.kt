@@ -191,6 +191,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setHighResBackdrops(enabled) }
     }
 
+    val infiniteCatalog: StateFlow<Boolean> =
+        settings.infiniteCatalog.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setInfiniteCatalog(enabled: Boolean) {
+        viewModelScope.launch { settings.setInfiniteCatalog(enabled) }
+    }
+
     val addonsOnlySources: StateFlow<Boolean> =
         settings.addonsOnlySources.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
