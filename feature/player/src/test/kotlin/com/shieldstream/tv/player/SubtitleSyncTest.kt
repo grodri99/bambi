@@ -111,6 +111,24 @@ class SubtitleSyncTest {
     }
 
     @Test
+    fun `audio alignment uses the clear pieces when music fills the rest`() {
+        val random = java.util.Random(11)
+        var t = 1_000L
+        val external = ArrayList<SubInterval>()
+        while (t < 400_000) {
+            val length = 800L + random.nextInt(3_000)
+            external += SubInterval(t, t + length)
+            t += length + 400 + random.nextInt(4_000)
+        }
+        val window = SubInterval(0, 300_000)
+        // Primeros 150 s: diálogo (2 s más tarde que el subtítulo). Después, música que el detector toma por voz.
+        val dialogue = external.map { SubInterval(it.startMs + 2_000, it.endMs + 2_000) }.filter { it.endMs <= 150_000 }
+        val music = (150_000L until 300_000L step 8_200L).map { SubInterval(it, minOf(it + 8_000, 300_000)) }
+        val result = SubtitleSync.alignAudio(dialogue + music, window, external)
+        assertTrue("Expected an audio match: $result", result != null && abs(result.timing.offsetMs - 2_000) <= 300)
+    }
+
+    @Test
     fun `align rejects insufficient references and playback windows`() {
         val references = cues(12)
         val longWindow = listOf(SubInterval(0, 60_000))

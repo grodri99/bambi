@@ -81,6 +81,8 @@ internal object SubtitleSync {
     private const val AUDIO_MIN_RATIO = 1.15f
     private const val AUDIO_HALF_MIN_CORRELATION = 0.35f
     private const val AUDIO_HALF_MIN_SHARE = 0.7f
+    private const val AUDIO_PIECE_MS = 150_000L
+    private const val AUDIO_PIECE_STEP_MS = 75_000L
     private const val AUDIO_HALVES_TOLERANCE_MS = 1_000L
     private const val MIN_WINDOW_MS = 20_000L
     private const val PEAK_EXCLUSION_BINS = 20 // 2 s
@@ -116,9 +118,9 @@ internal object SubtitleSync {
     }
 
     /**
-     * Sincronía por el audio: los tramos de voz se parecen menos a los subtítulos que las frases del propio vídeo, así
-     * que se busca solo hasta ±[AUDIO_MAX_OFFSET_MS] (lo normal entre versiones) y se acepta si las dos mitades del
-     * trozo dan lo mismo por separado.
+     * Sincronía por el audio: los tramos de voz se parecen menos a los subtítulos que las frases del propio vídeo (la
+     * música y los efectos también suenan a voz a ratos), así que se busca solo hasta ±[AUDIO_MAX_OFFSET_MS] y por
+     * trozos de [AUDIO_PIECE_MS]: vale el desfase de los trozos que salen claros, siempre que no se contradigan.
      */
     fun alignAudio(
         speech: List<SubInterval>,
@@ -126,18 +128,37 @@ internal object SubtitleSync {
         external: List<SubInterval>,
         isActive: () -> Boolean = { true },
     ): SyncResult? {
-        val result = align(speech, listOf(window), external, isActive, AUDIO_MAX_OFFSET_MS) ?: return null
+        val pieces = ArrayList<SubInterval>()
+        var start = window.startMs
+        while (start + AUDIO_PIECE_MS <= window.endMs) {
+            pieces += SubInterval(start, start + AUDIO_PIECE_MS)
+            start += AUDIO_PIECE_STEP_MS
+        }
+        if (pieces.isEmpty()) pieces += window
+        val clear = pieces.mapNotNull { if (isActive()) alignAudioPiece(speech, it, external, isActive) else null }
+        val best = clear.maxByOrNull { it.correlation } ?: return null
+        val consistent = clear.all {
+            it.timing.scale == best.timing.scale && abs(it.timing.offsetMs - best.timing.offsetMs) <= AUDIO_HALVES_TOLERANCE_MS
+        }
+        return best.takeIf { consistent }
+    }
+
+    private fun alignAudioPiece(
+        speech: List<SubInterval>,
+        window: SubInterval,
+        external: List<SubInterval>,
+        isActive: () -> Boolean,
+    ): SyncResult? {
+        val inside = speech.filter { it.startMs >= window.startMs && it.endMs <= window.endMs }
+        val result = align(inside, listOf(window), external, isActive, AUDIO_MAX_OFFSET_MS) ?: return null
         if (result.correlation < AUDIO_MIN_CORRELATION || result.ratio < AUDIO_MIN_RATIO) return null
         val middle = (window.startMs + window.endMs) / 2
-        val halves = listOf(SubInterval(window.startMs, middle), SubInterval(middle, window.endMs)).map { half ->
-            align(speech, listOf(half), external, isActive, AUDIO_MAX_OFFSET_MS)
-        }
         // En cada mitad, ese desfase tiene que encajar casi tan bien como el mejor de la mitad (en escenas de mucho
         // diálogo media ventana sola puede tener otro pico parecido, pero no puede encajar mal en el desfase bueno).
-        val agree = halves.zip(listOf(SubInterval(window.startMs, middle), SubInterval(middle, window.endMs))).all { (best, half) ->
-            if (best == null) return@all false
+        val agree = listOf(SubInterval(window.startMs, middle), SubInterval(middle, window.endMs)).all { half ->
+            val best = align(inside, listOf(half), external, isActive, AUDIO_MAX_OFFSET_MS) ?: return@all false
             val near = align(
-                speech, listOf(half), external, isActive,
+                inside, listOf(half), external, isActive,
                 maxOffsetMs = AUDIO_HALVES_TOLERANCE_MS, centerMs = result.timing.offsetMs,
                 scales = doubleArrayOf(result.timing.scale),
             ) ?: return@all false

@@ -114,7 +114,7 @@ internal class PlayerSpeechReader(
     private companion object {
         const val TAG = "SubSync"
         /** Audio que se analiza desde la posición actual. */
-        const val WINDOW_MS = 150_000L
+        const val WINDOW_MS = 300_000L
         const val MIN_WINDOW_MS = 60_000L
         const val TIMEOUT_MS = 60_000L
         const val POLL_MS = 200L
