@@ -23,7 +23,7 @@ env:
 
 jobs:
   release:
-    runs-on: macos-14 # Apple Silicon
+    runs-on: macos-15 # Apple Silicon
     timeout-minutes: 45
     steps:
       - name: Check out release tag

@@ -91,7 +91,7 @@ internet, macOS no la bloquea.
 2. Crea y sube la etiqueta: `git tag mac-X.Y.Z && git push origin mac-X.Y.Z`.
 3. En Actions, ejecuta «Publish Mac release» con esa etiqueta.
 
-El flujo (`.github/workflows/mac-release.yml`, en `macos-14`) comprueba que la etiqueta coincide con la versión,
+El flujo (`.github/workflows/mac-release.yml`, en `macos-15`) comprueba que la etiqueta coincide con la versión,
 pasa las pruebas, compila con las variables `TRAKT_CLIENT_ID` y `TRAKT_REDIRECT_URI` del repositorio (las mismas del
 APK) y publica el zip como **pre-release y nunca como «latest»**: el actualizador de la tele mira «latest» y no debe ver
 la versión de Mac. Opcional en el futuro: con una cuenta de desarrollador de Apple (99 $/año) se podría firmar y
