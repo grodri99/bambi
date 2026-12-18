@@ -397,6 +397,9 @@ flowchart LR
 - Subtítulos: **OpenSubtitles**, **Podnapisi**, **SubDL**.
 - Muchas funciones de la 1.0.7 vienen de **[Franklix](https://github.com/javiermolinar/franklix)** (GPL-3.0),
   el fork de Bambi de Javier Molina.
+- Colaboradores: **[raulfdeztdo](https://github.com/raulfdeztdo)** (versión de escritorio para macOS, en la rama
+  `macos`), **[jchicano](https://github.com/jchicano)** (búsqueda por voz y tráiler de portada) y
+  **[uxio90](https://github.com/uxio90)** (arreglo de AllDebrid). ¡Gracias!
 - Reproducción: **[AndroidX Media3](https://github.com/androidx/media)** y **[dav1d](https://code.videolan.org/videolan/dav1d)**.
   El lector de MKV tolerante es una copia modificada de `MatroskaExtractor` de Media3 (Apache 2.0).
 
