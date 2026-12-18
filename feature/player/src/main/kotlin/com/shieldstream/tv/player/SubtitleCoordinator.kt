@@ -71,7 +71,17 @@ internal class SubtitleCoordinator(
     private val speechReader: SpeechReferenceReader? = null,
     /** Solo pruebas en builds debug: saltarse los subtítulos del vídeo para probar la sincronía por audio. */
     private val forceAudioSync: () -> Boolean = { false },
+    /** Huella del archivo para buscar subtítulos hechos para él (van a tiempo sin sincronizar). */
+    private val videoHash: suspend (url: String) -> VideoHash? = { null },
 ) {
+    private var cachedHash: Pair<String, VideoHash?>? = null
+
+    private suspend fun hashFor(url: String?): VideoHash? {
+        if (url == null) return null
+        cachedHash?.takeIf { it.first == url }?.let { return it.second }
+        return videoHash(url).also { cachedHash = url to it }
+    }
+
     private val _externalSubs = MutableStateFlow<ExternalSubsState>(ExternalSubsState.Idle)
     val externalSubs: StateFlow<ExternalSubsState> = _externalSubs.asStateFlow()
 
@@ -137,17 +147,25 @@ internal class SubtitleCoordinator(
         _externalSubs.value = ExternalSubsState.Searching(language)
         Log.i(TAG, "SUBTITLE_SEARCH_START automatic=$automatic language=$language ${queryContext(query)}")
         subsJob = scope.launch {
-            runCatching { subtitles.search(query) }
+            val hash = hashFor(sourceUrl())
+            if (generation != operationGeneration) return@launch
+            val hashedQuery = hash?.let { query.copy(videoHash = it.hash, videoSize = it.size) } ?: query
+            runCatching { subtitles.search(hashedQuery) }
                 .onSuccess { items ->
                     if (generation != operationGeneration) return@onSuccess
-                    Log.i(TAG, "SUBTITLE_SEARCH_RESULT total=${items.size} providers=${items.groupingBy { it.provider }.eachCount()}")
+                    Log.i(
+                        TAG,
+                        "SUBTITLE_SEARCH_RESULT total=${items.size} providers=${items.groupingBy { it.provider }.eachCount()} " +
+                            "hashed=${hash != null} sameFile=${items.count { it.hashMatch }}",
+                    )
                     if (items.isEmpty()) {
                         _externalSubs.value = ExternalSubsState.Results(language, items)
                         if (automatic) notify(texts.get(StringsR.string.player_no_external_subtitles_found_in_this_language))
                     } else if (automatic) {
                         // Con un subtítulo recordado de la serie, primero el del mismo grupo de release y proveedor.
+                        // Primero uno hecho para este mismo archivo; si no, el del grupo de release recordado.
                         val best = items.sortedWith(
-                            compareByDescending<ExternalSubtitle> { item ->
+                            compareByDescending<ExternalSubtitle> { it.hashMatch }.thenByDescending { item ->
                                 remembered?.let { ExternalSubtitleMemory.score(item, it) } ?: 0
                             }.thenByDescending { it.matchScore }.thenBy { it.hearingImpaired },
                         ).first()
@@ -196,7 +214,14 @@ internal class SubtitleCoordinator(
                     )
                     pendingCandidate = candidate
                     Log.i(TAG, "SUBTITLE_DOWNLOAD_SUCCESS ${externalContext(item)}")
-                    if (experimentalSyncEnabled) {
+                    if (item.hashMatch) {
+                        // Hecho para este mismo archivo: va a tiempo tal cual, no hay nada que calcular.
+                        Log.i(TAG, "SUBTITLE_SAME_FILE ${externalContext(item)}")
+                        show(candidate)
+                        pendingCandidate = null
+                        _syncStatus.value = SyncStatus.Auto(SubtitleTiming())
+                        notify(texts.get(StringsR.string.player_subtitles_same_file, candidate.active.label))
+                    } else if (experimentalSyncEnabled) {
                         // El subtítulo se ve ya; la sincronía se calcula detrás y, si sale, se ajusta sola.
                         show(candidate)
                         startSync(candidate)

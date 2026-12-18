@@ -72,6 +72,8 @@
     <string name="player_sync_manual">Manual adjustment: %1$s</string>
     <string name="player_queue_source">Source %1$d of %2$d · </string>
     <string name="player_resume_from">Resuming from %1$s</string>
+    <string name="player_subtitles_same_file">Subtitles made for this exact file (in sync): %1$s</string>
+    <string name="player_same_file_in_sync">same file: in sync</string>
     <string name="player_subtitles_attached">Subtitles added: %1$s</string>
     <string name="player_subtitles_added">Subtitles added: %1$s · syncing…</string>
     <string name="player_subtitles_synced">Subtitles synced automatically: %1$s</string>

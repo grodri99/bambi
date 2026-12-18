@@ -87,10 +87,11 @@ class SubtitleRepositoryImpl @Inject constructor(
             // El mismo subtítulo en el addon de Stremio y en OpenSubtitles.com: mejor el del addon (no gasta cupo).
             .let { all ->
                 val viaAddon = all.filter { it.provider == "OpenSubtitles" }.mapTo(HashSet()) { it.release.lowercase() }
-                all.filterNot { it.provider == "OpenSubtitles.com" && it.release.lowercase() in viaAddon }
+                all.filterNot { it.provider == "OpenSubtitles.com" && !it.hashMatch && it.release.lowercase() in viaAddon }
             }
             .sortedWith(
-                compareBy<ExternalSubtitle> { hasPartMismatch(it.release, query.fileName) }
+                compareByDescending<ExternalSubtitle> { it.hashMatch }
+                    .thenBy { hasPartMismatch(it.release, query.fileName) }
                     .thenByDescending { it.matchScore }
                     .thenBy { it.hearingImpaired },
             )

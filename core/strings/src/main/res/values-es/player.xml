@@ -72,6 +72,8 @@
     <string name="player_sync_manual">Ajuste manual: %1$s</string>
     <string name="player_queue_source">Fuente %1$d de %2$d · </string>
     <string name="player_resume_from">Reanudando desde %1$s</string>
+    <string name="player_subtitles_same_file">Subtítulos de este mismo archivo (van a tiempo): %1$s</string>
+    <string name="player_same_file_in_sync">mismo archivo: va a tiempo</string>
     <string name="player_subtitles_attached">Subtítulos añadidos: %1$s</string>
     <string name="player_subtitles_added">Subtítulos añadidos: %1$s · sincronizando…</string>
     <string name="player_subtitles_synced">Subtítulos sincronizados automáticamente: %1$s</string>

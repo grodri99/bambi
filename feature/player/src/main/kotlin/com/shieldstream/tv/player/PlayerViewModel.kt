@@ -304,6 +304,7 @@ class PlayerViewModel @Inject constructor(
         },
         rememberedExternal = { seriesMemoryKey()?.let(trackMemory::externalSubtitle) },
         speechReader = PlayerSpeechReader(media3Factory.context, media3Factory.dataSourceFactory),
+        videoHash = { url -> OpenSubtitlesHash.read(media3Factory.dataSourceFactory, url) },
         forceAudioSync = {
             val ctx = media3Factory.context
             ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 &&

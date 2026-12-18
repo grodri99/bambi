@@ -74,7 +74,15 @@ class OpenSubtitlesProvider @Inject constructor(
         } else {
             "movie" to imdb
         }
-        val extra = query.fileName?.let { "/filename=" + URLEncoder.encode(it, "UTF-8") }.orEmpty()
+        // Como Stremio: nombre, huella y tamaño del archivo (el addon pone delante los que coinciden).
+        val extras = buildList {
+            query.fileName?.let { add("filename=" + URLEncoder.encode(it, "UTF-8")) }
+            if (query.videoHash != null && query.videoSize != null) {
+                add("videoHash=${query.videoHash}")
+                add("videoSize=${query.videoSize}")
+            }
+        }
+        val extra = if (extras.isEmpty()) "" else "/" + extras.joinToString("&")
         val request = Request.Builder()
             .url("$BASE/subtitles/$type/$id$extra.json")
             .header("User-Agent", USER_AGENT)
@@ -343,6 +351,7 @@ internal data class OsComAttributes(
     val language: String = "",
     val release: String = "",
     val hearing_impaired: Boolean = false,
+    val moviehash_match: Boolean = false,
     val files: List<OsComFile> = emptyList(),
 )
 
@@ -379,6 +388,7 @@ class OpenSubtitlesComProvider @Inject constructor(
                     language = query.language,
                     hearingImpaired = item.attributes.hearing_impaired,
                     downloadUrl = "$SCHEME${file.file_id}",
+                    hashMatch = item.attributes.moviehash_match,
                 )
             }
     }
@@ -389,6 +399,8 @@ class OpenSubtitlesComProvider @Inject constructor(
         val url = "$API/subtitles".toHttpUrl().newBuilder()
             .addQueryParameter("languages", query.language)
             .apply {
+                // Con la huella, OpenSubtitles marca los subtítulos hechos para este mismo archivo (moviehash_match).
+                query.videoHash?.let { addQueryParameter("moviehash", it) }
                 if (media.type == MediaType.TV && media.season != null && media.episode != null) {
                     if (imdb != null) addQueryParameter("parent_imdb_id", imdb) else addQueryParameter("query", media.originalTitle ?: media.title)
                     addQueryParameter("season_number", media.season.toString())
