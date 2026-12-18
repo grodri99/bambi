@@ -8,7 +8,8 @@
 Catálogo de TMDB, fuentes de Torrentio y compañía, reproducción a máxima calidad a través de Real-Debrid
 y una interfaz pensada para el mando: perfiles, "Seguir viendo" sincronizado con Trakt, 4K HDR10 y Dolby Vision.
 
-**Mac:** hay una versión de escritorio en [`mac/`](mac); mira la [guía para macOS](docs/MAC.md).
+**Mac:** hay una versión de escritorio en [`mac/`](mac), hecha por [raulfdeztdo](https://github.com/raulfdeztdo); mira la
+[guía para macOS](docs/MAC.md).
 
 ![Android TV](https://img.shields.io/badge/Android%20TV-NVIDIA%20Shield-76B900?logo=nvidia&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.1-7F52FF?logo=kotlin&logoColor=white)
@@ -398,6 +399,9 @@ flowchart LR
 - Subtítulos: **OpenSubtitles**, **Podnapisi**, **SubDL**.
 - Muchas funciones de la 1.0.7 vienen de **[Franklix](https://github.com/javiermolinar/franklix)** (GPL-3.0),
   el fork de Bambi de Javier Molina.
+- Colaboradores: **[raulfdeztdo](https://github.com/raulfdeztdo)** (versión de escritorio para macOS),
+  **[jchicano](https://github.com/jchicano)** (búsqueda por voz y tráiler de portada) y
+  **[uxio90](https://github.com/uxio90)** (arreglo de AllDebrid). ¡Gracias!
 - Reproducción: **[AndroidX Media3](https://github.com/androidx/media)** y **[dav1d](https://code.videolan.org/videolan/dav1d)**.
   El lector de MKV tolerante es una copia modificada de `MatroskaExtractor` de Media3 (Apache 2.0).
 
