@@ -163,8 +163,18 @@ fun SearchScreen(
             viewModel.setQuery(spoken)
         }
     }
-    fun startVoiceSearch() {
+    fun launchRecognizer() {
         runCatching { speechRecognition.launch(speechRecognizerIntent(voicePrompt)) }
+    }
+    // El reconocedor de Google TV exige que quien lo abre tenga permiso de micrófono: se pide la primera vez.
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchRecognizer()
+    }
+    fun startVoiceSearch() {
+        val granted = context.checkPermission(
+            android.Manifest.permission.RECORD_AUDIO, android.os.Process.myPid(), android.os.Process.myUid(),
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) launchRecognizer() else runCatching { micPermission.launch(android.Manifest.permission.RECORD_AUDIO) }
     }
 
     Row(Modifier.fillMaxSize().background(Color.Black)) {

@@ -195,20 +195,16 @@ class HomeViewModel @Inject constructor(
         if (!infiniteCatalog.value) return
         val filter = loadedFilter ?: return
         val limit = rowItemLimit.value
-        val page = nextRowPage[rowId] ?: catalogRepository.pageableRows(filter, limit)[rowId]?.plus(1) ?: return
+        val page = nextRowPage[rowId] ?: catalogRepository.pageableRows(filter, limit)[rowId]?.plus(1) ?: run {
+            android.util.Log.i("Catalog", "MORE_ROW_SKIPPED row=$rowId (no es paginable)")
+            return
+        }
         if (!loadingMoreRows.add(rowId)) return
         viewModelScope.launch {
             try {
-                runCatching { catalogRepository.loadMoreRow(filter, rowId, page, limit) }
-                    .onSuccess { items ->
-                        nextRowPage[rowId] = page + 1
-                        if (items.isNotEmpty()) {
-                            extraRowItems.update { all ->
-                                all + (rowId to (all[rowId].orEmpty() + items).distinctBy { it.key })
-                            }
-                        }
-                    }
-                    .onFailure { android.util.Log.w("Home", "Más títulos de $rowId (página $page): ${it.message}") }
+                val known = (uiState.value as? HomeUiState.Content)?.rows?.firstOrNull { it.id == rowId }?.items
+                    ?.mapTo(HashSet()) { it.key }.orEmpty()
+                loadMoreRowPages(rowId, page, known, nextRowPage, extraRowItems) { p -> catalogRepository.loadMoreRow(filter, rowId, p, limit) }
             } finally {
                 loadingMoreRows.remove(rowId)
             }
@@ -669,3 +665,36 @@ class HomeViewModel @Inject constructor(
         }
     }
 }
+
+/**
+ * Catálogo infinito: pide la página [firstPage] de una fila y, si no trae nada nuevo (repetidos o títulos aún sin
+ * estrenar que se quitan), sigue con las siguientes hasta [MAX_EMPTY_PAGES]; si no, la fila se quedaría parada al final.
+ */
+internal suspend fun loadMoreRowPages(
+    rowId: String,
+    firstPage: Int,
+    known: Set<String>,
+    nextRowPage: MutableMap<String, Int>,
+    extraRowItems: kotlinx.coroutines.flow.MutableStateFlow<Map<String, List<CatalogItem>>>,
+    load: suspend (page: Int) -> List<CatalogItem>,
+) {
+    var page = firstPage
+    repeat(MAX_EMPTY_PAGES) {
+        val items = runCatching { load(page) }
+            .onFailure { android.util.Log.w("Catalog", "MORE_ROW_FAILED row=$rowId page=$page ${it.message}") }
+            .getOrNull() ?: return
+        nextRowPage[rowId] = page + 1
+        val seen = known + extraRowItems.value[rowId].orEmpty().map { it.key }
+        val fresh = items.filter { it.key !in seen }
+        android.util.Log.i("Catalog", "MORE_ROW row=$rowId page=$page items=${items.size} new=${fresh.size}")
+        if (fresh.isNotEmpty()) {
+            extraRowItems.update { all -> all + (rowId to (all[rowId].orEmpty() + fresh).distinctBy { it.key }) }
+            return
+        }
+        if (items.isEmpty()) return // TMDB no tiene más páginas
+        page++
+    }
+}
+
+private const val MAX_EMPTY_PAGES = 4
+

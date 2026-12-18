@@ -17,8 +17,13 @@
         android:name="android.hardware.touchscreen"
         android:required="false" />
 
-    <!-- Búsqueda por voz: la graba el reconocedor del sistema, la app no pide micrófono.
-         Android 11+ filtra paquetes; sin esto no se ve el reconocedor para mostrar el botón. -->
+    <!-- Búsqueda por voz: la graba el reconocedor del sistema (Google en la tele), pero este comprueba que la app
+         que lo abre tenga permiso de micrófono; sin él cierra al momento sin oír nada. La app no graba nada. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+    <!-- Android 11+ filtra paquetes; sin esto no se ve el reconocedor para mostrar el botón. -->
     <queries>
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />

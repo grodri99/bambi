@@ -103,16 +103,9 @@ class CategoryViewModel @Inject constructor(
         if (!loadingMoreRows.add(rowId)) return
         viewModelScope.launch {
             try {
-                runCatching { catalogRepository.loadMoreRow(filter, rowId, page, 0) }
-                    .onSuccess { items ->
-                        nextRowPage[rowId] = page + 1
-                        if (items.isNotEmpty()) {
-                            extraRowItems.update { all ->
-                                all + (rowId to (all[rowId].orEmpty() + items).distinctBy { it.key })
-                            }
-                        }
-                    }
-                    .onFailure { android.util.Log.w("Category", "Más títulos de $rowId (tanda $page): ${it.message}") }
+                val known = (uiState.value as? HomeUiState.Content)?.rows?.firstOrNull { it.id == rowId }?.items
+                    ?.mapTo(HashSet()) { it.key }.orEmpty()
+                loadMoreRowPages(rowId, page, known, nextRowPage, extraRowItems) { p -> catalogRepository.loadMoreRow(filter, rowId, p, 0) }
             } finally {
                 loadingMoreRows.remove(rowId)
             }
