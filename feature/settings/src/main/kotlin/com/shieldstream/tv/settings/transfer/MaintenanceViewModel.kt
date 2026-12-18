@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil.imageLoader
 import com.shieldstream.tv.domain.BackupRepository
+import com.shieldstream.tv.strings.R as StringsR
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -125,6 +126,7 @@ class MaintenanceViewModel @Inject constructor(
                 }
                 DeviceTransfer.ReceiveResult.WrongCode -> TransferUiState.EnterCode(peer, "", TransferError.WRONG_CODE)
                 DeviceTransfer.ReceiveResult.Expired -> TransferUiState.EnterCode(peer, "", TransferError.EXPIRED)
+                DeviceTransfer.ReceiveResult.Incompatible -> TransferUiState.Failed(context.getString(StringsR.string.settings_transfer_incompatible))
                 is DeviceTransfer.ReceiveResult.Failed -> TransferUiState.Failed(result.message)
             }
         }
