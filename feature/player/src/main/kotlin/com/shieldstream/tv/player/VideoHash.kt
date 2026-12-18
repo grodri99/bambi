@@ -1,7 +1,9 @@
 package com.shieldstream.tv.player
 
 import android.net.Uri
+import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +15,7 @@ import java.nio.ByteOrder
 /** Huella de OpenSubtitles de un archivo: identifica la release exacta, así que sus subtítulos van a tiempo. */
 data class VideoHash(val hash: String, val size: Long)
 
+@OptIn(UnstableApi::class)
 internal object OpenSubtitlesHash {
     const val CHUNK = 64 * 1024
 
