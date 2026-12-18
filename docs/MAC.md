@@ -4,7 +4,7 @@
 
 Decisión: **mpv**. VLC no hizo falta. `brew install mpv` instala `libmpv` en `/opt/homebrew/lib`.
 
-Medición con `bash ./gradlew -p desktop probe -Pmedia=<hdr.mkv> -Psecs=120 -Pout=<carpeta>`
+Medición con `bash ./gradlew -p mac probe -Pmedia=<hdr.mkv> -Psecs=120 -Pout=<carpeta>`
 (`EngineProbe`): HEVC 10 bits, 3840x2160, 24 fps, BT.2020/PQ, `hwdec=videotoolbox`
 (confirmado `hwdec-current=videotoolbox`), renderizado a 2560x1440, Mac de 8 núcleos y 8 GB.
 
@@ -26,42 +26,76 @@ Notas de afinado:
 - El vídeo de prueba es sintético (`testsrc2` etiquetado PQ): el color se juzgó por saturación,
   no contra una película real.
 
-## Requisitos
+## Instalar una versión publicada
 
-- macOS en Apple Silicon (probado en un Mac de 8 núcleos y 8 GB), JDK 17 y `brew install mpv`.
-  Sin mpv la app lo explica y muestra `brew install mpv`.
-- Una app de Trakt propia y las claves de TMDB/Real-Debrid, que se escriben dentro de Bambi.
+Las versiones para Mac se publican en las releases de GitHub con la etiqueta `mac-X.Y.Z` (fichero
+`Bambi-Mac-X.Y.Z.zip`). Solo Apple Silicon (M1 o posterior).
 
-## Compilar e instalar
+1. Instala mpv: `brew install mpv` en Terminal. Sin mpv, Bambi abre pero el reproductor explica que falta.
+2. Descomprime el zip y arrastra Bambi a Aplicaciones.
+3. La primera vez macOS la bloquea porque no lleva firma de Apple: ábrela, ve a Ajustes del Sistema → Privacidad y
+   seguridad y pulsa «Abrir igualmente». Hay que repetirlo con cada versión descargada.
 
-```bash
-export JAVA_HOME=<tu JDK 17>
-bash ./gradlew -p desktop createDistributable
-```
+Los datos viven en `~/Library/Application Support/Bambi/`, las cachés en `~/Library/Caches/Bambi/` y las claves en el
+llavero (elemento «Bambi»). Sustituir la app no los toca.
 
-Genera `desktop/build/compose/binaries/main/app/Bambi.app` (identificador `io.github.raulfdeztdo.bambi`,
-`-Xmx1g`, sin firma de Apple). Para instalarla, copia el `.app` a `/Applications`
-(`cp -R desktop/build/compose/binaries/main/app/Bambi.app /Applications/`). La primera vez, clic derecho,
-Abrir (macOS avisa porque no está firmada). Los datos viven en `~/Library/Application Support/Bambi/`,
-las cachés en `~/Library/Caches/Bambi/` y las claves en el llavero (elemento «Bambi»).
+## Actualizaciones
+
+Al abrirse (como mucho cada 6 horas) Bambi mira las releases de `grodri99/bambi` y, si hay una `mac-X.Y.Z` más nueva
+con su zip, la avisa con el mismo diálogo que la tele. «Actualizar» abre la página de la release: se descarga y se
+arrastra a Aplicaciones como la primera vez. No se instala sola porque, sin firma ni notarización de Apple, macOS no
+deja sustituir la app así. También se puede mirar a mano en Ajustes → Actualizaciones.
+
+Las compilaciones locales también avisan (su versión es la de `bambiMacVersion`).
 
 ## Trakt
 
-1. En https://developer.trakt.tv/apps crea una app de tipo «Development» (solo entráis tú y hasta 16 personas que añadas). Como Redirect URI vale cualquier dirección
-   `https://` tuya, por ejemplo `https://github.com/raulfdeztdo/bambi` (Bambi enlaza con un código, no la abre).
-2. Apunta el Client ID y esa misma dirección en `local.properties`, sin espacios ni comentarios detrás del valor:
+**Con una versión publicada no hay que crear nada:** lleva la app de Trakt del proyecto, como el APK de la tele.
+Entra en Administrar perfiles, tu perfil, «Conectar con Trakt», y escribe el código en trakt.tv/activate.
+
+**Si compilas tú la app** no lleva esa app de Trakt, así que necesitas una propia:
+
+1. En https://developer.trakt.tv/apps crea una app (la de tipo «Development» basta: entráis tú y hasta 16 personas).
+   Como Redirect URI vale cualquier dirección `https://`, por ejemplo `https://github.com/grodri99/bambi`.
+2. Pon el Client ID y esa dirección en `~/Library/Application Support/Bambi/local.properties` (con `gradle run`,
+   en `local.properties` de la raíz del proyecto), sin comentarios detrás del valor:
 
 ```properties
 traktClientId=...
-traktRedirectUri=https://github.com/raulfdeztdo/bambi
+traktRedirectUri=https://github.com/grodri99/bambi
 ```
 
-Si Trakt te da también un secreto, es opcional: `traktClientSecret=...` en otra línea.
-Después, reinicia Bambi y entra en Administrar perfiles, tu perfil, «Conectar con Trakt».
+   Si Trakt te da también un secreto, es opcional: `traktClientSecret=...` en otra línea.
+3. Reinicia Bambi y conecta el perfil como arriba.
 
-Con `gradle run` se lee `../local.properties` (la raíz del proyecto). Con `Bambi.app` se lee
-`~/Library/Application Support/Bambi/local.properties` (o la ruta de `-Dbambi.localProperties`).
-Enlaza cada perfil con la misma cuenta de Trakt que en la tele: el progreso va con la cuenta, no con el Client ID.
+Si `local.properties` tiene `traktClientId`, manda sobre la app del proyecto. Enlaza cada perfil con la misma cuenta
+de Trakt que en la tele: el progreso va con la cuenta, no con la app.
+
+## Compilar
+
+Requisitos: Apple Silicon, JDK 17 y `brew install mpv`.
+
+```bash
+export JAVA_HOME=<tu JDK 17>
+bash ./gradlew -p mac createDistributable
+```
+
+Genera `mac/build/compose/binaries/main/app/Bambi.app` (identificador `com.shieldstream.tv.mac`, `-Xmx1g`, firma
+ad hoc). Para instalarla: `cp -R mac/build/compose/binaries/main/app/Bambi.app /Applications/`. Al no venir de
+internet, macOS no la bloquea.
+
+## Publicar una versión (mantenimiento)
+
+1. Sube `bambiMacVersion` en `mac/gradle.properties` y añade su sección `## [X.Y.Z]` en `mac/CHANGELOG.md`
+   (es la nota de la release).
+2. Crea y sube la etiqueta: `git tag mac-X.Y.Z && git push origin mac-X.Y.Z`.
+3. En Actions, ejecuta «Publish Mac release» con esa etiqueta.
+
+El flujo (`.github/workflows/mac-release.yml`, en `macos-14`) comprueba que la etiqueta coincide con la versión,
+pasa las pruebas, compila con las variables `TRAKT_CLIENT_ID` y `TRAKT_REDIRECT_URI` del repositorio (las mismas del
+APK) y publica el zip como **pre-release y nunca como «latest»**: el actualizador de la tele mira «latest» y no debe ver
+la versión de Mac. Opcional en el futuro: con una cuenta de desarrollador de Apple (99 $/año) se podría firmar y
+notarizar, y entonces sí cabría instalar las actualizaciones solas.
 
 ## Atajos
 
@@ -73,7 +107,8 @@ En el reproductor: espacio pausa, ←/→ ±10 s, ↑/↓ volumen, F pantalla co
 - El HDR se ve como SDR (mpv hace tone-mapping de PQ a SDR); no hay HDR real en pantalla.
 - Las descargas no están disponibles.
 - Vídeo 4K 60 fps: se renderiza a 1920 px de ancho, con alrededor de un 3,7 % de fotogramas perdidos en la prueba.
-- Sin firma ni notarización: macOS pedirá confirmar la primera apertura.
+- Sin firma ni notarización: macOS pide «Abrir igualmente» la primera vez y con cada versión descargada.
+- Solo Apple Silicon; mpv se instala aparte con Homebrew.
 
 ## Qué comprobar tú (necesita tus claves)
 
@@ -84,7 +119,7 @@ En el reproductor: espacio pausa, ←/→ ±10 s, ↑/↓ volumen, F pantalla co
 
 ## Archivos copiados que revisar al traer cambios
 
-Estos archivos de `desktop/src/main/kotlin/bambi/desktop/replace/` sustituyen a los originales (que se excluyen
+Estos archivos de `mac/src/main/kotlin/bambi/desktop/replace/` sustituyen a los originales (que se excluyen
 al compilar). Si upstream cambia el original, hay que llevar el cambio a mano:
 `AppRestart.kt`, `CatalogCard.kt`, `DeviceCapabilityDetector.kt`, `DownloadsRepositoryDesktop.kt`,
 `HomePreloader.kt`, `MainScreen.kt`, `PlaybackPolicyProvider.kt`, `SearchScreen.kt`, `SoftBackdrop.kt`,
@@ -94,7 +129,7 @@ al compilar). Si upstream cambia el original, hay que llevar el cambio a mano:
 ## Traer mejoras de upstream
 
 ```bash
-git fetch upstream && git merge upstream/main && bash ./gradlew -p desktop test
+git fetch upstream && git merge upstream/main && bash ./gradlew -p mac test
 ```
 
 `git diff upstream/main -- app core feature` debe salir vacío: nada de eso se toca.
