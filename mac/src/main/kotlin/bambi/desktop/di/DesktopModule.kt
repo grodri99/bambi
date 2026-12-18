@@ -21,6 +21,7 @@ class DesktopModule(
     private val secrets: SecretStore,
     private val credentials: TraktCredentials = TraktCredentials(""),
     private val versionName: String = "dev",
+    private val updateRepo: String = "grodri99/bambi",
 ) {
     @Provides @Singleton @ApplicationContext
     fun provideContext(): Context = context
@@ -32,7 +33,7 @@ class DesktopModule(
     fun provideSelectedContentHolder(): SelectedContentHolder = SelectedContentHolder()
 
     @Provides @Singleton
-    fun provideAppVersion(): AppVersion = AppVersion(name = versionName, isDebug = false, updateRepo = "raulfdeztdo/bambi")
+    fun provideAppVersion(): AppVersion = AppVersion(name = versionName, isDebug = false, updateRepo = updateRepo)
 
     @Provides @Singleton
     fun provideTraktCredentials(): TraktCredentials = credentials
@@ -41,15 +42,16 @@ class DesktopModule(
     fun provideDownloads(impl: DownloadsRepositoryDesktop): DownloadsRepository = impl
 
     companion object {
-        /** Lee traktClientId, traktClientSecret y traktRedirectUri de local.properties; sin archivo, sin Trakt. */
-        fun traktCredentials(localProperties: File): TraktCredentials {
-            val p = Properties()
-            if (localProperties.isFile) localProperties.inputStream().use(p::load)
-            return TraktCredentials(
-                p.getProperty("traktClientId", ""),
-                p.getProperty("traktClientSecret", ""),
-                p.getProperty("traktRedirectUri", "urn:ietf:wg:oauth:2.0:oob"),
-            )
+        /**
+         * La app de Trakt: la propia de local.properties si tiene traktClientId; si no, la que trae la versión publicada
+         * (como el APK de la tele). Sin ninguna, Trakt no está disponible.
+         */
+        fun traktCredentials(localProperties: File, built: Properties = Properties()): TraktCredentials {
+            val own = Properties()
+            if (localProperties.isFile) localProperties.inputStream().use(own::load)
+            val p = if (own.getProperty("traktClientId").isNullOrBlank()) built else own
+            fun get(key: String, default: String = "") = p.getProperty(key)?.trim().orEmpty().ifEmpty { default }
+            return TraktCredentials(get("traktClientId"), get("traktClientSecret"), get("traktRedirectUri", "urn:ietf:wg:oauth:2.0:oob"))
         }
     }
 }

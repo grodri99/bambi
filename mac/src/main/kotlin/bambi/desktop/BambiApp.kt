@@ -75,6 +75,8 @@ fun BambiApp(
     val settings = graph.settings()
     val active by profiles.active.collectAsState()
     LaunchedEffect(active.theme) { AppColors.applyTheme(active.theme) }
+    // Como la tele al arrancar: busca una versión nueva (como mucho cada 6 h) y la avisa con el diálogo de siempre.
+    LaunchedEffect(Unit) { graph.updates().check(manual = false) }
     val lightweight by settings.lightweightUi.collectAsState(initial = settings.lightweightUiEnabled)
     val soft by settings.softBackdrops.collectAsState(initial = settings.softBackdropsEnabled)
     val highRes by settings.highResBackdrops.collectAsState(initial = settings.highResBackdropsEnabled)

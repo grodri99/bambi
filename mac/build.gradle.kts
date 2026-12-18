@@ -112,8 +112,29 @@ val generateResources = tasks.register("generateResources") {
 }
 kotlin.sourceSets["main"].kotlin.srcDir(genKotlin)
 sourceSets["main"].resources.srcDir(genRes)
+
+// Versión, repositorio de actualizaciones y, al publicar, la app de Trakt del proyecto (-PtraktClientId o
+// TRAKT_CLIENT_ID, como el APK de la tele). En una compilación local queda vacía y se usa local.properties.
+val macVersion = providers.gradleProperty("bambiMacVersion").get()
+val buildInfoDir = layout.buildDirectory.dir("generated/bambi/buildinfo")
+val generateBuildInfo = tasks.register("generateBuildInfo") {
+    val values = mapOf(
+        "version" to macVersion,
+        "updateRepo" to providers.gradleProperty("updateRepo").getOrElse("grodri99/bambi"),
+        "traktClientId" to providers.gradleProperty("traktClientId").orElse(providers.environmentVariable("TRAKT_CLIENT_ID")).getOrElse(""),
+        "traktRedirectUri" to providers.gradleProperty("traktRedirectUri").orElse(providers.environmentVariable("TRAKT_REDIRECT_URI")).getOrElse(""),
+    ).mapValues { it.value.trim() }
+    inputs.properties(values)
+    outputs.dir(buildInfoDir)
+    doLast {
+        val f = buildInfoDir.get().file("bambi-build.properties").asFile
+        f.parentFile.mkdirs()
+        f.writeText(values.entries.joinToString("\n", postfix = "\n") { (k, v) -> "$k=$v" })
+    }
+}
+sourceSets["main"].resources.srcDir(buildInfoDir)
 tasks.configureEach { if (name.startsWith("ksp") || name.startsWith("compile")) dependsOn(generateResources, stageCore) }
-tasks.named("processResources") { dependsOn(generateResources) }
+tasks.named("processResources") { dependsOn(generateResources, generateBuildInfo) }
 
 dependencies {
     implementation(compose.desktop.currentOs)
@@ -151,12 +172,12 @@ tasks.test {
     jvmArgs("-Xmx1g")
     // Las pruebas no escriben en ~/Library/Logs/Bambi.
     systemProperty("bambi.logs", layout.buildDirectory.dir("tmp/logs").get().asFile.path)
-    // Capturas de pantallas con datos inventados: ./gradlew -p desktop test --tests '*CapturesTest' -Pcaptures=<carpeta>
+    // Capturas de pantallas con datos inventados: ./gradlew -p mac test --tests '*CapturesTest' -Pcaptures=<carpeta>
     providers.gradleProperty("captures").orNull?.let { systemProperty("bambi.captures", it) }
     providers.gradleProperty("devMedia").orNull?.let { systemProperty("bambi.devMedia", it) }
 }
 
-// Sonda de la decisión mpv/VLC: ./gradlew -p desktop probe -Pmedia=ruta -Psecs=120
+// Sonda de la decisión mpv/VLC: ./gradlew -p mac probe -Pmedia=ruta -Psecs=120
 tasks.register<JavaExec>("probe") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("bambi.desktop.engine.EngineProbeKt")
@@ -174,11 +195,11 @@ compose.desktop {
         jvmArgs("-Xmx1g")
         nativeDistributions {
             packageName = "Bambi"
-            packageVersion = "1.0.0"
+            packageVersion = macVersion
             // El runtime recortado de jpackage pierde módulos que usan JNA, OkHttp (TLS) y JNDI: se incluyen todos.
             includeAllModules = true
             macOS {
-                bundleID = "io.github.raulfdeztdo.bambi"
+                bundleID = "com.shieldstream.tv.mac"
                 iconFile.set(project.file("packaging/icon.icns"))
             }
         }

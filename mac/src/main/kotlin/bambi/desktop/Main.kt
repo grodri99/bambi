@@ -43,7 +43,12 @@ fun createGraph(context: Context, secrets: SecretStore): DesktopGraph {
     val inData = File(context.dataDir, "local.properties")
     val local = System.getProperty("bambi.localProperties")?.let(::File) ?: inData.takeIf { it.exists() } ?: File("../local.properties")
     return DaggerDesktopComponent.builder()
-        .desktopModule(DesktopModule(context, secrets, DesktopModule.traktCredentials(local), context.versionName))
+        .desktopModule(
+            DesktopModule(
+                context, secrets, DesktopModule.traktCredentials(local, bambi.desktop.build.BuildInfo.properties),
+                context.versionName, bambi.desktop.build.BuildInfo.updateRepo,
+            ),
+        )
         .build()
 }
 
@@ -70,7 +75,7 @@ fun main() {
     val winFile = File(dirs.data, "window.txt")
     application {
         var generation by remember { mutableStateOf(0) }
-        val context = remember { Context(dirs.data, dirs.cache).also { it.versionName = System.getProperty("bambi.version") ?: "dev" } }
+        val context = remember { Context(dirs.data, dirs.cache).also { it.versionName = bambi.desktop.build.BuildInfo.version } }
         val secrets = remember {
             if (System.getProperty("bambi.memorySecrets") == "true") InMemorySecretStore() else KeychainSecretStore()
         }
