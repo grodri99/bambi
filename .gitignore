@@ -1,5 +1,7 @@
 # --- Compilación (se regenera) ---
 build/
+# El paquete Kotlin bambi.desktop.build (BuildInfo.kt) es código, no salida de compilación.
+!mac/src/main/kotlin/bambi/desktop/build/
 .gradle/
 .kotlin/
 *.apk
