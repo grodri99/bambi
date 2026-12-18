@@ -179,5 +179,6 @@
     <string name="subtitle_sample">Subtítulo de ejemplo
 Así se verán los subtítulos</string>
     <string name="subtitle_reset">Restablecer</string>
+    <string name="home_listening">Escuchando…</string>
     <string name="home_voice_search">Buscar por voz</string>
 </resources>

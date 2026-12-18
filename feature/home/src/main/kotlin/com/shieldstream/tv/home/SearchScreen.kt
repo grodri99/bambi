@@ -5,7 +5,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.os.Build
+import android.os.Bundle
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -35,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -153,7 +157,9 @@ fun SearchScreen(
 
     // Búsqueda por voz (RecognizerIntent). Si no hay reconocedor, el teclado sigue funcionando igual.
     val context = LocalContext.current
-    val voiceSearchAvailable = remember(context) { isVoiceSearchAvailable(context.packageManager) }
+    val voiceSearchAvailable = remember(context) {
+        isVoiceSearchAvailable(context.packageManager) || SpeechRecognizer.isRecognitionAvailable(context)
+    }
     val voicePrompt = localizedStringResource(StringsR.string.home_voice_search)
     val speechRecognition = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -163,8 +169,32 @@ fun SearchScreen(
             viewModel.setQuery(spoken)
         }
     }
-    fun launchRecognizer() {
+    fun launchSystemVoice() {
         runCatching { speechRecognition.launch(speechRecognizerIntent(voicePrompt)) }
+    }
+    // Voz dentro de Bambi: el reconocedor del sistema escucha y lo dicho va apareciendo en el campo de búsqueda,
+    // sin abrir la pantalla de voz de Google. Si el sistema no ofrece reconocedor, se usa esa pantalla.
+    var listening by remember { mutableStateOf(false) }
+    val recognizer = remember(context) { inAppRecognizer(context) }
+    DisposableEffect(recognizer) { onDispose { runCatching { recognizer?.destroy() } } }
+    fun showSpoken(text: String) {
+        field = TextFieldValue(text, TextRange(text.length))
+        viewModel.setQuery(text)
+    }
+    fun launchRecognizer() {
+        val inApp = recognizer ?: return launchSystemVoice()
+        if (listening) {
+            runCatching { inApp.cancel() }
+            listening = false
+            return
+        }
+        inApp.setRecognitionListener(
+            VoiceListener(
+                onListening = { listening = it },
+                onText = { text -> showSpoken(text) },
+            ),
+        )
+        listening = runCatching { inApp.startListening(speechRecognizerIntent(voicePrompt, partialResults = true)) }.isSuccess
     }
     // El reconocedor de Google TV exige que quien lo abre tenga permiso de micrófono: se pide la primera vez.
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -222,8 +252,8 @@ fun SearchScreen(
                     )
                     if (query.isEmpty()) {
                         Text(
-                            text = localizedStringResource(StringsR.string.home_search),
-                            color = Color.White.copy(alpha = 0.45f),
+                            text = localizedStringResource(if (listening) StringsR.string.home_listening else StringsR.string.home_search),
+                            color = if (listening) Color(0xFFE50914) else Color.White.copy(alpha = 0.45f),
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -236,7 +266,7 @@ fun SearchScreen(
                         Icon(
                             AppIcons.Mic,
                             contentDescription = localizedStringResource(StringsR.string.home_voice_search),
-                            tint = it,
+                            tint = if (listening) Color(0xFFE50914) else it,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -474,12 +504,42 @@ private fun queryRecognizerActivities(packageManager: PackageManager, intent: In
 fun speechRecognizerIntent(
     prompt: String? = null,
     languageTag: String = Lang.locale.toLanguageTag(),
+    partialResults: Boolean = false,
 ): Intent =
     Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
         if (!prompt.isNullOrBlank()) putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
+        if (partialResults) putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
     }
+
+/** Reconocedor dentro de la app (el de Google en la tele); null si el sistema no tiene uno. */
+private fun inAppRecognizer(context: android.content.Context): SpeechRecognizer? =
+    if (SpeechRecognizer.isRecognitionAvailable(context)) runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull() else null
+
+/** Lo que se va oyendo (resultados parciales) y la frase final van al campo de búsqueda. */
+private class VoiceListener(
+    private val onListening: (Boolean) -> Unit,
+    private val onText: (String) -> Unit,
+) : RecognitionListener {
+    override fun onReadyForSpeech(params: Bundle?) = onListening(true)
+    override fun onBeginningOfSpeech() = Unit
+    override fun onRmsChanged(rmsdB: Float) = Unit
+    override fun onBufferReceived(buffer: ByteArray?) = Unit
+    override fun onEndOfSpeech() = Unit
+    override fun onError(error: Int) = onListening(false)
+    override fun onPartialResults(partialResults: Bundle?) {
+        firstText(partialResults)?.let(onText)
+    }
+    override fun onResults(results: Bundle?) {
+        firstText(results)?.let(onText)
+        onListening(false)
+    }
+    override fun onEvent(eventType: Int, params: Bundle?) = Unit
+
+    private fun firstText(bundle: Bundle?): String? =
+        bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull { it.isNotBlank() }?.trim()
+}
 
 /** Texto transcrito (EXTRA_RESULTS, el primero no vacío) -> consulta; cancelado o vacío: null, no se toca la búsqueda. */
 fun spokenQuery(resultCode: Int, data: Intent?): String? {
