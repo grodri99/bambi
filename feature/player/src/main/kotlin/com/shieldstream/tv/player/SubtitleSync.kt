@@ -78,9 +78,9 @@ internal object SubtitleSync {
     private const val MAX_OFFSET_MS = 300_000L
     private const val AUDIO_MAX_OFFSET_MS = 60_000L
     private const val AUDIO_MIN_CORRELATION = 0.5f
-    private const val AUDIO_MIN_RATIO = 1.2f
+    private const val AUDIO_MIN_RATIO = 1.15f
     private const val AUDIO_HALF_MIN_CORRELATION = 0.35f
-    private const val AUDIO_HALF_MIN_RATIO = 1.1f
+    private const val AUDIO_HALF_MIN_SHARE = 0.7f
     private const val AUDIO_HALVES_TOLERANCE_MS = 1_000L
     private const val MIN_WINDOW_MS = 20_000L
     private const val PEAK_EXCLUSION_BINS = 20 // 2 s
@@ -92,6 +92,8 @@ internal object SubtitleSync {
         external: List<SubInterval>,
         isActive: () -> Boolean = { true },
         maxOffsetMs: Long = MAX_OFFSET_MS,
+        centerMs: Long = 0,
+        scales: DoubleArray = SCALES,
     ): SyncResult? {
         val usable = windows.filter { it.endMs - it.startMs >= MIN_WINDOW_MS }
         if (usable.isEmpty() || external.isEmpty()) return null
@@ -100,9 +102,9 @@ internal object SubtitleSync {
         val signals = usable.map { w -> Signal(w.startMs, referenceSignal(refs, w)) }
 
         var best: Candidate? = null
-        for (scale in SCALES) {
+        for (scale in scales) {
             if (!isActive()) return null
-            val c = bestOffset(signals, external, scale, isActive, maxOffsetMs) ?: continue
+            val c = bestOffset(signals, external, scale, isActive, maxOffsetMs, centerMs) ?: continue
             val adjusted = if (scale == 1.0) c.score.toDouble() else c.score * 0.97
             if (best == null || adjusted > best.adjusted) best = c.copy(adjusted = adjusted)
         }
@@ -130,10 +132,16 @@ internal object SubtitleSync {
         val halves = listOf(SubInterval(window.startMs, middle), SubInterval(middle, window.endMs)).map { half ->
             align(speech, listOf(half), external, isActive, AUDIO_MAX_OFFSET_MS)
         }
-        val agree = halves.all { half ->
-            half != null && half.correlation >= AUDIO_HALF_MIN_CORRELATION && half.ratio >= AUDIO_HALF_MIN_RATIO &&
-                half.timing.scale == result.timing.scale &&
-                abs(half.timing.offsetMs - result.timing.offsetMs) <= AUDIO_HALVES_TOLERANCE_MS
+        // En cada mitad, ese desfase tiene que encajar casi tan bien como el mejor de la mitad (en escenas de mucho
+        // diálogo media ventana sola puede tener otro pico parecido, pero no puede encajar mal en el desfase bueno).
+        val agree = halves.zip(listOf(SubInterval(window.startMs, middle), SubInterval(middle, window.endMs))).all { (best, half) ->
+            if (best == null) return@all false
+            val near = align(
+                speech, listOf(half), external, isActive,
+                maxOffsetMs = AUDIO_HALVES_TOLERANCE_MS, centerMs = result.timing.offsetMs,
+                scales = doubleArrayOf(result.timing.scale),
+            ) ?: return@all false
+            near.correlation >= AUDIO_HALF_MIN_CORRELATION && near.correlation >= best.correlation * AUDIO_HALF_MIN_SHARE
         }
         return result.takeIf { agree }
     }
@@ -225,7 +233,9 @@ internal object SubtitleSync {
         scale: Double,
         isActive: () -> Boolean,
         maxOffsetMs: Long = MAX_OFFSET_MS,
+        centerMs: Long = 0,
     ): Candidate? {
+        val centerBins = (centerMs / BIN_MS).toInt()
         val lo = floor(external.minOf { it.startMs } * scale / BIN_MS).toLong() - 1
         val hi = ceil(external.maxOf { it.endMs } * scale / BIN_MS).toLong() + 1
         val size = (hi - lo + 1).toInt()
@@ -244,7 +254,7 @@ internal object SubtitleSync {
         val scores = FloatArray(2 * maxBins + 1)
         for (k in scores.indices) {
             if (k % 256 == 0 && !isActive()) return null
-            val ob = k - maxBins
+            val ob = k - maxBins + centerBins
             var sumX = 0
             var sumRX = 0
             for (s in signals) {
@@ -264,7 +274,7 @@ internal object SubtitleSync {
         var second = -1f
         for (k in scores.indices) if (abs(k - bestK) > PEAK_EXCLUSION_BINS && scores[k] > second) second = scores[k]
         return Candidate(
-            offsetMs = (bestK - maxBins) * BIN_MS,
+            offsetMs = (bestK - maxBins + centerBins) * BIN_MS,
             scale = scale,
             score = scores[bestK],
             second = second,

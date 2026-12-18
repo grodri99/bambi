@@ -287,8 +287,8 @@ internal class VoiceActivityCollector(
 
 /** Tramos de voz a partir de sí/no cada [frameMs]: se unen las pausas cortas y se quitan los ruidos sueltos. */
 internal object SpeechDetector {
-    private const val MAX_GAP_MS = 200L
-    private const val MIN_SEGMENT_MS = 200L
+    private const val MAX_GAP_MS = 300L
+    private const val MIN_SEGMENT_MS = 300L
     private const val MAX_SEGMENT_MS = 8_000L
 
     fun segments(startMs: Long, frameMs: Int, speech: BooleanArray): List<SubInterval> {
