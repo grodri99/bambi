@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_keychain_denied_title">macOS denied access to the keychain</string>
+    <string name="desktop_keychain_denied_body">Your saved keys were not touched or deleted. Bambi cannot read them right now, so it will ask for new ones but will not save them. To fix it: open Keychain Access, find the \"Bambi\" item, and under Access Control allow Bambi; then reopen the app.</string>
+    <string name="desktop_retry">Retry</string>
+    <string name="desktop_player_placeholder">The player is not available yet</string>
+    <string name="desktop_back">Back</string>
+    <string name="desktop_player_fullscreen">Full screen</string>
+    <string name="desktop_player_exit_fullscreen">Exit full screen</string>
+    <string name="desktop_player_volume">Volume</string>
+    <string name="desktop_player_mute">Mute</string>
+    <string name="desktop_player_unmute">Unmute</string>
+    <string name="desktop_player_tracks">Audio and subtitles</string>
+    <string name="desktop_player_audio">Audio</string>
+    <string name="desktop_player_close">Close</string>
+    <string name="desktop_player_play_now">Play now</string>
+    <string name="desktop_player_cancel">Cancel</string>
+    <string name="desktop_player_next_in">Next in %1$d s</string>
+    <string name="desktop_player_loading">Loading…</string>
+    <string name="desktop_player_sync">Sync</string>
+    <string name="desktop_player_error">Could not play this video. Try another source or check your connection.</string>
+    <string name="desktop_player_engine_missing">The player could not start. Check that mpv is installed: open Terminal, run brew install mpv and try again.</string>
+    <string name="desktop_keychain_save_title">Your keys could not be saved</string>
+    <string name="desktop_keychain_save_body">The macOS keychain rejected the save. The keys work for now, but they will be lost when you close Bambi. Enter them again in Settings to retry.</string>
+</resources>
