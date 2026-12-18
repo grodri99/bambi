@@ -14,7 +14,6 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
@@ -78,19 +77,16 @@ class Media3Factory @Inject constructor(
             )
         }
 
-        val defaultLoadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                /* minBufferMs */ policy.minBufferSeconds * 1000,
-                /* maxBufferMs */ policy.maxBufferSeconds * 1000,
-                /* bufferForPlaybackMs */ policy.bufferForPlaybackMs,
-                /* bufferForPlaybackAfterRebufferMs */ policy.bufferForPlaybackAfterRebufferMs,
-            )
-            .setBackBuffer(/* durationMs */ policy.backBufferMs, /* retainAfterEnd */ false)
-            .setTargetBufferBytes(policy.targetBufferBytes)
-            .setPrioritizeTimeOverSizeThresholds(false)
-            .build()
         // MP4 con el audio muy separado del vídeo: margen extra de memoria en vez de pararse cada pocos segundos.
-        val loadControl = OverflowLoadControl(defaultLoadControl, OverflowLoadControl.hardCapFor(policy.targetBufferBytes))
+        val loadControl = OverflowLoadControl(
+            minBufferMs = policy.minBufferSeconds * 1000,
+            maxBufferMs = policy.maxBufferSeconds * 1000,
+            bufferForPlaybackMs = policy.bufferForPlaybackMs,
+            bufferForPlaybackAfterRebufferMs = policy.bufferForPlaybackAfterRebufferMs,
+            targetBufferBytes = policy.targetBufferBytes,
+            backBufferMs = policy.backBufferMs,
+            hardCapBytes = OverflowLoadControl.hardCapFor(policy.targetBufferBytes),
+        )
 
         return ExoPlayer.Builder(context, renderersFactory)
             .setTrackSelector(trackSelector)
