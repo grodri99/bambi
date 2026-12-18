@@ -78,7 +78,7 @@ class Media3Factory @Inject constructor(
             )
         }
 
-        val loadControl = DefaultLoadControl.Builder()
+        val defaultLoadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
                 /* minBufferMs */ policy.minBufferSeconds * 1000,
                 /* maxBufferMs */ policy.maxBufferSeconds * 1000,
@@ -89,6 +89,8 @@ class Media3Factory @Inject constructor(
             .setTargetBufferBytes(policy.targetBufferBytes)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
+        // MP4 con el audio muy separado del vídeo: margen extra de memoria en vez de pararse cada pocos segundos.
+        val loadControl = OverflowLoadControl(defaultLoadControl, OverflowLoadControl.hardCapFor(policy.targetBufferBytes))
 
         return ExoPlayer.Builder(context, renderersFactory)
             .setTrackSelector(trackSelector)
