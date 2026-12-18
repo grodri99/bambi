@@ -315,6 +315,7 @@
     <string name="settings_transfer_receiving">Trayendo la configuración de %1$s…</string>
     <string name="settings_transfer_received">Configuración recibida ✓ Bambi se reinicia…</string>
     <string name="settings_transfer_failed">No se pudo: %1$s</string>
+    <string name="settings_transfer_incompatible">Actualiza Bambi en las dos teles para transferir la configuración de forma segura.</string>
     <string name="settings_external_player">Reproducir en otra app</string>
     <string name="settings_external_player_summary">Bambi busca y prepara la fuente y la abre en el reproductor que elijas (VLC, MX Player, Kodi…). Ahí no hay salto de intro, siguiente episodio ni progreso de Bambi.</string>
     <string name="settings_voice_boost">Realzar voces</string>
