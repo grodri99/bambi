@@ -1,28 +1,34 @@
 # Changelog
 
-## [Sin publicar] - Bambi
+## [1.0.9] - Bambi
 
 - **Por años (#33):** nueva categoría con una fila por cada uno de los últimos años y luego por décadas.
 - **Lo más visto (#17):** filas «Películas/Series más vistas este mes» en Inicio y «Más vistas este mes / de
   siempre» en Películas y Series, con las reproducciones reales de Trakt.
 - **Tráiler en castellano (#8):** el tráiler de España va antes que el latino o el que no dice país.
-- **Sincronía de subtítulos por el audio:** si el vídeo no trae subtítulos propios (o no bastan), el subtítulo externo
-  se cuadra con los momentos en que se habla en la pista de audio que suena. Si la escena no deja claro el desfase
-  (música, poco diálogo), no toca nada.
-- **OpenSubtitles.com:** con API key propia (Ajustes o el móvil); el subtítulo externo elegido se recuerda por serie.
+- **Subtítulos externos al momento:** se ven en cuanto se descargan y la sincronía se ajusta detrás (máx. 40 s). Si el
+  vídeo no trae subtítulos propios, se cuadran con los momentos en que se habla en el audio que suena; si la escena no
+  deja claro el desfase (música, poco diálogo), no se toca nada.
+- **Subtítulos del mismo archivo:** con la huella del vídeo, OpenSubtitles marca los hechos para esa misma release
+  («mismo archivo: va a tiempo»); se eligen primero y no hace falta sincronizar.
+- **OpenSubtitles.com:** con API key propia (Ajustes o el móvil); el subtítulo externo elegido se recuerda por serie;
+  ajuste fino de la sincronía en milisegundos y tamaño del texto de 5 en 5 %.
 - **Puntuar en Trakt:** al acabar una película o serie, una tarjeta discreta en el reproductor para dar estrellas.
 - **Subtítulos en la franja negra (#21):** «Zona de subtítulos → Toda la pantalla» en Apariencia de los subtítulos.
 - **Solo addons de Stremio (#15):** Ajustes → Buscadores de fuentes; sin servicio debrid salen solo enlaces directos.
 - **MediaSession (#22):** el sistema, los mandos y otras apps ven y controlan lo que suena en Bambi.
 - **Addons en casa (#3):** los enlaces stremio:// a una IP local usan http.
-- **Búsqueda por voz (#23):** micrófono en el buscador (PR de jchicano).
+- **Búsqueda por voz (#23):** micrófono en el buscador (PR de jchicano); lo dicho aparece en el propio campo de
+  búsqueda («Escuchando…»). La primera vez pide permiso de micrófono.
+- **Catálogo infinito:** opción en Ajustes (desactivada por defecto) para que las filas de Inicio y Categorías sigan
+  cargando títulos al llegar al final.
 - **Misma fuente en cada capítulo:** la serie empieza el siguiente capítulo con la release del anterior si está lista.
 - **Listas de Trakt:** filas en Inicio y Mi lista, y añadir o quitar desde la ficha (Más → Listas de Trakt).
 - **Audio:** realce de voces, ecualizador, decodificación por software (y cambio automático si falla el audio) y
   audio en castellano 5.1 que salía mudo.
 - **Reproductor externo** (VLC…) con el progreso al volver; **tablets y móviles** con pantalla táctil.
 - **Ajustes:** limpiar caché, pasar la configuración a otro dispositivo, solo lo ya estrenado en portadas.
-- **Fuentes:** cada addon en su propia sección y todas plegadas al abrir; TorBox muestra los días de suscripción y
+- **Fuentes:** los addons de Stremio dentro de «Addon de Stremio», cada uno en su sección, y todas plegadas al abrir; TorBox muestra los días de suscripción y
   cada addon su estado.
 - **Ficha:** Reproducir sigue al capítulo enfocado, la sinopsis se desplaza entera y los tráileres de la portada
   vuelven a verse; la búsqueda encuentra antes lo que empieza por lo escrito («los mi» → Los Minions).
