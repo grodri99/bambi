@@ -145,6 +145,13 @@ internal fun SourcesPanel(
                 .filter { !spanishOnly || it.advertisesSpanishAudio }
         }
     }
+    val noneInSpanish = localizedStringResource(StringsR.string.details_none_in_spanish)
+    // Secciones de addons de Stremio (cada addon con su nombre, o «Addon de Stremio» mientras se buscan).
+    val addonGroups = remember(groups, addonSection) {
+        groups.map { it.first }.filter { name ->
+            name == addonSection || (order.indexOf(name) < 0 && sources.any { it.provider == name } && sources.filter { it.provider == name }.all { it.debrid == name })
+        }.toSet()
+    }
     // Todas las secciones empiezan plegadas: se ve de un vistazo qué buscador tiene qué y se abre la que se quiera.
     var open by remember { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(sources.isNotEmpty()) {
@@ -240,28 +247,58 @@ internal fun SourcesPanel(
                                 }
                             }
                         }
-                        groups.forEachIndexed { index, (name, list) ->
-                            item(key = "h:$name") {
+                        fun noteFor(name: String, list: List<StreamSource>): String? =
+                            unavailable[name].takeIf { list.isEmpty() } ?: noneInSpanish.takeIf { list.isEmpty() && spanishOnly }
+                        // Una sección con su cabecera y, abierta, sus fuentes; [indent] para las de dentro de una carpeta.
+                        fun section(key: String, name: String, list: List<StreamSource>, indent: Boolean, first: Boolean) {
+                            val pad = if (indent) Modifier.padding(start = ADDON_INDENT) else Modifier
+                            item(key = "h:$key") {
                                 ProviderHeader(
                                     name = name,
                                     count = list.size,
                                     cached = list.count { it.isCached },
-                                    expanded = name in open,
-                                    note = unavailable[name].takeIf { list.isEmpty() }
-                                        ?: localizedStringResource(StringsR.string.details_none_in_spanish).takeIf { list.isEmpty() && spanishOnly },
-                                    onClick = { if (list.isNotEmpty()) open = if (name in open) open - name else open + name },
-                                    modifier = if (index == 0 && pick == null) Modifier.focusRequester(firstRequester) else Modifier,
+                                    expanded = key in open,
+                                    note = noteFor(name, list),
+                                    onClick = { if (list.isNotEmpty()) open = if (key in open) open - key else open + key },
+                                    modifier = pad.then(if (first && pick == null) Modifier.focusRequester(firstRequester) else Modifier),
                                 )
                             }
-                            if (name in open) {
-                                items(list, key = { it.id }) { source ->
+                            if (key in open) {
+                                items(list, key = { "$key:${it.id}" }) { source ->
                                     SourceRow(
                                         source = source,
                                         blocked = isBlocked(source),
                                         onClick = { onPick(source) },
                                         onLongClick = { brokenCandidate = source },
+                                        modifier = pad,
                                     )
                                 }
+                            }
+                        }
+                        var addonsShown = false
+                        groups.forEachIndexed { index, (name, list) ->
+                            if (name !in addonGroups) {
+                                section(name, name, list, indent = false, first = index == 0)
+                                return@forEachIndexed
+                            }
+                            // Los addons de Stremio van todos dentro de la carpeta «Addon de Stremio», cada uno con lo suyo.
+                            if (addonsShown) return@forEachIndexed
+                            addonsShown = true
+                            val children = groups.filter { (n, l) -> n in addonGroups && (n != addonSection || l.isNotEmpty()) }
+                            val all = children.flatMap { it.second }
+                            item(key = "h:$ADDONS_KEY") {
+                                ProviderHeader(
+                                    name = addonSection,
+                                    count = all.size,
+                                    cached = all.count { it.isCached },
+                                    expanded = ADDONS_KEY in open,
+                                    note = noteFor(addonSection, all),
+                                    onClick = { if (children.isNotEmpty()) open = if (ADDONS_KEY in open) open - ADDONS_KEY else open + ADDONS_KEY },
+                                    modifier = if (index == 0 && pick == null) Modifier.focusRequester(firstRequester) else Modifier,
+                                )
+                            }
+                            if (ADDONS_KEY in open) {
+                                children.forEach { (child, childList) -> section("addon:$child", child, childList, indent = true, first = false) }
                             }
                         }
                     }
@@ -444,3 +481,6 @@ private fun formatSize(bytes: Long): String {
     val gb = bytes / (1024.0 * 1024.0 * 1024.0)
     return if (gb >= 1) String.format(Locale.US, "%.1f GB", gb) else String.format(Locale.US, "%.0f MB", gb * 1024)
 }
+
+private const val ADDONS_KEY = "addons"
+private val ADDON_INDENT = 20.dp
