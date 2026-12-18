@@ -56,6 +56,8 @@ class VoiceSearchScreenTest {
         object : Statement() {
             override fun evaluate() {
                 val context = ApplicationProvider.getApplicationContext<Context>()
+                // Con el permiso de micrófono ya dado, el botón abre el reconocedor directamente.
+                shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
                 shadowOf(context.packageManager).addActivityIfNotPresent(
                     ComponentName(context, ComponentActivity::class.java),
                 )
