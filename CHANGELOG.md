@@ -6,6 +6,11 @@
 - **Lo más visto (#17):** filas «Películas/Series más vistas este mes» en Inicio y «Más vistas este mes / de
   siempre» en Películas y Series, con las reproducciones reales de Trakt.
 - **Tráiler en castellano (#8):** el tráiler de España va antes que el latino o el que no dice país.
+- **Sincronía de subtítulos por el audio:** si el vídeo no trae subtítulos propios (o no bastan), el subtítulo externo
+  se cuadra con los momentos en que se habla en la pista de audio que suena. Si la escena no deja claro el desfase
+  (música, poco diálogo), no toca nada.
+- **OpenSubtitles.com:** con API key propia (Ajustes o el móvil); el subtítulo externo elegido se recuerda por serie.
+- **Puntuar en Trakt:** al acabar una película o serie, una tarjeta discreta en el reproductor para dar estrellas.
 - **Subtítulos en la franja negra (#21):** «Zona de subtítulos → Toda la pantalla» en Apariencia de los subtítulos.
 - **Solo addons de Stremio (#15):** Ajustes → Buscadores de fuentes; sin servicio debrid salen solo enlaces directos.
 - **MediaSession (#22):** el sistema, los mandos y otras apps ven y controlan lo que suena en Bambi.
