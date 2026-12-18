@@ -65,7 +65,7 @@
     <string name="player_that_source_doesn_t_have_the_episode">That source doesn\'t have the episode: trying another</string>
     <string name="player_subtitle_offset_later">+%1$s s (later)</string>
     <string name="player_subtitle_offset_earlier">−%1$s s (earlier)</string>
-    <string name="player_sync_please_wait">Syncing subtitles, please wait…</string>
+    <string name="player_sync_please_wait">Subtitles on; adjusting the timing…</string>
     <string name="player_sync_reading">Auto-sync: reading the file\'s subtitles (%1$d/%2$d lines)…</string>
     <string name="player_sync_finding">Auto-sync: finding the offset (%1$d lines read)…</string>
     <string name="player_sync_auto">Synced automatically: %1$s</string>

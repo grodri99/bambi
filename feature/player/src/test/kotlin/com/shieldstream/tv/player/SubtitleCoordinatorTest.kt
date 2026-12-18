@@ -32,7 +32,6 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -273,7 +272,7 @@ class SubtitleCoordinatorTest {
     }
 
     @Test
-    fun `retry samples current position and failed replacement preserves active timing`() = runBlocking {
+    fun `retry samples current position and a failed replacement shows the new subtitle unsynced`() = runBlocking {
         val timings = listOf(
             0L to 600L, 2_000L to 2_500L, 4_500L to 5_200L, 8_000L to 8_700L,
             10_000L to 10_500L, 14_000L to 14_800L, 16_000L to 16_500L, 20_000L to 20_700L,
@@ -316,17 +315,17 @@ class SubtitleCoordinatorTest {
             assertEquals(listOf(0L, 1_800_000L), reader.positions)
 
             val previous = coordinator.activeExternal.value
-            val previousTiming = coordinator.subtitleTiming.value
-            val previousStatus = coordinator.syncStatus.value
             reader.failNext = true
             coordinator.download(repository.result)
             withTimeout(5_000) { while (reader.positions.size < 3) delay(25) }
             delay(100)
 
-            assertSame(previous, coordinator.activeExternal.value)
-            assertEquals(previousTiming, coordinator.subtitleTiming.value)
-            assertEquals(previousStatus, coordinator.syncStatus.value)
-            assertEquals(ExternalSubsState.Attached(previous!!.label), coordinator.externalSubs.value)
+            // El nuevo se ve en cuanto se descarga, aunque luego no se pueda sincronizar.
+            val replacement = coordinator.activeExternal.value
+            assertTrue(replacement != null && replacement !== previous)
+            assertEquals(SubtitleTiming(), coordinator.subtitleTiming.value)
+            assertTrue(coordinator.syncStatus.value !is SyncStatus.Auto && coordinator.syncStatus.value !is SyncStatus.Collecting)
+            assertEquals(ExternalSubsState.Attached(replacement!!.label), coordinator.externalSubs.value)
         } finally {
             scope.cancel()
             subtitleFile.delete()

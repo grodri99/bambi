@@ -54,7 +54,7 @@
     <string name="player_embedded_english_subtitles">Subtítulos integrados en inglés</string>
     <string name="player_no_embedded_spanish_subtitles_finding_external_subtitles">Sin subtítulos integrados en español: buscando externos…</string>
     <string name="player_no_embedded_english_subtitles_finding_external_subtitles">Sin subtítulos integrados en inglés: buscando externos…</string>
-    <string name="player_couldn_t_sync_the_subtitles_automatically_audio">No he podido sincronizar solo los subtítulos: Audio y subtítulos › Sincronizar</string>
+    <string name="player_couldn_t_sync_the_subtitles_automatically_audio">No he podido sincronizarlos solo. Si no van a tiempo: Audio y subtítulos › Sincronizar</string>
     <string name="player_subtitles_checked_already_in_sync">Subtítulos comprobados: ya iban sincronizados</string>
     <string name="player_skip_recap">Omitir resumen</string>
     <string name="player_skip_intro">Omitir intro</string>
@@ -65,7 +65,7 @@
     <string name="player_that_source_doesn_t_have_the_episode">Esa fuente no tiene el episodio: probando otra</string>
     <string name="player_subtitle_offset_later">+%1$s s (más tarde)</string>
     <string name="player_subtitle_offset_earlier">−%1$s s (antes)</string>
-    <string name="player_sync_please_wait">Sincronizando subtítulos, espera…</string>
+    <string name="player_sync_please_wait">Subtítulos puestos; ajustando la sincronía…</string>
     <string name="player_sync_reading">Sincronización automática: leyendo los subtítulos del archivo (%1$d/%2$d frases)…</string>
     <string name="player_sync_finding">Sincronización automática: buscando el ajuste (%1$d frases leídas)…</string>
     <string name="player_sync_auto">Sincronizado automáticamente: %1$s</string>
