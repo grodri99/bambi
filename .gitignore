@@ -1,5 +1,7 @@
 # --- Compilación (se regenera) ---
 build/
+# El paquete bambi.desktop.build de la versión de Mac es código, no salida de Gradle.
+!mac/src/**/build/
 .gradle/
 .kotlin/
 *.apk
