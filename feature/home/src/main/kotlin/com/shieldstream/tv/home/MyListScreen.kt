@@ -1,5 +1,6 @@
 package com.shieldstream.tv.home
 
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import androidx.compose.foundation.background
@@ -163,6 +164,28 @@ fun MyListScreen(
                         modifier = if (item.key == lastCardKey) Modifier.focusRequester(cardRequester) else Modifier,
                     )
                 }
+                // Listas personales de Trakt: una sección por lista, en su orden de Trakt. Solo lectura (se editan
+                // en Trakt), así que sin menú de mantener OK.
+                s.traktLists.forEach { section ->
+                    item(key = "trakt_header_${section.id}", span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            section.name,
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            modifier = Modifier.padding(top = if (s.items.isEmpty()) 0.dp else 14.dp),
+                        )
+                    }
+                    items(section.items, key = { "trakt_${section.id}_${it.key}" }) { item ->
+                        val cardKey = "trakt_${section.id}_${item.key}"
+                        PosterCard(
+                            item = item,
+                            onClick = { onItemClick(item) },
+                            onFocused = { lastCardKey = cardKey },
+                            width = 140.dp,
+                            modifier = if (cardKey == lastCardKey) Modifier.focusRequester(cardRequester) else Modifier,
+                        )
+                    }
+                }
             }
         }
         }
@@ -183,7 +206,12 @@ fun MyListScreen(
                     menuItem = null
                     viewModel.remove(item)
                 },
-                onCancel = { menuItem = null },
+                onCancel = {
+                    // El foco vuelve a la tarjeta del menú (#12).
+                    lastCardKey = item.key
+                    cardToRestore = item.key
+                    menuItem = null
+                },
             )
         }
     }

@@ -65,6 +65,10 @@ data class PhonePreferencesDto(
     val lightweightUi: Boolean,
     val experimentalSubtitleSync: Boolean,
     val autoNextEpisode: Boolean,
+    val infiniteCatalog: Boolean = false,
+    val addonsOnlySources: Boolean = false,
+    val onlyReleased: Boolean = true,
+    val autoSoftwareAudio: Boolean = true,
 )
 
 @Serializable
@@ -100,6 +104,11 @@ data class PhoneConfigUpdateDto(
     val lightweightUi: Boolean,
     val experimentalSubtitleSync: Boolean,
     val autoNextEpisode: Boolean,
+    // Null = página antigua que no los envía: se dejan como están.
+    val infiniteCatalog: Boolean? = null,
+    val addonsOnlySources: Boolean? = null,
+    val onlyReleased: Boolean? = null,
+    val autoSoftwareAudio: Boolean? = null,
     val keys: List<PhoneKeyUpdateDto> = emptyList(),
     val addons: List<PhoneAddonUpdateDto> = emptyList(),
     val language: String? = null,
@@ -172,6 +181,10 @@ class PhoneConfigController @Inject constructor(
                 lightweightUi = settings.lightweightUi.first(),
                 experimentalSubtitleSync = settings.experimentalSubtitleSync.first(),
                 autoNextEpisode = settings.autoNextEpisode.first(),
+                infiniteCatalog = settings.infiniteCatalog.first(),
+                addonsOnlySources = settings.addonsOnlySources.first(),
+                onlyReleased = settings.onlyReleased.first(),
+                autoSoftwareAudio = settings.autoSoftwareAudio.first(),
             ),
             addons = addons.mapIndexed { index, addon ->
                 PhoneAddonDto(
@@ -304,6 +317,10 @@ class PhoneConfigController @Inject constructor(
         settings.setLightweightUi(request.lightweightUi)
         settings.setExperimentalSubtitleSync(request.experimentalSubtitleSync)
         settings.setAutoNextEpisode(request.autoNextEpisode)
+        request.infiniteCatalog?.let { settings.setInfiniteCatalog(it) }
+        request.addonsOnlySources?.let { settings.setAddonsOnlySources(it) }
+        request.onlyReleased?.let { settings.setOnlyReleased(it) }
+        request.autoSoftwareAudio?.let { settings.setAutoSoftwareAudio(it) }
         if (setupChanges != null) {
             val (language, audio, subtitles) = setupChanges
             if (language != null) {

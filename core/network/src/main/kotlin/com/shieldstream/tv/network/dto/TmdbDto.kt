@@ -71,6 +71,8 @@ data class TmdbReleaseCountryDto(
 data class TmdbReleaseDateDto(
     val certification: String = "",
     val type: Int = 0,
+    /** ISO 8601 ("2026-12-17T00:00:00.000Z"). */
+    val release_date: String = "",
 )
 
 @Serializable
@@ -233,6 +235,7 @@ data class TmdbVideoDto(
     val type: String = "",
     val official: Boolean = false,
     val iso_639_1: String? = null,
+    val iso_3166_1: String? = null,
     val name: String = "",
 )
 

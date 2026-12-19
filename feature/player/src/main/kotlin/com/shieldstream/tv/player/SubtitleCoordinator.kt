@@ -13,6 +13,7 @@ import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleParser
 import com.shieldstream.tv.domain.SubtitleRepository
 import com.shieldstream.tv.model.ExternalSubtitle
+import com.shieldstream.tv.model.ExternalSubtitleMemory
 import com.shieldstream.tv.model.PlaybackMedia
 import com.shieldstream.tv.model.SubtitlePreference
 import com.shieldstream.tv.model.SubtitleQuery
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import kotlin.math.abs
 
@@ -63,7 +65,23 @@ internal class SubtitleCoordinator(
     private val preferredSubtitle: () -> String? = { null },
     /** El usuario apagó los subtítulos para este título. */
     private val subtitlesOff: () -> Boolean = { false },
+    /** Subtítulo externo elegido a mano en esta serie ([ExternalSubtitleMemory]); se repite en cada capítulo. */
+    private val rememberedExternal: () -> String? = { null },
+    /** Cuando el vídeo no trae subtítulos (o no bastan): cuándo se habla en el audio. Null = solo los del vídeo. */
+    private val speechReader: SpeechReferenceReader? = null,
+    /** Solo pruebas en builds debug: saltarse los subtítulos del vídeo para probar la sincronía por audio. */
+    private val forceAudioSync: () -> Boolean = { false },
+    /** Huella del archivo para buscar subtítulos hechos para él (van a tiempo sin sincronizar). */
+    private val videoHash: suspend (url: String) -> VideoHash? = { null },
 ) {
+    private var cachedHash: Pair<String, VideoHash?>? = null
+
+    private suspend fun hashFor(url: String?): VideoHash? {
+        if (url == null) return null
+        cachedHash?.takeIf { it.first == url }?.let { return it.second }
+        return videoHash(url).also { cachedHash = url to it }
+    }
+
     private val _externalSubs = MutableStateFlow<ExternalSubsState>(ExternalSubsState.Idle)
     val externalSubs: StateFlow<ExternalSubsState> = _externalSubs.asStateFlow()
 
@@ -86,6 +104,10 @@ internal class SubtitleCoordinator(
     private data class PendingCandidate(
         val item: ExternalSubtitle,
         val active: ActiveExternalSubtitle,
+        /** Recién descargado: ya se ve, y si no se sincroniza se queda tal cual (sin desfase). */
+        val fresh: Boolean = false,
+        /** Cómo estaba la sincronía antes de reintentar, para dejarla igual si el reintento no sale. */
+        val previousStatus: SyncStatus = SyncStatus.Off,
     )
 
     private var pendingCandidate: PendingCandidate? = null
@@ -114,7 +136,7 @@ internal class SubtitleCoordinator(
         if (active == null) subtitleDefaultHandled = false
     }
 
-    fun search(language: String, automatic: Boolean = false) {
+    fun search(language: String, automatic: Boolean = false, remembered: String? = null) {
         if (!automatic) subtitleDefaultHandled = true
         val query = buildQuery(language) ?: run {
             _externalSubs.value = ExternalSubsState.Error(language, texts.get(StringsR.string.player_unknown_what_s_playing))
@@ -125,17 +147,29 @@ internal class SubtitleCoordinator(
         _externalSubs.value = ExternalSubsState.Searching(language)
         Log.i(TAG, "SUBTITLE_SEARCH_START automatic=$automatic language=$language ${queryContext(query)}")
         subsJob = scope.launch {
-            runCatching { subtitles.search(query) }
+            val hash = hashFor(sourceUrl())
+            if (generation != operationGeneration) return@launch
+            val hashedQuery = hash?.let { query.copy(videoHash = it.hash, videoSize = it.size) } ?: query
+            runCatching { subtitles.search(hashedQuery) }
                 .onSuccess { items ->
                     if (generation != operationGeneration) return@onSuccess
-                    Log.i(TAG, "SUBTITLE_SEARCH_RESULT total=${items.size} providers=${items.groupingBy { it.provider }.eachCount()}")
+                    Log.i(
+                        TAG,
+                        "SUBTITLE_SEARCH_RESULT total=${items.size} providers=${items.groupingBy { it.provider }.eachCount()} " +
+                            "hashed=${hash != null} sameFile=${items.count { it.hashMatch }}",
+                    )
                     if (items.isEmpty()) {
                         _externalSubs.value = ExternalSubsState.Results(language, items)
                         if (automatic) notify(texts.get(StringsR.string.player_no_external_subtitles_found_in_this_language))
                     } else if (automatic) {
+                        // Con un subtítulo recordado de la serie, primero el del mismo grupo de release y proveedor.
+                        // Primero uno hecho para este mismo archivo; si no, el del grupo de release recordado.
                         val best = items.sortedWith(
-                            compareByDescending<ExternalSubtitle> { it.matchScore }.thenBy { it.hearingImpaired },
+                            compareByDescending<ExternalSubtitle> { it.hashMatch }.thenByDescending { item ->
+                                remembered?.let { ExternalSubtitleMemory.score(item, it) } ?: 0
+                            }.thenByDescending { it.matchScore }.thenBy { it.hearingImpaired },
                         ).first()
+                        if (remembered != null) Log.i(TAG, "SUBTITLE_REMEMBERED ${externalContext(best)}")
                         downloadAndSync(best, query)
                     } else {
                         _externalSubs.value = ExternalSubsState.Results(language, items)
@@ -176,10 +210,24 @@ internal class SubtitleCoordinator(
                     val candidate = PendingCandidate(
                         item = item,
                         active = ActiveExternalSubtitle(file.label, segments, SubtitleSync.intervalsOf(segments)),
+                        fresh = true,
                     )
                     pendingCandidate = candidate
                     Log.i(TAG, "SUBTITLE_DOWNLOAD_SUCCESS ${externalContext(item)}")
-                    if (experimentalSyncEnabled) startSync(candidate) else attachWithoutSync(candidate)
+                    if (item.hashMatch) {
+                        // Hecho para este mismo archivo: va a tiempo tal cual, no hay nada que calcular.
+                        Log.i(TAG, "SUBTITLE_SAME_FILE ${externalContext(item)}")
+                        show(candidate)
+                        pendingCandidate = null
+                        _syncStatus.value = SyncStatus.Auto(SubtitleTiming())
+                        notify(texts.get(StringsR.string.player_subtitles_same_file, candidate.active.label))
+                    } else if (experimentalSyncEnabled) {
+                        // El subtítulo se ve ya; la sincronía se calcula detrás y, si sale, se ajusta sola.
+                        show(candidate)
+                        startSync(candidate)
+                    } else {
+                        attachWithoutSync(candidate)
+                    }
                 }
                 .onFailure { e ->
                     if (e is CancellationException) throw e
@@ -227,7 +275,7 @@ internal class SubtitleCoordinator(
         if (!experimentalSyncEnabled) return
         val active = _activeExternal.value ?: return
         val item = currentExternal ?: return
-        startSync(PendingCandidate(item, active), forceFresh = true)
+        startSync(PendingCandidate(item, active, previousStatus = _syncStatus.value), forceFresh = true)
     }
 
     fun onPlayerReady(player: Player, tracks: Tracks) = applySubtitlePreference(player, tracks)
@@ -235,41 +283,113 @@ internal class SubtitleCoordinator(
     fun onTracksChanged(player: Player, tracks: Tracks) = applySubtitlePreference(player, tracks)
 
     private fun startSync(candidate: PendingCandidate, forceFresh: Boolean = false) {
-        val ext = candidate.active
         syncJob?.cancel()
         val generation = ++operationGeneration
         pendingCandidate = candidate
-        if (_activeExternal.value == null) _syncStatus.value = SyncStatus.Collecting(0)
+        _syncStatus.value = SyncStatus.Collecting(0)
         notify(texts.get(StringsR.string.player_sync_please_wait))
         syncJob = scope.launch {
-            when (val referenceResult = readReference(generation, forceFresh)) {
-                null -> if (generation == operationGeneration) failCandidate(candidate, SyncStatus.Unsure)
-                is ReferenceReadResult.Failure -> if (generation == operationGeneration) {
-                    failCandidate(candidate, SyncStatus.ReferenceError(referenceResult.failure))
-                }
-                is ReferenceReadResult.Success -> {
-                    if (generation != operationGeneration) return@launch
-                    val reference = referenceResult.reference
-                    val refs = reference.intervals
-                    val windows = listOf(reference.sampledWindow)
-                    Log.i(
-                        TAG,
-                        "SYNC_INPUT refs=${refs.size} window=${reference.sampledWindow.startMs}-${reference.sampledWindow.endMs} " +
-                            "track=${reference.track} external=${ext.intervals.size}",
-                    )
-                    val result = withContext(Dispatchers.Default) {
-                        SubtitleSync.align(refs, windows, ext.intervals, isActive = { isActive })
-                    }
-                    if (generation != operationGeneration) return@launch
-                    Log.i(TAG, "SYNC_RESULT ${externalContext(candidate.item)} result=$result")
-                    if (result != null && SubtitleSync.shouldAutoApply(refs, reference.sampledWindow, ext.intervals, result)) {
-                        commitCandidate(candidate, result.timing)
-                    } else {
-                        failCandidate(candidate, SyncStatus.Unsure)
-                    }
-                }
+            // Con un tope: pasado [SYNC_BUDGET_MS] se deja el subtítulo como está en vez de tener esperando.
+            val finished = withTimeoutOrNull(SYNC_BUDGET_MS) { runSync(candidate, generation, forceFresh) }
+            if (finished == null && generation == operationGeneration) {
+                Log.i(TAG, "SYNC_BUDGET_EXCEEDED ${externalContext(candidate.item)}")
+                failCandidate(candidate, SyncStatus.Unsure)
             }
         }
+    }
+
+    private suspend fun runSync(candidate: PendingCandidate, generation: Long, forceFresh: Boolean) {
+        // 1.º, los subtítulos del propio vídeo (exactos cuando los hay); si no los trae o no bastan, el audio.
+        val hasEmbeddedText = player()?.currentTracks?.groups?.any { it.type == C.TRACK_TYPE_TEXT } == true
+        var failure: SyncStatus = SyncStatus.Unsure
+        // Sin lector de audio (tests) siempre se intenta con los subtítulos del vídeo, como antes.
+        if ((hasEmbeddedText && !forceAudioSync()) || speechReader == null) {
+            when (val embedded = syncWithEmbedded(candidate, generation, forceFresh)) {
+                is EmbeddedSyncOutcome.Synced -> {
+                    if (generation == operationGeneration) commitCandidate(candidate, embedded.timing)
+                    return
+                }
+                is EmbeddedSyncOutcome.Failed -> failure = embedded.status
+                EmbeddedSyncOutcome.Cancelled -> return
+            }
+        } else {
+            Log.i(TAG, "SYNC_NO_EMBEDDED_TEXT: directamente por el audio")
+        }
+        if (generation != operationGeneration) return
+        val audioTiming = syncWithAudio(candidate, generation)
+        if (generation != operationGeneration) return
+        if (audioTiming != null) {
+            Log.i(TAG, "SYNC_BY_AUDIO ${externalContext(candidate.item)} offset=${audioTiming.offsetMs}")
+            commitCandidate(candidate, audioTiming)
+        } else {
+            failCandidate(candidate, failure)
+        }
+    }
+
+    private sealed interface EmbeddedSyncOutcome {
+        data class Synced(val timing: SubtitleTiming) : EmbeddedSyncOutcome
+        data class Failed(val status: SyncStatus) : EmbeddedSyncOutcome
+        data object Cancelled : EmbeddedSyncOutcome
+    }
+
+    /** Con las frases de los subtítulos que trae el vídeo; si 20 no bastan, una segunda lectura más larga. */
+    private suspend fun syncWithEmbedded(candidate: PendingCandidate, generation: Long, forceFresh: Boolean): EmbeddedSyncOutcome {
+        val referenceResult = readReference(generation, forceFresh)
+        if (generation != operationGeneration) return EmbeddedSyncOutcome.Cancelled
+        return when (referenceResult) {
+            null -> EmbeddedSyncOutcome.Failed(SyncStatus.Unsure)
+            is ReferenceReadResult.Failure -> EmbeddedSyncOutcome.Failed(SyncStatus.ReferenceError(referenceResult.failure))
+            is ReferenceReadResult.Success -> {
+                var timing = alignWith(referenceResult.reference, candidate)
+                // Con pocas frases del vídeo (20, menos de un minuto) una versión distinta del subtítulo no se
+                // reconoce: antes de rendirse se lee un trozo más largo y se compara otra vez.
+                if (timing == null && referenceResult.reference.intervals.size < EXTENDED_REFERENCE_CUES) {
+                    val url = sourceUrl()
+                    val position = player()?.currentPosition ?: 0L
+                    val more = url?.let { referenceReader.readMore(it, position, EXTENDED_REFERENCE_CUES) }
+                    if (generation != operationGeneration) return EmbeddedSyncOutcome.Cancelled
+                    if (more is ReferenceReadResult.Success) {
+                        if (url != null) cachedReference = url to more
+                        timing = alignWith(more.reference, candidate)
+                    }
+                }
+                if (generation != operationGeneration) return EmbeddedSyncOutcome.Cancelled
+                timing?.let { EmbeddedSyncOutcome.Synced(it) } ?: EmbeddedSyncOutcome.Failed(SyncStatus.Unsure)
+            }
+        }
+    }
+
+    /** Con los momentos en que se habla en el audio del vídeo; null si no sale nada fiable. */
+    private suspend fun syncWithAudio(candidate: PendingCandidate, generation: Long): SubtitleTiming? {
+        val reader = speechReader ?: return null
+        val url = sourceUrl() ?: return null
+        // La misma pista de audio que se oye: en un vídeo con doblaje y versión original cada una tiene sus tiempos.
+        val audioLanguage = player()?.currentTracks?.groups
+            ?.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+            ?.let { group -> (0 until group.length).firstOrNull { group.isTrackSelected(it) }?.let { group.getTrackFormat(it).language } }
+        val speech = reader.read(url, player()?.currentPosition ?: 0L, audioLanguage) ?: return null
+        if (generation != operationGeneration) return null
+        val result = withContext(Dispatchers.Default) {
+            SubtitleSync.alignAudio(speech.intervals, speech.sampledWindow, candidate.active.intervals, isActive = { isActive })
+        }
+        Log.i(TAG, "SYNC_AUDIO_RESULT ${externalContext(candidate.item)} result=$result")
+        return result?.timing
+    }
+
+    /** Desfase del subtítulo externo respecto a las frases del vídeo; null si no hay uno fiable. */
+    private suspend fun alignWith(reference: EmbeddedReference, candidate: PendingCandidate): SubtitleTiming? {
+        val ext = candidate.active
+        val refs = reference.intervals
+        Log.i(
+            TAG,
+            "SYNC_INPUT refs=${refs.size} window=${reference.sampledWindow.startMs}-${reference.sampledWindow.endMs} " +
+                "track=${reference.track} external=${ext.intervals.size}",
+        )
+        val result = withContext(Dispatchers.Default) {
+            SubtitleSync.align(refs, listOf(reference.sampledWindow), ext.intervals, isActive = { isActive })
+        }
+        Log.i(TAG, "SYNC_RESULT ${externalContext(candidate.item)} result=$result")
+        return result?.takeIf { SubtitleSync.shouldAutoApply(refs, reference.sampledWindow, ext.intervals, it) }?.timing
     }
 
     private suspend fun readReference(generation: Long, forceFresh: Boolean): ReferenceReadResult? {
@@ -309,6 +429,14 @@ internal class SubtitleCoordinator(
         )
     }
 
+    /** Pone el subtítulo descargado en pantalla ya, sin desfase, mientras se calcula la sincronía. */
+    private fun show(candidate: PendingCandidate) {
+        currentExternal = candidate.item
+        _activeExternal.value = candidate.active
+        _subtitleTiming.value = SubtitleTiming()
+        _externalSubs.value = ExternalSubsState.Attached(candidate.active.label)
+    }
+
     private fun attachWithoutSync(candidate: PendingCandidate) {
         pendingCandidate = null
         currentExternal = candidate.item
@@ -321,17 +449,10 @@ internal class SubtitleCoordinator(
 
     private fun failCandidate(candidate: PendingCandidate, status: SyncStatus) {
         pendingCandidate = null
-        val previous = _activeExternal.value
-        if (previous != null) {
-            _externalSubs.value = ExternalSubsState.Attached(previous.label)
-            notifyFailure(status)
-            return
-        }
-        currentExternal = candidate.item
-        _activeExternal.value = candidate.active
-        _subtitleTiming.value = SubtitleTiming()
-        _syncStatus.value = status
-        _externalSubs.value = ExternalSubsState.Attached(candidate.active.label)
+        // El subtítulo ya se está viendo: se queda como está (recién puesto, sin desfase; en un reintento, con el
+        // ajuste que tenía).
+        _syncStatus.value = if (candidate.fresh) status else candidate.previousStatus
+        _activeExternal.value?.let { _externalSubs.value = ExternalSubsState.Attached(it.label) }
         notifyFailure(status)
     }
 
@@ -384,6 +505,19 @@ internal class SubtitleCoordinator(
                 .clearOverridesOfType(C.TRACK_TYPE_TEXT)
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                 .build()
+            return
+        }
+        // Un externo elegido a mano en el capítulo anterior manda sobre las pistas del vídeo.
+        val rememberedExternalSignature = rememberedExternal()
+        val rememberedExternalLanguage = rememberedExternalSignature?.let(ExternalSubtitleMemory::language)
+        if (rememberedExternalLanguage != null) {
+            subtitleDefaultHandled = true
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .build()
+            notify(texts.get(StringsR.string.player_finding_remembered_external_subtitle))
+            search(rememberedExternalLanguage, automatic = true, remembered = rememberedExternalSignature)
             return
         }
         val remembered = preferredSubtitle()
@@ -461,5 +595,8 @@ internal class SubtitleCoordinator(
 
     private companion object {
         const val TAG = "SubSync"
+        /** Frases del vídeo de la segunda lectura, cuando la primera no basta. */
+        const val EXTENDED_REFERENCE_CUES = 60
+        const val SYNC_BUDGET_MS = 40_000L
     }
 }

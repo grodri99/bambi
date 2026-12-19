@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="player_sync_subtitles">Sincronizar subtítulos</string>
-    <string name="player_0_1_s_1_s_ok_auto">◀ ▶  ±0,1 s     ▼ ▲  ±1 s     OK  sincronizar automáticamente     Atrás  cerrar</string>
+    <string name="player_0_1_s_1_s_ok_auto">◀ ▶  ±50 ms     ▼ ▲  ±1 s     OK  sincronizar automáticamente     Atrás  cerrar</string>
     <string name="player_next_episode">Siguiente episodio</string>
     <string name="player_pause">Pausa</string>
     <string name="player_play">Reproducir</string>
@@ -21,7 +21,7 @@
     <string name="player_sdh">para sordos</string>
     <string name="player_matches_your_release">coincide con tu versión</string>
     <string name="player_external_subtitles_6520c3">Subtítulos externos ›</string>
-    <string name="player_search_opensubtitles_podnapisi_and_subdl">Buscar en OpenSubtitles, Podnapisi y SubDL</string>
+    <string name="player_search_opensubtitles_podnapisi_and_subdl">Buscar en OpenSubtitles y SubDL</string>
     <string name="player_this_file_has_no_english_subtitles_search">Este archivo no trae subtítulos en español: búscalos aquí</string>
     <string name="player_off">Desactivados</string>
     <string name="player_forced"> (forzados)</string>
@@ -54,7 +54,7 @@
     <string name="player_embedded_english_subtitles">Subtítulos integrados en inglés</string>
     <string name="player_no_embedded_spanish_subtitles_finding_external_subtitles">Sin subtítulos integrados en español: buscando externos…</string>
     <string name="player_no_embedded_english_subtitles_finding_external_subtitles">Sin subtítulos integrados en inglés: buscando externos…</string>
-    <string name="player_couldn_t_sync_the_subtitles_automatically_audio">No he podido sincronizar solo los subtítulos: Audio y subtítulos › Sincronizar</string>
+    <string name="player_couldn_t_sync_the_subtitles_automatically_audio">No he podido sincronizarlos solo. Si no van a tiempo: Audio y subtítulos › Sincronizar</string>
     <string name="player_subtitles_checked_already_in_sync">Subtítulos comprobados: ya iban sincronizados</string>
     <string name="player_skip_recap">Omitir resumen</string>
     <string name="player_skip_intro">Omitir intro</string>
@@ -65,13 +65,15 @@
     <string name="player_that_source_doesn_t_have_the_episode">Esa fuente no tiene el episodio: probando otra</string>
     <string name="player_subtitle_offset_later">+%1$s s (más tarde)</string>
     <string name="player_subtitle_offset_earlier">−%1$s s (antes)</string>
-    <string name="player_sync_please_wait">Sincronizando subtítulos, espera…</string>
+    <string name="player_sync_please_wait">Subtítulos puestos; ajustando la sincronía…</string>
     <string name="player_sync_reading">Sincronización automática: leyendo los subtítulos del archivo (%1$d/%2$d frases)…</string>
     <string name="player_sync_finding">Sincronización automática: buscando el ajuste (%1$d frases leídas)…</string>
     <string name="player_sync_auto">Sincronizado automáticamente: %1$s</string>
     <string name="player_sync_manual">Ajuste manual: %1$s</string>
     <string name="player_queue_source">Fuente %1$d de %2$d · </string>
     <string name="player_resume_from">Reanudando desde %1$s</string>
+    <string name="player_subtitles_same_file">Subtítulos de este mismo archivo (van a tiempo): %1$s</string>
+    <string name="player_same_file_in_sync">mismo archivo: va a tiempo</string>
     <string name="player_subtitles_attached">Subtítulos añadidos: %1$s</string>
     <string name="player_subtitles_added">Subtítulos añadidos: %1$s · sincronizando…</string>
     <string name="player_subtitles_synced">Subtítulos sincronizados automáticamente: %1$s</string>
@@ -101,4 +103,11 @@
     <string name="player_video_fit_original">Original (con bandas negras)</string>
     <string name="player_video_fit_zoom">Ampliar · sin bandas, recorta los lados</string>
     <string name="player_video_fit_stretch">Estirar · sin bandas, deforma la imagen</string>
+    <string name="player_audio_software_fallback">El audio falló: se decodifica por software</string>
+    <string name="player_finding_remembered_external_subtitle">Buscando el mismo subtítulo externo que en el capítulo anterior…</string>
+    <string name="player_rate_title">¿Qué te ha parecido %1$s?</string>
+    <string name="player_rate_hint">%1$d/10 · ◀ ▶ cambiar · OK guardar en Trakt · Atrás ahora no</string>
+    <string name="player_rate_saving">Guardando en Trakt…</string>
+    <string name="player_rate_failed">No se pudo guardar. OK para reintentar</string>
+    <string name="player_rate_saved">Guardado en Trakt: %1$d/10</string>
 </resources>

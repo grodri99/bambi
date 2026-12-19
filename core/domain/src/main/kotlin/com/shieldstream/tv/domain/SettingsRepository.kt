@@ -40,11 +40,25 @@ interface SettingsRepository {
     suspend fun setHighResBackdrops(enabled: Boolean)
 
     /** Muted trailer over the featured billboard, like Netflix. App-wide; on by default. */
+    /** Inicio, portadas y categorías solo con lo que ya se puede ver (sin estrenos futuros ni pelis solo en cines). */
+    val onlyReleased: Flow<Boolean>
+    val onlyReleasedEnabled: Boolean
+    suspend fun setOnlyReleased(enabled: Boolean)
+
+    /** Filas del Inicio, Películas y Series que cargan más títulos al llegar al final, en vez de dar la vuelta. */
+    val infiniteCatalog: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(false)
+    suspend fun setInfiniteCatalog(enabled: Boolean) {}
+
+    /** Fuentes solo de los addons de Stremio del usuario, sin buscadores ni Torrentio (#15). Sin servicio debrid, solo enlaces directos. */
+    val addonsOnlySources: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(false)
+    suspend fun setAddonsOnlySources(enabled: Boolean) {}
+
     val billboardTrailers: Flow<Boolean>
     val billboardTrailersEnabled: Boolean
     suspend fun setBillboardTrailers(enabled: Boolean)
 
-    val seekThumbnails: Flow<Boolean>
+    /** Miniaturas (true) o saltos de 10 s (false) al avanzar; `null` = lo que convenga al dispositivo. */
+    val seekThumbnails: Flow<Boolean?>
     suspend fun setSeekThumbnails(enabled: Boolean)
 
     val language: AppLanguage
@@ -81,6 +95,28 @@ interface SettingsRepository {
     val videoFit: Flow<com.shieldstream.tv.model.VideoFit> get() = kotlinx.coroutines.flow.flowOf(com.shieldstream.tv.model.VideoFit.FIT)
     suspend fun setVideoFit(fit: com.shieldstream.tv.model.VideoFit) {}
     suspend fun setSwitchFromPickedSource(enabled: Boolean) {}
+
+    /**
+     * Decodifica Dolby (AC3/E-AC3), DTS y TrueHD con FFmpeg en vez de con el decodificador del sistema (#14, #32).
+     * Para TV box sin licencia Dolby que reproducen esas pistas sin sonido. Se pierde el audio directo al amplificador.
+     */
+    val softwareAudioDecoding: Flow<Boolean>
+
+    /** Si el decodificador de audio del sistema falla en una fuente, reintentar con FFmpeg en el mismo punto. */
+    val autoSoftwareAudio: Flow<Boolean>
+    suspend fun setAutoSoftwareAudio(enabled: Boolean)
+    suspend fun setSoftwareAudioDecoding(enabled: Boolean)
+
+    /** Realce de voces: 0 apagado, 1 suave, 2 fuerte. */
+    val voiceBoost: Flow<Int>
+    suspend fun setVoiceBoost(level: Int)
+
+    val equalizerPreset: Flow<com.shieldstream.tv.model.EqualizerPreset>
+    suspend fun setEqualizerPreset(preset: com.shieldstream.tv.model.EqualizerPreset)
+
+    /** Abre las fuentes en otra app (VLC, MX Player, Kodi…) en vez del reproductor de Bambi. */
+    val externalPlayer: Flow<Boolean>
+    suspend fun setExternalPlayer(enabled: Boolean)
 
     /** Salta la intro y el "Anteriormente en…" solos, sin tener que pulsar el botón. */
     val autoSkipIntro: Flow<Boolean>

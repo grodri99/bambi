@@ -9,7 +9,7 @@
     <string name="setup_debrid_intro">The debrid service is what plays movies at full speed. Choose yours with ◀ ▶ and connect it.</string>
     <string name="setup_debrid_torrentio"> It works through Torrentio, like in Stremio.</string>
     <string name="setup_extra_subtitles">Extra subtitles</string>
-    <string name="setup_subdl_intro">Optional. With a SubDL key you get more external subtitles. OpenSubtitles and Podnapisi already work without a key.</string>
+    <string name="setup_subdl_intro">Optional. With a SubDL key you get more external subtitles. OpenSubtitles already works without a key.</string>
     <string name="setup_subdl_step_account">Create a free account at subdl.com.</string>
     <string name="setup_subdl_step_api">Go to your panel → API and generate a key.</string>
     <string name="setup_subdl_step_copy">Copy it and type it here. If you don\'t want it, press “Skip”.</string>
@@ -106,6 +106,7 @@
     <string name="featured_rising">Trending this week</string>
     <string name="featured_acclaimed">Critically acclaimed</string>
     <string name="category_acclaimed">Critically acclaimed</string>
+    <string name="category_years">By year</string>
     <string name="category_classics">Classic movies</string>
     <string name="category_dramas">Dramas</string>
     <string name="category_thrillers">Thrillers</string>
@@ -152,6 +153,9 @@
     <string name="subtitle_style_original">Original</string>
     <string name="subtitle_style_custom">Custom</string>
     <string name="subtitle_size_value">%1$d%%</string>
+    <string name="subtitle_area">Subtitle area</string>
+    <string name="subtitle_area_image">Inside the picture</string>
+    <string name="subtitle_area_screen">Whole screen</string>
     <string name="subtitle_position_value">%1$d%%</string>
     <string name="subtitle_color_white">White</string>
     <string name="subtitle_color_yellow">Yellow</string>
@@ -175,4 +179,6 @@
     <string name="subtitle_sample">Sample subtitle
 This is how subtitles will look</string>
     <string name="subtitle_reset">Reset</string>
+    <string name="home_listening">Listening…</string>
+    <string name="home_voice_search">Voice search</string>
 </resources>

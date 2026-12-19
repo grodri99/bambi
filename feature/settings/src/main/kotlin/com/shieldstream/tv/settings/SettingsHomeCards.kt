@@ -207,6 +207,42 @@ internal fun HighResBackdropsCard(viewModel: SettingsViewModel = hiltViewModel()
     )
 }
 
+/** Catálogo infinito: las filas siguen cargando títulos al llegar al final. */
+@Composable
+internal fun InfiniteCatalogCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val enabled by viewModel.infiniteCatalog.collectAsStateWithLifecycle()
+    OnOffCard(
+        title = localizedStringResource(StringsR.string.settings_infinite_catalog),
+        summary = localizedStringResource(StringsR.string.settings_infinite_catalog_summary),
+        enabled = enabled,
+        onChange = viewModel::setInfiniteCatalog,
+    )
+}
+
+/** Fuentes solo de los addons de Stremio (#15): para quien no tiene servicio debrid. */
+@Composable
+internal fun AddonsOnlySourcesCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val enabled by viewModel.addonsOnlySources.collectAsStateWithLifecycle()
+    OnOffCard(
+        title = localizedStringResource(StringsR.string.settings_addons_only),
+        summary = localizedStringResource(StringsR.string.settings_addons_only_summary),
+        enabled = enabled,
+        onChange = viewModel::setAddonsOnlySources,
+    )
+}
+
+/** Fuera del Inicio lo que aún no se puede ver: estrenos futuros y películas que solo están en cines. */
+@Composable
+internal fun OnlyReleasedCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val enabled by viewModel.onlyReleased.collectAsStateWithLifecycle()
+    OnOffCard(
+        title = localizedStringResource(StringsR.string.settings_only_released),
+        summary = localizedStringResource(StringsR.string.settings_only_released_summary),
+        enabled = enabled,
+        onChange = viewModel::setOnlyReleased,
+    )
+}
+
 /** Tráiler mudo sobre el destacado, como en Netflix. */
 @Composable
 internal fun BillboardTrailersCard(viewModel: SettingsViewModel = hiltViewModel()) {

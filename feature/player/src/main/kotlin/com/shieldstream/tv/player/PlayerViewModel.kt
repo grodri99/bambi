@@ -1,5 +1,9 @@
 package com.shieldstream.tv.player
 
+import com.shieldstream.tv.media.VoiceBoostAudioProcessor
+import com.shieldstream.tv.model.EqualizerPreset
+import com.shieldstream.tv.model.EqualizerCurves
+import com.shieldstream.tv.domain.CastilianAudio
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.Texts
 import android.util.Log
@@ -14,6 +18,7 @@ import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -65,6 +70,13 @@ sealed interface PlayerUiState {
 sealed interface SkipPromptUiState {
     data object Hidden : SkipPromptUiState
     data class Showing(val label: String, val targetMs: Long) : SkipPromptUiState
+}
+
+/** Tarjeta para puntuar en Trakt al terminar una película o el último capítulo disponible de una serie. */
+sealed interface RatingPromptState {
+    data object Hidden : RatingPromptState
+    data class Showing(val title: String, val value: Int, val saving: Boolean = false, val failed: Boolean = false) : RatingPromptState
+    data class Saved(val value: Int) : RatingPromptState
 }
 
 sealed interface NextUpUiState {
@@ -167,6 +179,65 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch { settings.setVideoFit(next) }
     }
     private val autoSkipIntro: StateFlow<Boolean> = settings.autoSkipIntro.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    private val externalPlayer: StateFlow<Boolean> =
+        settings.externalPlayer.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Enlace ya resuelto para abrirlo en otra app (Ajustes → reproductor externo). */
+    private val _openExternally = MutableSharedFlow<ExternalPlayback>(replay = 1)
+    val openExternally: SharedFlow<ExternalPlayback> = _openExternally.asSharedFlow()
+
+    private val voiceBoost: StateFlow<Int> = settings.voiceBoost.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    private val equalizerPreset: StateFlow<EqualizerPreset> =
+        settings.equalizerPreset.stateIn(viewModelScope, SharingStarted.Eagerly, EqualizerPreset.OFF)
+    private val audioEffectsActive: Boolean get() = voiceBoost.value > 0 || equalizerPreset.value != EqualizerPreset.OFF
+    private var equalizer: android.media.audiofx.Equalizer? = null
+
+    private fun applyEqualizer(sessionId: Int) {
+        runCatching { equalizer?.release() }
+        equalizer = null
+        val preset = equalizerPreset.value
+        if (preset == EqualizerPreset.OFF || sessionId == C.AUDIO_SESSION_ID_UNSET) return
+        equalizer = runCatching {
+            android.media.audiofx.Equalizer(0, sessionId).apply {
+                val (minLevel, maxLevel) = bandLevelRange.let { it[0] to it[1] }
+                for (band in 0 until numberOfBands) {
+                    val hz = getCenterFreq(band.toShort()) / 1000
+                    val mb = (EqualizerCurves.gainDb(preset, hz) * 100).toInt().coerceIn(minLevel.toInt(), maxLevel.toInt())
+                    setBandLevel(band.toShort(), mb.toShort())
+                }
+                enabled = true
+                Log.i("PlayerVM", "Ecualizador $preset en la sesión $sessionId ($numberOfBands bandas)")
+            }
+        }.onFailure { Log.w("PlayerVM", "Ecualizador no disponible: ${it.message}") }.getOrNull()
+    }
+
+    private val autoSoftwareAudio: StateFlow<Boolean> =
+        settings.autoSoftwareAudio.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    /** Esta fuente ya pasó a FFmpeg por un fallo del decodificador de audio del sistema (se intenta una vez). */
+    private var softwareAudioFallback = false
+
+    /** Fallo del audio (decodificador o salida), no de la fuente ni del vídeo. */
+    private fun isAudioFailure(error: PlaybackException): Boolean {
+        val audioCode = error.errorCode in setOf(
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
+        )
+        val decoderCode = error.errorCode in setOf(
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+            PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+        )
+        val audioRenderer = (error as? ExoPlaybackException)?.let {
+            it.type == ExoPlaybackException.TYPE_RENDERER && it.rendererFormat?.sampleMimeType?.startsWith("audio/") == true
+        } == true
+        return audioCode || (decoderCode && audioRenderer)
+    }
+
+    private val softwareAudioDecoding: StateFlow<Boolean> =
+        settings.softwareAudioDecoding.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     // --- Castellano de verdad ---------------------------------------------------------------------------
     private val spanishOnly = profiles.active.value.spanishOnlySources
@@ -197,6 +268,7 @@ class PlayerViewModel @Inject constructor(
 
     private var playbackRetries = 0
     private var rememberedTracksApplied = false
+    private var castilianAudioChecked = false
     /** Con velocidad != 1x se fuerza PCM (sin passthrough) para que ExoPlayer pueda aplicarla. */
     private var forcePcmAudio = false
     private var audioOutput = AudioOutputSwitch()
@@ -230,7 +302,18 @@ class PlayerViewModel @Inject constructor(
         subtitlesOff = {
             trackMemoryKey?.let(trackMemory::subtitle) == TrackMemoryRepository.SUBTITLES_OFF
         },
+        rememberedExternal = { seriesMemoryKey()?.let(trackMemory::externalSubtitle) },
+        speechReader = PlayerSpeechReader(media3Factory.context, media3Factory.dataSourceFactory),
+        videoHash = { url -> OpenSubtitlesHash.read(media3Factory.dataSourceFactory, url) },
+        forceAudioSync = {
+            val ctx = media3Factory.context
+            ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+                java.io.File(ctx.cacheDir, "force_audio_sync").exists()
+        },
     )
+
+    /** Clave de la serie para recordar el subtítulo externo de un capítulo a otro (solo series). */
+    private fun seriesMemoryKey(): String? = trackMemoryKey?.takeIf { mediaSnapshot?.type == com.shieldstream.tv.model.MediaType.TV }
     val externalSubs: StateFlow<ExternalSubsState> = subtitleCoordinator.externalSubs
     val activeExternal: StateFlow<ActiveExternalSubtitle?> = subtitleCoordinator.activeExternal
     val subtitleTiming: StateFlow<SubtitleTiming> = subtitleCoordinator.subtitleTiming
@@ -287,6 +370,10 @@ class PlayerViewModel @Inject constructor(
         Log.i("PlayerVM", "Fuente ${event.index + 1}/${queueSnapshot.size}: ${(source.fileName ?: source.title).take(120)}")
         playingFileName = source.fileName ?: source.title
         currentSourceId = source.id
+        // Series: la fuente que arranca se recuerda para empezar el siguiente capítulo con una igual.
+        if (mediaSnapshot?.type == com.shieldstream.tv.model.MediaType.TV && !source.id.startsWith("LOCAL:")) {
+            trackMemoryKey?.let { trackMemory.saveSource(it, com.shieldstream.tv.model.SourceMemory.signature(source)) }
+        }
         val resumeAt = savedResumePosition()
         trackSelectionToRestore = null // Es otra fuente: las pistas de la anterior no aplican.
         launchPlayer(event.url, startPositionMs = resumeAt)
@@ -316,10 +403,14 @@ class PlayerViewModel @Inject constructor(
     fun rememberSubtitleLanguage(language: String?) {
         val key = trackMemoryKey ?: return
         if (!language.isNullOrBlank()) trackMemory.saveSubtitle(key, language)
+        trackMemory.saveExternalSubtitle(key, null)
     }
 
     fun rememberSubtitlesOff() {
-        trackMemoryKey?.let(trackMemory::saveSubtitlesOff)
+        trackMemoryKey?.let {
+            trackMemory.saveSubtitlesOff(it)
+            trackMemory.saveExternalSubtitle(it, null)
+        }
     }
 
     // --- Velocidad y temporizador de apagado -------------------------------------------------------------
@@ -342,7 +433,7 @@ class PlayerViewModel @Inject constructor(
      * setPlaybackSpeed. Al volver a 1x se recupera el audio directo (surround).
      */
     private fun maybeSwitchAudioModeForSpeed(player: ExoPlayer) {
-        val wantsPcm = _playbackSpeed.value != 1f
+        val wantsPcm = _playbackSpeed.value != 1f || audioEffectsActive
         if (wantsPcm == forcePcmAudio) return
         val audioMime = player.audioFormat?.sampleMimeType ?: player.currentTracks.groups
             .firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
@@ -396,7 +487,10 @@ class PlayerViewModel @Inject constructor(
 
     fun searchExternalSubtitles(language: String) = subtitleCoordinator.search(language)
 
-    fun downloadExternalSubtitle(item: ExternalSubtitle) = subtitleCoordinator.download(item)
+    fun downloadExternalSubtitle(item: ExternalSubtitle) {
+        seriesMemoryKey()?.let { trackMemory.saveExternalSubtitle(it, com.shieldstream.tv.model.ExternalSubtitleMemory.signature(item)) }
+        subtitleCoordinator.download(item)
+    }
 
     fun resetExternalSubtitles() = subtitleCoordinator.reset()
 
@@ -414,7 +508,11 @@ class PlayerViewModel @Inject constructor(
 
     fun autoSyncNow() = subtitleCoordinator.autoSyncNow()
 
-    private fun buildMediaItem(url: String): MediaItem = MediaItem.Builder().setUri(url).build()
+    private fun buildMediaItem(url: String): MediaItem = MediaItem.Builder()
+        .setUri(url)
+        // Lo que enseñan la MediaSession y las apps que la leen (#22).
+        .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setTitle(title.value.ifBlank { null }).build())
+        .build()
 
     // -----------------------------------------------------------------------
     // Progreso y ciclo de vida
@@ -437,6 +535,7 @@ class PlayerViewModel @Inject constructor(
                 if (duration <= 0) continue
                 updateSkipPrompt(position)
                 updateNextUp(position, duration)
+                updateRatingPrompt(position, duration)
             }
         }
     }
@@ -474,8 +573,10 @@ class PlayerViewModel @Inject constructor(
             return
         }
         val s = segments
-        val outro = s.outro?.takeIf { it.startMs < duration }
-        val post = s.postCredits?.takeIf { it.startMs < duration }
+        // Créditos marcados en la primera mitad son datos malos (una intro etiquetada como créditos): si se usaran,
+        // la cuenta atrás saltaría nada más empezar y pasaría al siguiente episodio (#20).
+        val outro = s.outro?.takeIf { it.startMs < duration && it.startMs >= duration / 2 }
+        val post = s.postCredits?.takeIf { it.startMs < duration && it.startMs >= duration / 2 }
         val outroEnd = outro?.endMs?.coerceAtMost(duration)
         val (cardFrom, autoAt) = when {
             post != null -> maxOf(post.endMs.coerceAtMost(duration), outro?.startMs ?: 0L) to duration
@@ -549,6 +650,7 @@ class PlayerViewModel @Inject constructor(
             player.release()
             if (_player.value === player) _player.value = null
             resolvedUrl = null
+            softwareAudioFallback = false
             playFrom(action.index)
         }
     }
@@ -566,6 +668,71 @@ class PlayerViewModel @Inject constructor(
         holder.requestNext(next)
         _nextUp.value = NextUpUiState.Hidden
         _goNext.tryEmit(Unit)
+    }
+
+    // --- Puntuar en Trakt al terminar -----------------------------------------------------------------------
+    private val _ratingPrompt = MutableStateFlow<RatingPromptState>(RatingPromptState.Hidden)
+    val ratingPrompt: StateFlow<RatingPromptState> = _ratingPrompt.asStateFlow()
+    private var ratingPromptChecked = false
+    private var ratingTarget: com.shieldstream.tv.domain.TraktRatingTarget? = null
+
+    /** Qué se puntúa: la película, o la serie si es el último capítulo disponible (sin «siguiente»). */
+    private fun ratingTargetOrNull(): com.shieldstream.tv.domain.TraktRatingTarget? {
+        val parts = progressKey?.split(':') ?: return null
+        val id = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: return null
+        return when {
+            parts[0] == "movie" -> com.shieldstream.tv.domain.TraktRatingTarget.Movie(id)
+            parts[0] == "tv" && nextSnapshot == null -> com.shieldstream.tv.domain.TraktRatingTarget.Show(id)
+            else -> null
+        }
+    }
+
+    private fun updateRatingPrompt(position: Long, duration: Long) {
+        if (ratingPromptChecked || duration <= MIN_EPISODE_MS) return
+        // Desde los créditos (si están marcados en la segunda mitad) o los últimos minutos.
+        val outro = segments.outro?.startMs?.takeIf { it in (duration / 2) until duration }
+        val from = outro ?: (duration - maxOf(duration * 4 / 100, RATING_FALLBACK_MS))
+        if (position < from) return
+        ratingPromptChecked = true
+        val target = ratingTargetOrNull() ?: return
+        val memoryKey = progressKey?.substringBeforeLast(':')?.takeIf { target is com.shieldstream.tv.domain.TraktRatingTarget.Show }
+            ?: progressKey ?: return
+        if (!trakt.isConnected || trackMemory.ratingAsked(memoryKey)) return
+        viewModelScope.launch {
+            // Si ya tiene nota en Trakt no se pregunta.
+            val current = runCatching { trakt.getRating(target) }.getOrNull()
+            if (current != null) return@launch
+            trackMemory.saveRatingAsked(memoryKey)
+            ratingTarget = target
+            _ratingPrompt.value = RatingPromptState.Showing(title = mediaSnapshot?.title ?: title.value, value = DEFAULT_RATING)
+        }
+    }
+
+    fun changeRating(delta: Int) {
+        val s = _ratingPrompt.value as? RatingPromptState.Showing ?: return
+        if (s.saving) return
+        _ratingPrompt.value = s.copy(value = (s.value + delta).coerceIn(1, 10), failed = false)
+    }
+
+    fun saveRating() {
+        val s = _ratingPrompt.value as? RatingPromptState.Showing ?: return
+        val target = ratingTarget ?: return
+        if (s.saving) return
+        _ratingPrompt.value = s.copy(saving = true, failed = false)
+        viewModelScope.launch {
+            val ok = runCatching { trakt.setRating(target, s.value) }.isSuccess
+            if (!ok) {
+                _ratingPrompt.value = s.copy(saving = false, failed = true)
+                return@launch
+            }
+            _ratingPrompt.value = RatingPromptState.Saved(s.value)
+            delay(RATING_THANKS_MS)
+            if (_ratingPrompt.value is RatingPromptState.Saved) _ratingPrompt.value = RatingPromptState.Hidden
+        }
+    }
+
+    fun dismissRating() {
+        _ratingPrompt.value = RatingPromptState.Hidden
     }
 
     fun dismissNextUp() {
@@ -593,6 +760,25 @@ class PlayerViewModel @Inject constructor(
         } ?: watchProgress.get(key)?.fraction ?: return
         lastScrobble = action
         trakt.scrobble(key, value, action)
+    }
+
+    /**
+     * Vuelta de otra app (VLC, MX Player…) con la posición en la que se quedó: se guarda como si se hubiera visto en
+     * Bambi, así «Seguir viendo» y Trakt siguen funcionando. Sin duración conocida no hay porcentaje que guardar.
+     */
+    /** Ya se ha abierto: que no se vuelva a abrir si la pantalla se recrea. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun externalPlaybackLaunched() = _openExternally.resetReplayCache()
+
+    fun onExternalPlaybackResult(positionMs: Long?, durationMs: Long?, completed: Boolean) {
+        val key = progressKey ?: return
+        val duration = durationMs?.takeIf { it > 0 } ?: watchProgress.get(key)?.durationMs?.takeIf { it > 1 } ?: return
+        when {
+            completed || (positionMs != null && positionMs >= duration * 95 / 100) ->
+                watchProgress.save(key, duration, duration, currentSourceId)
+            positionMs != null && positionMs > 0 -> watchProgress.save(key, positionMs, duration, currentSourceId)
+        }
+        Log.i("PlayerVM", "Reproductor externo: posición=$positionMs duración=$duration terminado=$completed")
     }
 
     private fun saveProgress() {
@@ -660,6 +846,11 @@ class PlayerViewModel @Inject constructor(
     }
 
     private suspend fun createAndPlay(url: String, startPositionMs: Long, generation: Long) {
+        if (externalPlayer.value) {
+            trace("external_player")
+            _openExternally.tryEmit(ExternalPlayback(url, playbackSnapshot?.label.orEmpty(), startPositionMs))
+            return
+        }
         val policy = playbackPolicies.resolve(
             settings.deviceOptimization.first(),
             settings.maxBufferSeconds.first(),
@@ -670,10 +861,18 @@ class PlayerViewModel @Inject constructor(
         earlyFrameRate = if (matchContentFrameRate) frameRateProbe.probe(url) else null
         if (matchContentFrameRate) trace("frame_rate_probe_finished", "rate=$earlyFrameRate")
         if (!playbackVisible || generation != playerGeneration) return
-        forcePcmAudio = _playbackSpeed.value != 1f
+        // Realce de voces y ecualizador solo funcionan con el audio en PCM: con ellos no hay Dolby/DTS directo.
+        forcePcmAudio = _playbackSpeed.value != 1f || audioEffectsActive
         audioSwitchJob?.cancel()
-        audioOutput = AudioOutputSwitch(forcePcmAudio)
+        audioOutput = AudioOutputSwitch(
+            forcePcmAudio,
+            preferSoftwareDecoder = softwareAudioDecoding.value || softwareAudioFallback,
+            voiceGain = VoiceBoostAudioProcessor.gainFor(voiceBoost.value),
+        )
         val player = media3Factory.createPlayer(policy, audioOutput)
+        // El reproductor ya nace con su sesión de audio: onAudioSessionIdChanged solo avisa si cambia después.
+        applyEqualizer(player.audioSessionId)
+        if (audioEffectsActive) Log.i("PlayerVM", "Efectos de audio: voces=${voiceBoost.value} eq=${equalizerPreset.value} (PCM)")
         trace("player_created")
         if (matchContentFrameRate) {
             // PlayerScreen coordinates non-seamless Activity and surface display-mode changes.
@@ -709,6 +908,10 @@ class PlayerViewModel @Inject constructor(
                     _videoInfo.value = VideoFormatInspector.inspect(format, activeDecoderName)
                 }
 
+                override fun onAudioSessionIdChanged(eventTime: AnalyticsListener.EventTime, audioSessionId: Int) {
+                    applyEqualizer(audioSessionId)
+                }
+
                 override fun onDroppedVideoFrames(
                     eventTime: AnalyticsListener.EventTime,
                     droppedFrames: Int,
@@ -740,6 +943,7 @@ class PlayerViewModel @Inject constructor(
                         updateVideoInfo()
                         subtitleCoordinator.onPlayerReady(player, player.currentTracks)
                         applyRememberedAudio(player, player.currentTracks)
+                        applyCastilianAudio(player, player.currentTracks)
                         checkSpanishAudio(player, player.currentTracks)
                         if (checkErrorSlate(player)) return
                     }
@@ -757,6 +961,21 @@ class PlayerViewModel @Inject constructor(
                 override fun onPlayerError(error: PlaybackException) {
                     Log.w("PlayerVM", "Error de reproducción (${error.errorCodeName})", error)
                     saveProgress()
+                    // El decodificador de audio del sistema ha fallado (Dolby sin licencia, DTS...): se reintenta en el
+                    // mismo punto decodificando con FFmpeg, una vez por fuente.
+                    val url = player.currentMediaItem?.localConfiguration?.uri?.toString()
+                    if (autoSoftwareAudio.value && !softwareAudioFallback && !softwareAudioDecoding.value &&
+                        url != null && isAudioFailure(error)
+                    ) {
+                        softwareAudioFallback = true
+                        Log.i("PlayerVM", "Audio: el decodificador del sistema falló, se pasa a FFmpeg")
+                        _notice.value = texts.get(StringsR.string.player_audio_software_fallback)
+                        resumePositionMs = player.currentPosition
+                        player.release()
+                        if (_player.value === player) _player.value = null
+                        launchPlayer(url, resumePositionMs)
+                        return
+                    }
                     val sourceError = error.errorCode in
                         PlaybackException.ERROR_CODE_IO_UNSPECIFIED..PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED
                     if (sourceError) {
@@ -791,6 +1010,7 @@ class PlayerViewModel @Inject constructor(
                 override fun onTracksChanged(tracks: Tracks) {
                     subtitleCoordinator.onTracksChanged(player, tracks)
                     applyRememberedAudio(player, tracks)
+                    applyCastilianAudio(player, tracks)
                     checkSpanishAudio(player, tracks)
                     // Se eligió la velocidad antes de saber qué audio traía la fuente.
                     // (Fuera del callback: recrear libera este mismo reproductor.)
@@ -802,6 +1022,7 @@ class PlayerViewModel @Inject constructor(
             },
         )
         rememberedTracksApplied = false
+        castilianAudioChecked = false
         player.setMediaItem(buildMediaItem(url), startPositionMs)
         sourceFailover.onPlayerCreated()
         if (_playbackSpeed.value != 1f) player.setPlaybackSpeed(_playbackSpeed.value) // al cambiar de fuente se mantiene
@@ -814,6 +1035,32 @@ class PlayerViewModel @Inject constructor(
             player.prepare()
             trace("player_prepared")
         }
+    }
+
+    /**
+     * Con «Castellano primero» o «Solo castellano», si el archivo trae latino y castellano se fuerza el castellano
+     * (#28). Solo una vez por fuente y nunca por encima de una pista elegida antes para este título.
+     */
+    private fun applyCastilianAudio(player: ExoPlayer, tracks: Tracks) {
+        if (castilianAudioChecked || !spanishFirst) return
+        if (rememberedTracksApplied || trackMemoryKey?.let { trackMemory.audio(it) } != null) {
+            castilianAudioChecked = true
+            return
+        }
+        val candidates = tracks.groups
+            .filter { it.type == C.TRACK_TYPE_AUDIO }
+            .flatMap { group -> (0 until group.length).filter { group.isTrackSupported(it) }.map { group to it } }
+        if (candidates.isEmpty()) return
+        castilianAudioChecked = true
+        val index = CastilianAudio.pick(
+            candidates.map { (group, i) -> group.getTrackFormat(i).let { CastilianAudio.Track(it.language, it.label) } },
+        ) ?: return
+        val (group, trackIndex) = candidates[index]
+        if (group.isTrackSelected(trackIndex)) return
+        Log.i("PlayerVM", "Audio: castellano en vez de ${player.audioFormat?.language} (${group.getTrackFormat(trackIndex).label})")
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, trackIndex))
+            .build()
     }
 
     /** Aplica una sola vez la pista de audio recordada para esta serie/película. */
@@ -852,6 +1099,8 @@ class PlayerViewModel @Inject constructor(
         earlyPreparationPending = null
         saveProgress()
         scrobble(ScrobbleAction.STOP)
+        runCatching { equalizer?.release() }
+        equalizer = null
         _player.value?.release()
         _player.value = null
         _videoInfo.value = null
@@ -859,6 +1108,10 @@ class PlayerViewModel @Inject constructor(
     }
 
     private companion object {
+        /** Últimos minutos (si no hay créditos marcados) en los que sale la tarjeta de puntuar. */
+        const val RATING_FALLBACK_MS = 4 * 60_000L
+        const val DEFAULT_RATING = 8
+        const val RATING_THANKS_MS = 2_500L
         val PLAYBACK_SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
         const val AUDIO_SWITCH_GAP_MS = 120L
         const val STARTUP_TRACE_TAG = "StartupTrace"
@@ -876,3 +1129,6 @@ class PlayerViewModel @Inject constructor(
         return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
     }
 }
+
+/** Fuente para abrir en otra app: enlace directo, título y posición en la que seguir (VLC y MX la aceptan). */
+data class ExternalPlayback(val url: String, val title: String, val positionMs: Long)

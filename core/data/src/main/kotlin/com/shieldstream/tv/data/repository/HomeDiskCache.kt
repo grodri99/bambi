@@ -125,6 +125,7 @@ class HomeDiskCache @Inject constructor(@ApplicationContext context: Context) {
         year?.let { put("year", it) }
         rating?.let { put("rating", it.toDouble()) }
         put("genres", JSONArray(genres))
+        putOpt("releaseDate", releaseDate)
     }
 
     private fun JSONObject.toItem() = CatalogItem(
@@ -138,6 +139,7 @@ class HomeDiskCache @Inject constructor(@ApplicationContext context: Context) {
         year = if (has("year")) getInt("year") else null,
         rating = if (has("rating")) getDouble("rating").toFloat() else null,
         genres = optJSONArray("genres")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
+        releaseDate = str("releaseDate"),
     )
 
     /** optString devuelve "null" (texto) para valores nulos: aquí se devuelve null de verdad. */
@@ -145,7 +147,7 @@ class HomeDiskCache @Inject constructor(@ApplicationContext context: Context) {
 
     private companion object {
         const val TAG = "HomeDiskCache"
-        const val VERSION = 1
+        const val VERSION = 2 // 2: releaseDate (para «Solo lo que ya se puede ver»)
 
         /** Marca de las portadas que ya guardan `trailerKey`. */
         const val FEATURED_TRAILERS = "featuredTrailers"

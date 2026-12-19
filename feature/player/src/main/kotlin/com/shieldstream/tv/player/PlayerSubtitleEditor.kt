@@ -169,6 +169,13 @@ internal fun LiveSubtitleEditor(
                 },
             )
             AppearanceControlRow(
+                title = localizedStringResource(StringsR.string.subtitle_area),
+                value = localizedStringResource(
+                    if (a.screenEdge) StringsR.string.subtitle_area_screen else StringsR.string.subtitle_area_image,
+                ),
+                onShift = { onChange(a.copy(screenEdge = !a.screenEdge)) },
+            )
+            AppearanceControlRow(
                 title = localizedStringResource(StringsR.string.subtitle_font),
                 value = localizedStringResource(a.font.labelResource),
                 onShift = { d -> onChange(a.copy(font = a.font.cycle(SubtitleFont.entries, d))) },

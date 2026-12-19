@@ -43,6 +43,7 @@ class StreamSearchBehaviorTest {
     private val debrid = MutableStateFlow(DebridService.REAL_DEBRID)
     private val settings = mockk<SettingsRepository> {
         every { sourceProviders } returns providers
+        every { addonsOnlySources } returns kotlinx.coroutines.flow.MutableStateFlow(false)
         every { debridService } returns debrid
         every { spanishFirst } returns MutableStateFlow(false)
     }

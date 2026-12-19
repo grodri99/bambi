@@ -17,6 +17,12 @@ interface CatalogRepository {
 
     suspend fun getFeatured(filter: HomeFilter): List<FeaturedItem>
 
+    /** Catálogo infinito: filas de [getHome] que pueden pedir más páginas, con las páginas que ya trae cada una. */
+    fun pageableRows(filter: HomeFilter, maxItems: Int): Map<String, Int> = emptyMap()
+
+    /** Página [page] (desde 1) de la fila [rowId] del Inicio; vacía si no hay más. */
+    suspend fun loadMoreRow(filter: HomeFilter, rowId: String, page: Int, maxItems: Int): List<CatalogItem> = emptyList()
+
     /** A partir de ahora, lo guardado con más de 30 minutos se vuelve a pedir a la red en vez de enseñarse. */
     fun invalidateHome()
 

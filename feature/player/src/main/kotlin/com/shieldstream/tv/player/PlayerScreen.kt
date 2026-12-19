@@ -1,5 +1,8 @@
 package com.shieldstream.tv.player
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 
@@ -114,10 +117,40 @@ fun PlayerScreen(
     val sleepTimerRemainingMinutes by viewModel.sleepTimerRemainingMinutes.collectAsStateWithLifecycle()
     val thumbnailsEnabled by viewModel.seekThumbnails.collectAsStateWithLifecycle()
     val nextUp by viewModel.nextUp.collectAsStateWithLifecycle()
+    val ratingPrompt by viewModel.ratingPrompt.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val skipPrompt by viewModel.skipPrompt.collectAsStateWithLifecycle()
     val texts = rememberTexts()
     LaunchedEffect(Unit) { viewModel.goNext.collect { onBack() } }
+    // Reproductor externo: se espera a que vuelva para guardar por dónde se quedó (VLC y MX Player lo devuelven).
+    val externalLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val extras = result.data?.extras
+        fun number(vararg keys: String): Long? =
+            keys.firstNotNullOfOrNull { k -> (extras?.get(k) as? Number)?.toLong() }
+        val position = number("extra_position", "position") // VLC, MX Player
+        val duration = number("extra_duration", "duration")
+        val completed = extras?.getString("end_by") == "playback_completion"
+        viewModel.onExternalPlaybackResult(position, duration, completed)
+        onBack()
+    }
+    LaunchedEffect(Unit) {
+        viewModel.openExternally.collect { ext ->
+            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                .setDataAndType(android.net.Uri.parse(ext.url), "video/*")
+                .putExtra("title", ext.title)
+                .putExtra("position", ext.positionMs.toInt()) // VLC / MX Player: seguir en ese punto
+                .putExtra("return_result", true) // MX Player: devolver la posición al terminar
+            val chooser = android.content.Intent.createChooser(intent, ext.title)
+            viewModel.externalPlaybackLaunched()
+            runCatching { externalLauncher.launch(chooser) }
+                .onFailure {
+                    android.util.Log.w("PlayerScreen", "Sin reproductor externo: ${it.message}")
+                    onBack()
+                }
+        }
+    }
     LaunchedEffect(Unit) { viewModel.backToSources.collect { onBack() } }
     LaunchedEffect(Unit) {
         viewModel.sleepTimerFinished.collect {
@@ -266,11 +299,11 @@ fun PlayerScreen(
         if (tracksOpen || syncOpen) {
             return when (event.key) {
                 Key.DirectionLeft -> if (syncOpen) {
-                    viewModel.adjustSubtitleOffset(-100)
+                    viewModel.adjustSubtitleOffset(-SUBTITLE_FINE_STEP_MS)
                     true
                 } else false
                 Key.DirectionRight -> if (syncOpen) {
-                    viewModel.adjustSubtitleOffset(100)
+                    viewModel.adjustSubtitleOffset(SUBTITLE_FINE_STEP_MS)
                     true
                 } else false
                 Key.DirectionDown -> if (syncOpen) {
@@ -297,6 +330,14 @@ fun PlayerScreen(
             }
         }
         val okKey = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter
+        // Tarjeta de puntuar en Trakt: ◀ ▶ cambian la nota y OK la guarda; el resto de teclas siguen igual.
+        if (ratingPrompt is RatingPromptState.Showing && scrubMs == null && !syncOpen && !tracksOpen) {
+            when {
+                event.key == Key.DirectionLeft -> { viewModel.changeRating(-1); return true }
+                event.key == Key.DirectionRight -> { viewModel.changeRating(1); return true }
+                okKey -> { viewModel.saveRating(); return true }
+            }
+        }
         if (okKey && nextUp is NextUpUiState.Showing && scrubMs == null && !syncOpen) {
             viewModel.playNextNow()
             return true
@@ -385,9 +426,26 @@ fun PlayerScreen(
             .onBackKey(enabled = nextUp is NextUpUiState.Showing && !tracksOpen && !syncOpen && scrubMs == null) {
                 viewModel.dismissNextUp()
             }
+            .onBackKey(enabled = ratingPrompt is RatingPromptState.Showing && !tracksOpen && !syncOpen && scrubMs == null) {
+                viewModel.dismissRating()
+            }
             .focusRequester(focusRequester)
             .onKeyEvent(::handleKey)
-            .focusable(),
+            .focusable()
+            // Tablets y móviles: un toque enseña los controles; con ellos a la vista, pausa o sigue.
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = {
+                        val p = player
+                        if (!controlsVisible || p == null) {
+                            showControls()
+                        } else {
+                            if (p.isPlaying) p.pause() else p.play()
+                            showControls()
+                        }
+                    },
+                )
+            },
     ) {
         player?.let { exoPlayer ->
             val displayModeRequest = remember(exoPlayer, viewModel.earlyFrameRate) {
@@ -408,6 +466,15 @@ fun PlayerScreen(
                     keepScreenOn = true
                     isFocusable = false
                 }
+            }
+            // MediaSession estándar (#22): el sistema, los mandos y otras apps ven y controlan la reproducción.
+            DisposableEffect(exoPlayer) {
+                val session = runCatching {
+                    androidx.media3.session.MediaSession.Builder(context, exoPlayer)
+                        .setId("bambi-${System.identityHashCode(exoPlayer)}")
+                        .build()
+                }.onFailure { android.util.Log.w("Player", "MediaSession no disponible: ${it.message}") }.getOrNull()
+                onDispose { session?.release() }
             }
             DisposableEffect(playerView, exoPlayer) {
                 val matcher = ContentFrameRateMatcher(
@@ -438,6 +505,7 @@ fun PlayerScreen(
                         surface.scaleY = sy
                     }
                     val evaluating = (externalSubs as? ExternalSubsState.Results)?.evaluating == true
+                    view.placeSubtitles(fullScreen = subtitleAppearance.screenEdge)
                     view.subtitleView?.applySubtitleAppearance(subtitleAppearance)
                     view.subtitleView?.visibility = if (activeExternal != null || evaluating) View.GONE else View.VISIBLE
                 },
@@ -537,11 +605,29 @@ fun PlayerScreen(
                 }
             }
         }
+        if (state == PlayerUiState.Playing && !tracksOpen && !syncOpen) {
+            RatingCard(ratingPrompt, Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = pillBottom))
+        }
 
         when (val s = state) {
             is PlayerUiState.Resolving -> StatusOverlay(title = title, message = s.message, loading = true)
             is PlayerUiState.Error -> StatusOverlay(title = title, message = s.message, loading = false)
             PlayerUiState.Playing -> Unit
+        }
+        // Con pantalla táctil no hay botón Atrás en el mando: uno arriba a la izquierda para salir del vídeo.
+        val touch = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Touch
+        if (touch && (controlsVisible || state !is PlayerUiState.Playing)) {
+            Text(
+                "←",
+                color = Color.White,
+                fontSize = 34.sp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(16.dp)
+                    .background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape)
+                    .pointerInput(Unit) { detectTapGestures(onTap = { onBack() }) }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
     }
 }
@@ -757,3 +843,61 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+/** Ajuste fino de los subtítulos con ◀ ▶ (antes 100 ms); ▼ ▲ siguen moviendo 1 s. */
+private const val SUBTITLE_FINE_STEP_MS = 50L
+
+/** Tarjeta discreta para puntuar en Trakt al terminar: no pausa ni tapa la imagen. */
+@Composable
+private fun RatingCard(state: RatingPromptState, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(18.dp)
+    val visible = state !is RatingPromptState.Hidden
+    if (!visible) return
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .widthIn(max = 460.dp)
+            .clip(shape)
+            .background(Color.Black.copy(alpha = 0.72f))
+            .border(1.dp, Color.White.copy(alpha = 0.35f), shape)
+            .padding(horizontal = 22.dp, vertical = 16.dp),
+    ) {
+        when (state) {
+            is RatingPromptState.Showing -> {
+                Text(
+                    text = localizedStringResource(StringsR.string.player_rate_title, state.title),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    for (star in 1..10) {
+                        Icon(
+                            imageVector = AppIcons.Star,
+                            contentDescription = null,
+                            tint = if (star <= state.value) AppColors.Accent else Color.White.copy(alpha = 0.22f),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = when {
+                        state.saving -> localizedStringResource(StringsR.string.player_rate_saving)
+                        state.failed -> localizedStringResource(StringsR.string.player_rate_failed)
+                        else -> localizedStringResource(StringsR.string.player_rate_hint, state.value)
+                    },
+                    color = if (state.failed) AppColors.Error else Color.White.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            is RatingPromptState.Saved -> Text(
+                text = localizedStringResource(StringsR.string.player_rate_saved, state.value),
+                color = Color.White,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            )
+            RatingPromptState.Hidden -> Unit
+        }
+    }
+}

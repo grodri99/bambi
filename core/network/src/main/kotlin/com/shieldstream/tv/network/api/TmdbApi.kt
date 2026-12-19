@@ -115,7 +115,14 @@ interface TmdbApi {
     suspend fun search(
         @Query("api_key") key: String,
         @Query("query") query: String,
+        @Query("page") page: Int = 1,
     ): TmdbSearchResponse
+
+    @GET("3/movie/{id}/release_dates")
+    suspend fun movieReleaseDates(
+        @Path("id") id: Int,
+        @Query("api_key") key: String,
+    ): com.shieldstream.tv.network.dto.TmdbReleaseDatesDto
 
     @GET("3/movie/{id}")
     suspend fun movieDetails(

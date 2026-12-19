@@ -35,7 +35,9 @@ class TrailerWebViewTest {
         val container = container()
         val web = container.getChildAt(0) as WebView
 
-        assertEquals(embedUrl("abc123"), shadowOf(web).lastLoadedUrl)
+        val loaded = shadowOf(web).lastLoadDataWithBaseURL
+        assertEquals(TrailerOrigin, loaded.baseUrl)
+        assertEquals(trailerHtml("abc123"), loaded.data)
         assertTrue(container.clipChildren)
         assertTrue(web.settings.javaScriptEnabled)
         assertTrue(web.settings.domStorageEnabled)

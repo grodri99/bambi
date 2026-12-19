@@ -38,7 +38,7 @@ import android.media.MediaCodecInfo.CodecProfileLevel as AndroidProfileLevel
 @OptIn(UnstableApi::class)
 @Singleton
 class Media3Factory @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @ApplicationContext val context: Context,
 ) {
     val dataSourceFactory: DataSource.Factory = DefaultDataSource.Factory(context)
 
@@ -59,8 +59,15 @@ class Media3Factory @Inject constructor(
         val renderersFactory = ShieldRenderersFactory(context, audioOutput)
             .setEnableDecoderFallback(true)
             // FFmpeg detrás de los decodificadores del sistema: solo entra con lo que la Shield no sabe pasar a PCM
-            // (DTS, TrueHD...), que es justo lo que hace falta al cambiar la velocidad.
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            // (DTS, TrueHD...), que es justo lo que hace falta al cambiar la velocidad. Con «Decodificar audio por
+            // software» va delante: TV box sin licencia Dolby anuncian AC3/E-AC3 pero lo dejan mudo (#14, #32).
+            .setExtensionRendererMode(
+                if (audioOutput.preferSoftwareDecoder) {
+                    DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
+                } else {
+                    DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
+                },
+            )
             .setMediaCodecSelector(codecSelector)
 
         val trackSelector = DefaultTrackSelector(context).apply {
@@ -104,7 +111,9 @@ private class ShieldRenderersFactory(
         enableAudioTrackPlaybackParams: Boolean,
     ): AudioSink = SwitchableAudioSink(
         DefaultAudioSink.Builder(context)
-            .setEnableFloatOutput(enableFloatOutput)
+            .setAudioProcessors(arrayOf(VoiceBoostAudioProcessor(audioOutput.voiceGain)))
+            // Con el realce de voces el audio tiene que ir en PCM de 16 bits para poder procesarlo.
+            .setEnableFloatOutput(enableFloatOutput && audioOutput.voiceGain <= 1f)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .build(),
         audioOutput,
@@ -228,7 +237,13 @@ object EncodedAudio {
  * (Dolby/DTS directo al amplificador), así que el audio se decodifica a PCM y la velocidad se puede cambiar.
  * Para que tenga efecto sin recrear el reproductor, quien lo cambia vuelve a activar la pista de audio.
  */
-class AudioOutputSwitch(pcmOnly: Boolean = false) {
+class AudioOutputSwitch(
+    pcmOnly: Boolean = false,
+    /** FFmpeg antes que el decodificador del sistema para el audio (y, con él, siempre PCM). */
+    val preferSoftwareDecoder: Boolean = false,
+    /** Realce de voces ([VoiceBoostAudioProcessor]); 1 = apagado. */
+    val voiceGain: Float = 1f,
+) {
     @Volatile
     var pcmOnly: Boolean = pcmOnly
 }

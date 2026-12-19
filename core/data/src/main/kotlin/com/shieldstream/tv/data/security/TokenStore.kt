@@ -31,6 +31,16 @@ class TokenStore @Inject constructor(
 
     private val memory = ConcurrentHashMap<String, String>()
 
+    /** Todos los secretos (claves de servicios, sesiones de Trakt…), para llevarlos a otro dispositivo. */
+    fun exportSecrets(): Map<String, String> =
+        prefs.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+
+    /** Sustituye los secretos por los de una copia de otro dispositivo. */
+    fun importSecrets(values: Map<String, String>) {
+        prefs.edit().clear().apply { values.forEach { (k, v) -> putString(k, v) } }.commit()
+        memory.clear()
+    }
+
     fun getSecret(name: String): String? =
         memory.getOrPut(name) { prefs.getString(name, null) ?: NONE }.takeIf { it != NONE }
 
@@ -52,16 +62,19 @@ class TokenStore @Inject constructor(
 
     val tmdbKey: String? get() = getSecret(TMDB_KEY)
     val subdlKey: String? get() = getSecret(SUBDL_KEY)
+    val openSubtitlesKey: String? get() = getSecret(OPENSUBTITLES_KEY)
 
     companion object {
         const val RD_TOKEN = "rd_token"
         const val TMDB_KEY = "tmdb_key"
         const val SUBDL_KEY = "subdl_key"
+        const val OPENSUBTITLES_KEY = "opensubtitles_key"
 
         fun keyNameFor(service: ApiService): String = when (service) {
             ApiService.REAL_DEBRID -> RD_TOKEN
             ApiService.TMDB -> TMDB_KEY
             ApiService.SUBDL -> SUBDL_KEY
+            ApiService.OPENSUBTITLES -> OPENSUBTITLES_KEY
             ApiService.AIOSTREAMS -> "aiostreams_url"
             ApiService.TORBOX -> "torbox_key"
             ApiService.PREMIUMIZE -> "premiumize_key"

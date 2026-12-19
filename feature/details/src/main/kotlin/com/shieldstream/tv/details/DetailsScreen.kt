@@ -33,6 +33,8 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.isSpecified
+import kotlinx.coroutines.delay
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -172,6 +174,8 @@ private fun DetailsContent(
     var actionsOpen by remember { mutableStateOf(false) }
     var ratingTarget by remember { mutableStateOf<TraktRatingTarget?>(null) }
     var episodeMenu by remember { mutableStateOf<Episode?>(null) }
+    // Capítulo al que vuelve el foco cuando se cierra su menú (#12); si no, saltaba a «Reproducir».
+    var episodeFocusReturn by remember { mutableStateOf<Episode?>(null) }
     BackHandler(enabled = actionsOpen || episodeMenu != null || !panelOpen) {
         when {
             ratingTarget != null -> ratingTarget = null
@@ -190,7 +194,7 @@ private fun DetailsContent(
         runCatching { playRequester.requestFocus() }
     }
     LaunchedEffect(panelOpen, actionsOpen, episodeMenu) {
-        if (!panelOpen && !actionsOpen && episodeMenu == null) {
+        if (!panelOpen && !actionsOpen && episodeMenu == null && episodeFocusReturn == null) {
             withFrameNanos { }
             runCatching { playRequester.requestFocus() }
         }
@@ -229,14 +233,18 @@ private fun DetailsContent(
                 .verticalScroll(pageScroll)
                 .padding(top = 44.dp, bottom = 72.dp),
         ) {
+            // Reproducir, Desde el principio y Fuentes van con el último capítulo enfocado, no con el primero:
+            // al pasar por el 4 y subir, el botón dice «Reproducir T1:E4» y reproduce ese.
+            val focusedTarget = menuState.selectedEpisode?.takeIf { state.isSeries && it != state.selectedEpisode }
             InfoBlock(
                 details = state.details,
-                state = state,
+                state = menuState,
                 interactive = !panelOpen && !actionsOpen && episodeMenu == null,
                 playRequester = playRequester,
-                onPlay = { viewModel.play() },
-                onPlayFromStart = { viewModel.play(fromStart = true) },
+                onPlay = { focusedTarget?.let { viewModel.playEpisode(it) } ?: viewModel.play() },
+                onPlayFromStart = { focusedTarget?.let { viewModel.playEpisode(it, fromStart = true) } ?: viewModel.play(fromStart = true) },
                 onOpenSources = {
+                    focusedTarget?.let { viewModel.selectEpisode(it) }
                     viewModel.ensureSources()
                     panelOpen = true
                 },
@@ -255,8 +263,13 @@ private fun DetailsContent(
                     interactive = !panelOpen && !actionsOpen && episodeMenu == null,
                     onSeason = { viewModel.selectSeason(it) },
                     onEpisode = { viewModel.playEpisode(it) },
-                    onEpisodeLongPress = { episodeMenu = it },
+                    onEpisodeLongPress = {
+                        episodeFocusReturn = it
+                        episodeMenu = it
+                    },
                     onEpisodeFocused = { focusedEpisode = it },
+                    restoreFocusTo = episodeFocusReturn.takeIf { episodeMenu == null && !panelOpen && !actionsOpen },
+                    onFocusRestored = { episodeFocusReturn = null },
                 )
             }
 
@@ -489,13 +502,7 @@ private fun InfoBlock(
             )
         }
         Spacer(Modifier.height(12.dp))
-        Text(
-            text = item.overview.ifBlank { details.tagline.orEmpty() },
-            color = Color.White.copy(alpha = 0.9f),
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 4,
-            overflow = TextOverflow.Ellipsis,
-        )
+        ScrollingSynopsis(item.overview.ifBlank { details.tagline.orEmpty() })
         Spacer(Modifier.height(20.dp))
 
         Row(
@@ -661,3 +668,38 @@ private suspend fun androidx.compose.foundation.ScrollState.scrollToTopFirmly() 
         }
     }
 }
+
+/**
+ * Sinopsis en el hueco de 4 líneas de siempre, pero entera: si no cabe, a los pocos segundos baja despacio hasta el
+ * final, se queda un rato y vuelve arriba (en vez de cortarse con puntos suspensivos). Solo se mueve el texto.
+ */
+@Composable
+private fun ScrollingSynopsis(text: String) {
+    val style = MaterialTheme.typography.bodyLarge
+    val lineHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
+        (if (style.lineHeight.isSpecified) style.lineHeight else style.fontSize * 1.4f).toDp()
+    }
+    val scroll = rememberScrollState()
+    LaunchedEffect(text, scroll.maxValue) {
+        scroll.scrollTo(0)
+        val max = scroll.maxValue
+        if (max <= 0) return@LaunchedEffect
+        while (true) {
+            delay(SYNOPSIS_PAUSE_MS)
+            scroll.animateScrollTo(max, androidx.compose.animation.core.tween((max * SYNOPSIS_MS_PER_PX).toInt(), easing = androidx.compose.animation.core.LinearEasing))
+            delay(SYNOPSIS_PAUSE_MS)
+            scroll.animateScrollTo(0, androidx.compose.animation.core.tween(600))
+        }
+    }
+    Text(
+        text = text,
+        color = Color.White.copy(alpha = 0.9f),
+        style = style,
+        modifier = Modifier
+            .heightIn(max = lineHeight * 4)
+            .verticalScroll(scroll, enabled = false),
+    )
+}
+
+private const val SYNOPSIS_PAUSE_MS = 4_000L
+private const val SYNOPSIS_MS_PER_PX = 45

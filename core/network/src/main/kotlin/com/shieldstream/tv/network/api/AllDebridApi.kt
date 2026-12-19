@@ -135,8 +135,13 @@ data class AllDebridStatusDataDto(
 
 internal object AllDebridStatusListSerializer :
     JsonTransformingSerializer<List<AllDebridStatusDto>>(ListSerializer(AllDebridStatusDto.serializer())) {
-    override fun transformDeserialize(element: JsonElement): JsonElement =
-        if (element is JsonObject) JsonArray(listOf(element)) else element
+    override fun transformDeserialize(element: JsonElement): JsonElement = when {
+        element !is JsonObject -> element
+        "id" in element -> JsonArray(listOf(element))
+        // Algunas respuestas indexan los magnets por id: {"123": {...}, "456": {...}}.
+        element.values.isNotEmpty() && element.values.all { it is JsonObject } -> JsonArray(element.values.toList())
+        else -> JsonArray(emptyList())
+    }
 }
 
 @Serializable

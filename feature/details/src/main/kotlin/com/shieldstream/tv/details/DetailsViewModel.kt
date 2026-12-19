@@ -59,6 +59,8 @@ class DetailsViewModel @Inject constructor(
     private val downloads: com.shieldstream.tv.domain.DownloadsRepository,
     private val planner: DownloadPlanner,
     private val debridCache: com.shieldstream.tv.domain.DebridCacheRepository,
+    /** Para empezar cada capítulo con la misma fuente que el anterior. */
+    private val trackMemory: com.shieldstream.tv.domain.TrackMemoryRepository? = null,
 ) : ViewModel() {
 
     /** Descargas (para enseñar el estado en la ficha y reproducir lo descargado). */
@@ -509,6 +511,14 @@ class DetailsViewModel @Inject constructor(
         if (!(sameEpisode && c.sources == SourcesState.Loading)) loadSources(episode)
     }
 
+    /** Hace de [episode] el capítulo de la ficha (botones y fuentes) sin reproducirlo. */
+    fun selectEpisode(episode: Episode) {
+        val c = content() ?: return
+        if (!c.isSeries || c.selectedEpisode == episode) return
+        sourcesJob?.cancel()
+        updateContent { it.copy(selectedEpisode = episode, sources = SourcesState.Idle, pendingPlay = false) }
+    }
+
     fun ensureSources() {
         val c = content() ?: return
         if (c.sources is SourcesState.Ready || c.sources == SourcesState.Loading) return
@@ -697,6 +707,9 @@ class DetailsViewModel @Inject constructor(
         val savedIndex = sorted.indexOfFirst { it.id == savedSourceId }
         val ordered = if (savedIndex > 0) {
             listOf(sorted[savedIndex]) + sorted.filterIndexed { index, _ -> index != savedIndex }
+        } else if (savedIndex < 0 && episode != null && startIndex == 0) {
+            val showKey = item.imdbId ?: "${item.type.name}:${item.title}"
+            com.shieldstream.tv.model.SourceMemory.prefer(sorted, trackMemory?.source(showKey)) { it.resolveUrl != null || it.isCached }
         } else {
             sorted
         }

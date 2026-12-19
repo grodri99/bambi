@@ -21,19 +21,20 @@ fun firstVirtualIndex(size: Int): Int = if (shouldLoop(size)) loopStartIndex(siz
 @Composable
 // Prefetch only the next couple of nested cards: seven causes excessive composition and image work on low-power boxes.
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-fun rememberLoopingRowState(size: Int): LazyListState =
+fun rememberLoopingRowState(size: Int, loop: Boolean = shouldLoop(size)): LazyListState =
     rememberLazyListState(
-        initialFirstVisibleItemIndex = firstVirtualIndex(size),
+        initialFirstVisibleItemIndex = if (loop) loopStartIndex(size) else 0,
         prefetchStrategy = androidx.compose.foundation.lazy.LazyListPrefetchStrategy(nestedPrefetchItemCount = 7),
     )
 
 fun <T> LazyListScope.loopingItems(
     items: List<T>,
+    loop: Boolean = shouldLoop(items.size),
     content: @Composable LazyItemScope.(virtualIndex: Int, index: Int, item: T) -> Unit,
 ) {
     val size = items.size
     if (size == 0) return
-    val count = if (shouldLoop(size)) Int.MAX_VALUE else size
+    val count = if (loop) Int.MAX_VALUE else size
     items(count = count, key = { it }) { virtual ->
         val index = virtual % size
         content(virtual, index, items[index])

@@ -7,6 +7,8 @@ import com.shieldstream.tv.domain.EpisodeReleaseRepository
 import com.shieldstream.tv.domain.EpisodeTrackingRepository
 import com.shieldstream.tv.domain.MyListEntry
 import com.shieldstream.tv.domain.MyListRepository
+import com.shieldstream.tv.domain.TraktListsRepository
+import com.shieldstream.tv.domain.TraktPersonalList
 import com.shieldstream.tv.domain.WatchProgressRepository
 import com.shieldstream.tv.domain.mapConcurrent
 import com.shieldstream.tv.model.CatalogItem
@@ -26,7 +28,15 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
-enum class MyListFilter { ALL, TV, MOVIES }
+enum class MyListFilter {
+    ALL, TV, MOVIES;
+
+    fun accepts(type: MediaType): Boolean = when (this) {
+        ALL -> true
+        TV -> type == MediaType.TV
+        MOVIES -> type == MediaType.MOVIE
+    }
+}
 enum class MyListSort { NEW_FIRST, RECENT, TITLE }
 
 private data class MyListControls(
@@ -48,10 +58,15 @@ sealed interface MyListUiState {
         val newEpisodeCounts: Map<String, Int> = emptyMap(),
         val sort: MyListSort,
         val hideCompleted: Boolean,
+        /** Listas personales de Trakt, debajo de la lista propia, con su orden de Trakt. */
+        val traktLists: List<MyListSection> = emptyList(),
     ) : MyListUiState
 }
 
+data class MyListSection(val id: Long, val name: String, val items: List<CatalogItem>)
+
 private data class MyListQuery(
+    val traktLists: List<TraktPersonalList>,
     val entries: List<MyListEntry>,
     val controls: MyListControls,
     val watchedKeys: Set<String>,
@@ -73,6 +88,7 @@ class MyListViewModel @Inject constructor(
     private val watchProgress: WatchProgressRepository,
     private val episodeReleases: EpisodeReleaseRepository,
     private val tracking: EpisodeTrackingRepository,
+    private val traktLists: TraktListsRepository,
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(MyListFilter.ALL)
@@ -88,21 +104,16 @@ class MyListViewModel @Inject constructor(
         tracking.dismissedEpisodeKeys,
         controls,
     ) { entries, progress, dismissed, currentControls ->
-        MyListQuery(entries, currentControls, progress.filterValues { it.isWatched }.keys, dismissed)
+        MyListQuery(emptyList(), entries, currentControls, progress.filterValues { it.isWatched }.keys, dismissed)
     }
+        .combine(traktLists.lists) { query, lists -> query.copy(traktLists = lists) }
         .distinctUntilChanged()
         .mapLatest { query -> load(query) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MyListUiState.Loading)
 
     private suspend fun load(query: MyListQuery): MyListUiState {
         val current = query.controls
-        val wanted = query.entries.filter {
-            when (current.filter) {
-                MyListFilter.ALL -> true
-                MyListFilter.TV -> it.type == MediaType.TV
-                MyListFilter.MOVIES -> it.type == MediaType.MOVIE
-            }
-        }
+        val wanted = query.entries.filter { current.filter.accepts(it.type) }
         val result = wanted.mapConcurrent(concurrency = 4) { entry ->
             val status = if (entry.type == MediaType.TV) {
                 withTimeoutOrNull(8_000) { runCatching { episodeReleases.status(entry.id) }.getOrNull() }
@@ -123,8 +134,17 @@ class MyListViewModel @Inject constructor(
             MyListSort.RECENT -> result.sortedByDescending { it.addedAt }
             MyListSort.TITLE -> result.sortedBy { it.item.title.lowercase(Lang.locale) }
         }
-        if (sorted.isEmpty()) return MyListUiState.Empty(current.filter, current.sort, current.hideCompleted)
+        val sections = query.traktLists.mapNotNull { list ->
+            val items = list.entries.filter { current.filter.accepts(it.type) }.mapConcurrent(concurrency = 4) { entry ->
+                loaded[entry.key] ?: withTimeoutOrNull(5_000) {
+                    runCatching { catalogRepository.getItem(entry.type, entry.id) }.getOrNull()
+                }?.also { loaded[entry.key] = it }
+            }.filterNotNull()
+            items.takeIf { it.isNotEmpty() }?.let { MyListSection(list.id, list.name, it) }
+        }
+        if (sorted.isEmpty() && sections.isEmpty()) return MyListUiState.Empty(current.filter, current.sort, current.hideCompleted)
         return MyListUiState.Content(
+            traktLists = sections,
             filter = current.filter,
             items = sorted.map { it.item },
             newEpisodeCounts = sorted.associate { it.item.key to it.newEpisodes.size },

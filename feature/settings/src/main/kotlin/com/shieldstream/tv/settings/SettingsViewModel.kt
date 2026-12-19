@@ -41,7 +41,7 @@ import javax.inject.Inject
 sealed interface ServiceStatus {
     data object Missing : ServiceStatus
     data object Checking : ServiceStatus
-    data class Ok(val detail: String?) : ServiceStatus
+    data class Ok(val detail: String?, val warning: Boolean = false) : ServiceStatus
     data class Bad(val message: String) : ServiceStatus
 }
 
@@ -60,7 +60,7 @@ data class KeyEditor(
 
 private data class PlaybackSettings(
     val bufferSeconds: Int,
-    val seekThumbnails: Boolean,
+    val seekThumbnails: Boolean?,
     val debrid: DebridService,
     val optimization: DeviceOptimization,
     val experimentalSubtitleSync: Boolean,
@@ -124,7 +124,9 @@ class SettingsViewModel @Inject constructor(
                 ServiceUi(
                     service = service,
                     maskedKey = if (service == ApiService.AIOSTREAMS) {
-                        texts.get(StringsR.string.settings_addons_count, StremioAddons.parse(key.orEmpty()).size)
+                        StremioAddons.parse(key.orEmpty()).size.let { n ->
+                            if (n == 1) texts.get(StringsR.string.settings_addons_count_one) else texts.get(StringsR.string.settings_addons_count, n)
+                        }
                     } else {
                         key?.let(::mask)
                     },
@@ -187,6 +189,27 @@ class SettingsViewModel @Inject constructor(
 
     fun setHighResBackdrops(enabled: Boolean) {
         viewModelScope.launch { settings.setHighResBackdrops(enabled) }
+    }
+
+    val infiniteCatalog: StateFlow<Boolean> =
+        settings.infiniteCatalog.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setInfiniteCatalog(enabled: Boolean) {
+        viewModelScope.launch { settings.setInfiniteCatalog(enabled) }
+    }
+
+    val addonsOnlySources: StateFlow<Boolean> =
+        settings.addonsOnlySources.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setAddonsOnlySources(enabled: Boolean) {
+        viewModelScope.launch { settings.setAddonsOnlySources(enabled) }
+    }
+
+    val onlyReleased: StateFlow<Boolean> =
+        settings.onlyReleased.stateIn(viewModelScope, SharingStarted.Eagerly, settings.onlyReleasedEnabled)
+
+    fun setOnlyReleased(enabled: Boolean) {
+        viewModelScope.launch { settings.setOnlyReleased(enabled) }
     }
 
     val billboardTrailers: StateFlow<Boolean> =
@@ -304,7 +327,7 @@ class SettingsViewModel @Inject constructor(
             when (val result = apiKeys.check(current.service, key)) {
                 is KeyCheck.Valid -> {
                     apiKeys.set(current.service, key)
-                    statuses.update { it + (current.service to ServiceStatus.Ok(result.detail)) }
+                    statuses.update { it + (current.service to ServiceStatus.Ok(result.detail, result.warning)) }
                     editor.value = null
                 }
                 is KeyCheck.Invalid -> editor.value = current.copy(busy = false, error = result.message)
@@ -352,6 +375,41 @@ class SettingsViewModel @Inject constructor(
 
     fun setSwitchFromPickedSource(enabled: Boolean) {
         viewModelScope.launch { settings.setSwitchFromPickedSource(enabled) }
+    }
+
+    val voiceBoost: StateFlow<Int> = settings.voiceBoost.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    fun shiftVoiceBoost(delta: Int) {
+        viewModelScope.launch { settings.setVoiceBoost(Math.floorMod(voiceBoost.value + delta, 3)) }
+    }
+
+    val equalizerPreset: StateFlow<com.shieldstream.tv.model.EqualizerPreset> =
+        settings.equalizerPreset.stateIn(viewModelScope, SharingStarted.Eagerly, com.shieldstream.tv.model.EqualizerPreset.OFF)
+
+    fun shiftEqualizer(delta: Int) {
+        val all = com.shieldstream.tv.model.EqualizerPreset.entries
+        viewModelScope.launch { settings.setEqualizerPreset(all[Math.floorMod(all.indexOf(equalizerPreset.value) + delta, all.size)]) }
+    }
+
+    val autoSoftwareAudio: StateFlow<Boolean> =
+        settings.autoSoftwareAudio.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun setAutoSoftwareAudio(enabled: Boolean) {
+        viewModelScope.launch { settings.setAutoSoftwareAudio(enabled) }
+    }
+
+    val externalPlayer: StateFlow<Boolean> = settings.externalPlayer
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setExternalPlayer(enabled: Boolean) {
+        viewModelScope.launch { settings.setExternalPlayer(enabled) }
+    }
+
+    val softwareAudioDecoding: StateFlow<Boolean> = settings.softwareAudioDecoding
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setSoftwareAudioDecoding(enabled: Boolean) {
+        viewModelScope.launch { settings.setSoftwareAudioDecoding(enabled) }
     }
 
     val autoSkipIntro: StateFlow<Boolean> = settings.autoSkipIntro
@@ -403,7 +461,6 @@ class SettingsViewModel @Inject constructor(
 
     fun setSeekThumbnails(enabled: Boolean) {
         viewModelScope.launch {
-            if (settings.deviceOptimization.first() == DeviceOptimization.AUTOMATIC) return@launch
             settings.setSeekThumbnails(enabled)
         }
     }
@@ -417,7 +474,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun KeyCheck.toStatus(): ServiceStatus = when (this) {
-        is KeyCheck.Valid -> ServiceStatus.Ok(detail)
+        is KeyCheck.Valid -> ServiceStatus.Ok(detail, warning)
         is KeyCheck.Invalid -> ServiceStatus.Bad(message)
     }
 

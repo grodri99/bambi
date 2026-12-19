@@ -67,6 +67,9 @@ internal sealed interface ReferenceReadResult {
 
 internal interface EmbeddedReferenceReader {
     suspend fun read(sourceUrl: String, positionMs: Long): ReferenceReadResult
+
+    /** Lectura más larga (hasta [targetCues] frases) cuando la primera no basta para sincronizar con seguridad. */
+    suspend fun readMore(sourceUrl: String, positionMs: Long, targetCues: Int): ReferenceReadResult = read(sourceUrl, positionMs)
 }
 
 @OptIn(UnstableApi::class)
@@ -121,7 +124,18 @@ private class DemuxMetrics(val positionMs: Long) {
 internal class Media3EmbeddedReferenceReader(
     private val dataSourceFactory: DataSource.Factory,
 ) : EmbeddedReferenceReader {
-    override suspend fun read(sourceUrl: String, positionMs: Long): ReferenceReadResult = withContext(Dispatchers.IO) {
+    override suspend fun read(sourceUrl: String, positionMs: Long): ReferenceReadResult =
+        readCues(sourceUrl, positionMs, REFERENCE_CUES, DEMUX_TIMEOUT_MS)
+
+    override suspend fun readMore(sourceUrl: String, positionMs: Long, targetCues: Int): ReferenceReadResult =
+        readCues(sourceUrl, positionMs, targetCues, EXTENDED_DEMUX_TIMEOUT_MS)
+
+    private suspend fun readCues(
+        sourceUrl: String,
+        positionMs: Long,
+        targetCues: Int,
+        timeoutMs: Long,
+    ): ReferenceReadResult = withContext(Dispatchers.IO) {
         val dataSource = CountingDataSource(dataSourceFactory.createDataSource())
         val parserFactory = DefaultSubtitleParserFactory()
         val extractors = listOf(
@@ -145,10 +159,10 @@ internal class Media3EmbeddedReferenceReader(
         )
 
         try {
-            Log.i(TAG, "DEMUX_START positionMs=$positionMs")
-            val result = withTimeoutOrNull(DEMUX_TIMEOUT_MS) {
+            Log.i(TAG, "DEMUX_START positionMs=$positionMs targetCues=$targetCues")
+            val result = withTimeoutOrNull(timeoutMs) {
                 runInterruptible<ReferenceReadResult?> {
-                    demux(extractors, dataSource, sourceUrl, positionMs, metrics, startedAt)
+                    demux(extractors, dataSource, sourceUrl, positionMs, metrics, startedAt, targetCues)
                 }
             } ?: failure(ReferenceFailureReason.TIMEOUT, retryable = true)
             logResult(result)
@@ -173,6 +187,7 @@ internal class Media3EmbeddedReferenceReader(
         positionMs: Long,
         metrics: DemuxMetrics,
         startedAt: Long,
+        targetCues: Int,
     ): ReferenceReadResult {
         fun failure(reason: ReferenceFailureReason, retryable: Boolean) = ReferenceReadResult.Failure(
             ReferenceReadFailure(
@@ -182,7 +197,7 @@ internal class Media3EmbeddedReferenceReader(
         )
 
         var input = openInput(dataSource, sourceUrl, 0L)
-        val output = TimestampOutput(positionMs, metrics)
+        val output = TimestampOutput(positionMs, metrics, targetCues)
         val extractor = extractors.firstOrNull { candidate ->
             input.resetPeekPosition()
             val matches = runCatching { candidate.sniff(input) }.getOrDefault(false)
@@ -277,12 +292,13 @@ internal class Media3EmbeddedReferenceReader(
     private inner class TimestampOutput(
         private val positionMs: Long,
         private val metrics: DemuxMetrics,
+        private val targetCues: Int,
     ) : ExtractorOutput {
         private val tracks = mutableListOf<TimestampTrackOutput>()
         private var selected: TimestampTrackOutput? = null
         val starts: List<Long> get() = selected?.starts.orEmpty()
         val cues: List<CuesWithTiming> get() = selected?.cues.orEmpty()
-        val hasEnoughCues: Boolean get() = tracks.any { it.starts.size >= REFERENCE_CUES }
+        val hasEnoughCues: Boolean get() = tracks.any { it.starts.size >= targetCues }
         val hasReferenceTracks: Boolean get() = tracks.any { it.score != null }
         var seekMap: SeekMap? = null
         var tracksEnded = false
@@ -388,6 +404,9 @@ internal class Media3EmbeddedReferenceReader(
         const val TAG = "SubSync"
         const val REFERENCE_CUES = 20
         const val DEMUX_TIMEOUT_MS = 30_000L
+        /** Segunda lectura: unas 60 frases (3-4 minutos de diálogo). */
+        const val EXTENDED_REFERENCE_CUES = 60
+        const val EXTENDED_DEMUX_TIMEOUT_MS = 60_000L
         const val MAX_SEEKS = 200
     }
 }

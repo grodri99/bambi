@@ -48,7 +48,9 @@ class SettingsRepositoryImpl @Inject constructor(
     private val maxBufferFlow = MutableStateFlow(
         prefs.getInt(KEY_BUFFER, DeviceProfile.defaultBufferSeconds(Build.MODEL)),
     )
-    private val seekThumbnailsFlow = MutableStateFlow(prefs.getBoolean(KEY_SEEK_THUMBNAILS, true))
+    private val seekThumbnailsFlow = MutableStateFlow<Boolean?>(
+        if (prefs.contains(KEY_SEEK_THUMBNAILS)) prefs.getBoolean(KEY_SEEK_THUMBNAILS, true) else null,
+    )
     private val lightweightUiFlow = MutableStateFlow(
         prefs.getBoolean(KEY_LIGHTWEIGHT_UI, DeviceProfile.lightweightUiDefault(Build.MODEL)),
     )
@@ -87,6 +89,31 @@ class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setHighResBackdrops(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_HIGH_RES_BACKDROPS, enabled).apply()
         highResBackdropsFlow.value = enabled
+    }
+
+    private val infiniteCatalogFlow = MutableStateFlow(prefs.getBoolean(KEY_INFINITE_CATALOG, false))
+    override val infiniteCatalog: Flow<Boolean> = infiniteCatalogFlow
+
+    override suspend fun setInfiniteCatalog(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_INFINITE_CATALOG, enabled).apply()
+        infiniteCatalogFlow.value = enabled
+    }
+
+    private val addonsOnlyFlow = MutableStateFlow(prefs.getBoolean(KEY_ADDONS_ONLY, false))
+    override val addonsOnlySources: Flow<Boolean> = addonsOnlyFlow
+
+    override suspend fun setAddonsOnlySources(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ADDONS_ONLY, enabled).apply()
+        addonsOnlyFlow.value = enabled
+    }
+
+    private val onlyReleasedFlow = MutableStateFlow(prefs.getBoolean(KEY_ONLY_RELEASED, true))
+    override val onlyReleased: Flow<Boolean> = onlyReleasedFlow
+    override val onlyReleasedEnabled: Boolean get() = onlyReleasedFlow.value
+
+    override suspend fun setOnlyReleased(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ONLY_RELEASED, enabled).apply()
+        onlyReleasedFlow.value = enabled
     }
 
     private val billboardTrailersFlow = MutableStateFlow(prefs.getBoolean(KEY_BILLBOARD_TRAILERS, true))
@@ -163,6 +190,50 @@ class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setSwitchFromPickedSource(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SWITCH_PICKED_SOURCE, enabled).apply()
         switchPickedFlow.value = enabled
+    }
+
+    private val voiceBoostFlow = MutableStateFlow(prefs.getInt(KEY_VOICE_BOOST, 0))
+    override val voiceBoost: Flow<Int> = voiceBoostFlow
+
+    override suspend fun setVoiceBoost(level: Int) {
+        val value = level.coerceIn(0, 2)
+        prefs.edit().putInt(KEY_VOICE_BOOST, value).apply()
+        voiceBoostFlow.value = value
+    }
+
+    private val equalizerFlow = MutableStateFlow(
+        runCatching { com.shieldstream.tv.model.EqualizerPreset.valueOf(prefs.getString(KEY_EQUALIZER, null) ?: "OFF") }
+            .getOrDefault(com.shieldstream.tv.model.EqualizerPreset.OFF),
+    )
+    override val equalizerPreset: Flow<com.shieldstream.tv.model.EqualizerPreset> = equalizerFlow
+
+    override suspend fun setEqualizerPreset(preset: com.shieldstream.tv.model.EqualizerPreset) {
+        prefs.edit().putString(KEY_EQUALIZER, preset.name).apply()
+        equalizerFlow.value = preset
+    }
+
+    private val externalPlayerFlow = MutableStateFlow(prefs.getBoolean(KEY_EXTERNAL_PLAYER, false))
+    override val externalPlayer: Flow<Boolean> = externalPlayerFlow
+
+    override suspend fun setExternalPlayer(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_EXTERNAL_PLAYER, enabled).apply()
+        externalPlayerFlow.value = enabled
+    }
+
+    private val autoSoftwareAudioFlow = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SOFTWARE_AUDIO, true))
+    override val autoSoftwareAudio: Flow<Boolean> = autoSoftwareAudioFlow
+
+    override suspend fun setAutoSoftwareAudio(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_SOFTWARE_AUDIO, enabled).apply()
+        autoSoftwareAudioFlow.value = enabled
+    }
+
+    private val softwareAudioDecodingFlow = MutableStateFlow(prefs.getBoolean(KEY_SOFTWARE_AUDIO_DECODING, false))
+    override val softwareAudioDecoding: Flow<Boolean> = softwareAudioDecodingFlow
+
+    override suspend fun setSoftwareAudioDecoding(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SOFTWARE_AUDIO_DECODING, enabled).apply()
+        softwareAudioDecodingFlow.value = enabled
     }
 
     private val autoSkipIntroFlow = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SKIP_INTRO, false))
@@ -317,7 +388,7 @@ class SettingsRepositoryImpl @Inject constructor(
     override val catalogProvider: Flow<CatalogProvider> = catalogProviderFlow
     override val deviceOptimization: Flow<DeviceOptimization> = deviceOptimizationFlow
     override val maxBufferSeconds: Flow<Int> = maxBufferFlow
-    override val seekThumbnails: Flow<Boolean> = seekThumbnailsFlow
+    override val seekThumbnails: Flow<Boolean?> = seekThumbnailsFlow
 
     override suspend fun setDeviceOptimization(optimization: DeviceOptimization) {
         prefs.edit().putString(KEY_DEVICE_OPTIMIZATION, optimization.name).apply()
@@ -354,11 +425,19 @@ class SettingsRepositoryImpl @Inject constructor(
         const val KEY_INTRO_ALWAYS = "intro_always"
         const val KEY_HIGH_RES_BACKDROPS = "high_res_backdrops"
         const val KEY_BILLBOARD_TRAILERS = "billboard_trailers"
+        const val KEY_ONLY_RELEASED = "only_released"
+        const val KEY_ADDONS_ONLY = "addons_only_sources"
+        const val KEY_INFINITE_CATALOG = "infinite_catalog"
         const val KEY_SEARCH_QWERTY = "search_qwerty"
         const val KEY_AUTO_NEXT = "auto_next_episode"
         const val KEY_SWITCH_PICKED_SOURCE = "switch_from_picked_source"
         const val KEY_VIDEO_FIT = "video_fit"
         const val KEY_AUTO_SKIP_INTRO = "auto_skip_intro"
+        const val KEY_SOFTWARE_AUDIO_DECODING = "software_audio_decoding"
+        const val KEY_AUTO_SOFTWARE_AUDIO = "auto_software_audio"
+        const val KEY_EXTERNAL_PLAYER = "external_player"
+        const val KEY_VOICE_BOOST = "voice_boost"
+        const val KEY_EQUALIZER = "equalizer_preset"
         const val KEY_SHOW_CAST = "show_cast"
         const val KEY_TRACKS_PANEL_CARD = "tracks_panel_card"
         const val KEY_PREFERRED_QUALITY = "preferred_quality"

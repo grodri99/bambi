@@ -29,6 +29,26 @@ class TrackMemoryRepositoryImpl @Inject constructor(
         prefs().edit().putString(key("s", mediaKey), TrackMemoryRepository.SUBTITLES_OFF).apply()
     }
 
+    override fun source(mediaKey: String): String? = prefs().getString(key("src", mediaKey), null)
+
+    override fun saveSource(mediaKey: String, signature: String) {
+        prefs().edit().putString(key("src", mediaKey), signature).apply()
+    }
+
+    override fun externalSubtitle(mediaKey: String): String? = prefs().getString(key("ext", mediaKey), null)
+
+    override fun saveExternalSubtitle(mediaKey: String, signature: String?) {
+        prefs().edit().apply {
+            if (signature == null) remove(key("ext", mediaKey)) else putString(key("ext", mediaKey), signature)
+        }.apply()
+    }
+
+    override fun ratingAsked(mediaKey: String): Boolean = prefs().getBoolean(key("rated", mediaKey), false)
+
+    override fun saveRatingAsked(mediaKey: String) {
+        prefs().edit().putBoolean(key("rated", mediaKey), true).apply()
+    }
+
     private fun prefs() = context.getSharedPreferences(
         "track_memory_${profiles.active.value.id}",
         Context.MODE_PRIVATE,

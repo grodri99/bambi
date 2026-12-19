@@ -10,6 +10,9 @@ import com.shieldstream.tv.model.SubtitleColor
 import com.shieldstream.tv.model.SubtitleEdge
 import com.shieldstream.tv.model.SubtitleFont
 import android.graphics.Typeface
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.media3.ui.PlayerView
 
 @OptIn(UnstableApi::class)
 internal fun SubtitleView.applySubtitleAppearance(appearance: SubtitleAppearance) {
@@ -40,6 +43,26 @@ internal fun SubtitleFont.typeface(): Typeface? = when (this) {
     SubtitleFont.MONOSPACE -> Typeface.MONOSPACE
     SubtitleFont.CONDENSED -> Typeface.create("sans-serif-condensed", Typeface.NORMAL)
     SubtitleFont.BOLD -> Typeface.DEFAULT_BOLD
+}
+
+/**
+ * Media3 dibuja los subtítulos dentro del marco del vídeo, así que con películas panorámicas
+ * nunca bajan a la franja negra. Con [fullScreen] se mueven al marco de toda la pantalla (#21).
+ */
+@OptIn(UnstableApi::class)
+internal fun PlayerView.placeSubtitles(fullScreen: Boolean) {
+    val subtitles = subtitleView ?: return
+    val contentFrame = findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_content_frame) ?: return
+    val target: ViewGroup = if (fullScreen) this else contentFrame
+    if (subtitles.parent === target) return
+    (subtitles.parent as? ViewGroup)?.removeView(subtitles)
+    val params = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    if (fullScreen) {
+        // Justo encima del vídeo y por debajo de las capas de anuncios/superposición de PlayerView.
+        addView(subtitles, indexOfChild(contentFrame) + 1, params)
+    } else {
+        contentFrame.addView(subtitles, params)
+    }
 }
 
 private const val BASE_SUBTITLE_SIZE_FRACTION = 0.0533f

@@ -33,9 +33,18 @@ internal class AddonStreams(
     suspend fun userAddons(item: CatalogItem, type: String, streamId: String): List<StreamSource> = coroutineScope {
         val bases = aioStreamBases(store.getSecret(TokenStore.keyNameFor(ApiService.AIOSTREAMS)).orEmpty())
         bases.map { base ->
-            val label = addonLabel(base, bases.size)
             async {
-                runCatching { streams(base, item, type, streamId, label = label) }
+                // Cada addon en su propia sección de Fuentes, con el nombre de su manifiesto (AIOStreams, PeLis...).
+                val info = manifest(base)
+                val label = info?.name ?: addonLabel(base, bases.size)
+                // Cada addon con el id que entiende: IMDb casi siempre; TMDB si solo acepta ese (como Nebula).
+                val id = addonStreamId(info, type, streamId, item.id.takeIf { it.all(Char::isDigit) })
+                if (id == null) {
+                    Log.i("Catalog", "Addon $label: no da fuentes de $type")
+                    return@async emptyList()
+                }
+                runCatching { streams(base, item, type, id, label = label).map { it.copy(provider = label) } }
+                    .onSuccess { Log.i("Catalog", "Addon $label: ${it.size} fuentes (id ${id.substringBefore(':')})") }
                     .onFailure { Log.w("Catalog", "Addon $label falló (${it.javaClass.simpleName})") }
                     .getOrDefault(emptyList())
             }
@@ -76,13 +85,29 @@ internal class AddonStreams(
         return streams.mapNotNull { s ->
             val link = s.url?.takeIf { it.startsWith("http") } ?: return@mapNotNull s.toStreamSource(item)
             val hash = s.infoHash ?: "aio%08x".format(link.hashCode())
-            s.copy(infoHash = hash).toStreamSource(item)?.copy(
+            val source = s.copy(infoHash = hash).toStreamSource(item) ?: return@mapNotNull null
+            source.copy(
+                // Cada enlace es una fuente: addons como PeLis dan varios enlaces del mismo torrent (mismo hash, sin
+                // fileIdx) y, con el id del torrent, la búsqueda los juntaba en uno solo (#31).
+                id = if (s.infoHash != null) "${source.id}:%08x".format(link.hashCode()) else source.id,
                 resolveUrl = link,
                 debrid = label,
                 isCached = s.name.contains("⚡") || s.name.contains("+]"),
             )
         }
     }
+
+    /** Manifiesto del addon (nombre, tipos e ids que acepta); se pide una vez por addon y se recuerda. */
+    private suspend fun manifest(base: String): AddonManifestInfo? {
+        manifests[base]?.let { return it }
+        val info = runCatching {
+            parseAddonManifest(torrentio.raw("$base/manifest.json").use { it.string() })
+        }.getOrNull() ?: return null
+        manifests[base] = info
+        return info
+    }
+
+    private val manifests = java.util.concurrent.ConcurrentHashMap<String, AddonManifestInfo>()
 
     private fun addonLabel(base: String, count: Int): String =
         if (count <= 1) texts.get(StringsR.string.data_the_stremio_addon)
