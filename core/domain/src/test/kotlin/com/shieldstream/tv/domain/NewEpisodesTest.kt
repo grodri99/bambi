@@ -32,10 +32,26 @@ class NewEpisodesTest {
             NewEpisodes.candidateIds(progress, listed, HomeFilter.TV),
         )
         assertTrue(NewEpisodes.candidateIds(progress, listed, HomeFilter.MOVIES).isEmpty())
+        // Con poco sitio, lo de Mi lista va antes que el historial ("20" solo se vio); el orden de salida no cambia.
         assertEquals(
-            listOf("10", "20"),
+            listOf("10", "30"),
             NewEpisodes.candidateIds(progress, listed, HomeFilter.ALL, maxItems = 2),
         )
+    }
+
+    @Test
+    fun `followed and listed shows are not crowded out by a long watch history`() {
+        // Un historial de Trakt completo trae decenas de series vistas: no deben dejar fuera lo que se sigue o
+        // se guardó en Mi lista (una serie que aún no se ha estrenado no tiene progreso).
+        val progress = (1..77).associate { WatchProgress.episodeKey("w$it", 1, 1) to progress(updatedAt = 1_000L - it) }
+        val listed = listOf(MyListEntry(MediaType.TV, "hp", addedAt = 500))
+
+        val ids = NewEpisodes.candidateIds(progress, listed, HomeFilter.ALL, followedShowIds = setOf("f"), maxItems = 50)
+
+        assertEquals(50, ids.size)
+        assertTrue("hp" in ids && "f" in ids)
+        // Las vistas que caben son las más recientes, en su orden de siempre.
+        assertEquals((1..48).map { "w$it" }, ids.filter { it.startsWith("w") })
     }
 
     @Test
