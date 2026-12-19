@@ -47,6 +47,9 @@ data class PlayerOptions(
     val subtitleAppearance: SubtitleAppearance = SubtitleAppearance(),
     val saveVideoFit: (VideoFit) -> Unit = {},
     val saveSubtitleAppearance: (SubtitleAppearance) -> Unit = {},
+    /** Realce de voces (0, 1, 2) y ecualizador de Ajustes. */
+    val voiceBoost: Int = 0,
+    val equalizer: com.shieldstream.tv.model.EqualizerPreset = com.shieldstream.tv.model.EqualizerPreset.OFF,
 )
 
 /** Sin buscador de subtítulos (pruebas y sesiones sin repositorio). */
@@ -156,6 +159,7 @@ class PlayerSession(
         loadSegments()
         scope.launch { subtitles.notice.collect { n -> if (n != null) { _notice.value = n; subtitles.clearNotice() } } }
         scope.launch { engine.state.collect(::onEngineState) }
+        engine.setAudioFilter(AudioFilters.build(options.voiceBoost, options.equalizer))
         playFrom(0)
     }
 
@@ -197,6 +201,10 @@ class PlayerSession(
         playingFileName = event.source.fileName ?: event.source.title
         subtitles.onNewSource()
         lastDropMs = null
+        // Series: la fuente que arranca se recuerda para empezar el siguiente capítulo con una igual (como la tele).
+        if (media?.type == com.shieldstream.tv.model.MediaType.TV && !event.source.id.startsWith("LOCAL:")) {
+            memoryKey?.let { trackMemory.saveSource(it, com.shieldstream.tv.model.SourceMemory.signature(event.source)) }
+        }
         val resumeAt = savedResumePosition()
         resetPerLoad()
         loadNow(event.url, resumeAt)
@@ -277,8 +285,20 @@ class PlayerSession(
         return true
     }
 
+    /**
+     * Con «Castellano primero» o «Solo castellano», si el archivo trae latino y castellano se elige el castellano
+     * (como la tele, #28). Nunca por encima de una pista recordada para este título.
+     */
+    private fun applyCastilianAudio(key: String, tracks: List<MediaTrack>) {
+        if (!options.spanishFirst || trackMemory.audio(key) != null) return
+        val audio = tracks.filter { it.kind == TrackKind.AUDIO }
+        val index = com.shieldstream.tv.domain.CastilianAudio.pick(audio.map { com.shieldstream.tv.domain.CastilianAudio.Track(it.language, it.title) }) ?: return
+        audio[index].takeIf { !it.selected }?.let { engine.selectTrack(TrackKind.AUDIO, it.id) }
+    }
+
     private fun applyRememberedTracks(tracks: List<MediaTrack>) {
         val key = memoryKey ?: return
+        applyCastilianAudio(key, tracks)
         trackMemory.audio(key)?.let { lang ->
             tracks.firstOrNull { it.kind == TrackKind.AUDIO && it.language?.lowercase()?.let { l -> l == lang || l.startsWith("$lang-") } == true }
                 ?.takeIf { !it.selected }?.let { engine.selectTrack(TrackKind.AUDIO, it.id) }

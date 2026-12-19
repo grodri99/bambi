@@ -134,7 +134,12 @@ class MpvEngine(
         set("sub-font", when (a.font) { SubtitleFont.SERIF -> "Georgia"; SubtitleFont.MONOSPACE -> "Menlo"; SubtitleFont.CONDENSED -> "Avenir Next Condensed"; else -> "Helvetica Neue" })
         set("sub-bold", if (a.font == SubtitleFont.BOLD) "yes" else "no")
         set("sub-ass-override", if (a.applyEmbeddedStyles) "no" else "force")
+        // «Zona de subtítulos → Toda la pantalla»: el margen se mide desde el borde, también en las franjas negras.
+        set("sub-use-margins", if (a.screenEdge) "yes" else "no")
+        set("sub-ass-force-margins", if (a.screenEdge) "yes" else "no")
     }
+    override fun setAudioFilter(filter: String) = post { set("af", filter) }
+
     override fun resize(widthPx: Int, heightPx: Int) {
         width = widthPx.coerceAtLeast(2)
         height = heightPx.coerceAtLeast(2)

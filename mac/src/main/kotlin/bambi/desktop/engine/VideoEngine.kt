@@ -45,6 +45,8 @@ interface VideoEngine : AutoCloseable {
     fun setSubtitleDelay(ms: Long)
     fun setSubtitleStyle(appearance: SubtitleAppearance)
     fun resize(widthPx: Int, heightPx: Int)
+    /** Filtros de audio de mpv (`af`); vacío los quita. */
+    fun setAudioFilter(filter: String) {}
 }
 
 /** Motores que saben encajar la imagen por sí mismos (mpv dibuja ya con las bandas). */

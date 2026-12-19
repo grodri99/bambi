@@ -226,6 +226,36 @@ class PlayerSessionTest {
         session.close()
     }
 
+    @Test fun castilian_wins_over_latin_in_dual_spanish_files() = runTest {
+        val r = Rig(backgroundScope, listOf(source("a")), options = PlayerOptions(spanishFirst = true))
+        r.session.start(); runCurrent()
+        r.engine.playing(0, 40 * min, listOf(audio(1, "spa", true, "Latino"), audio(2, "spa", title = "Castellano"))); runCurrent()
+        assertEquals(bambi.desktop.engine.TrackKind.AUDIO to 2, r.engine.selected.last())
+    }
+
+    @Test fun castilian_never_overrides_a_remembered_track() = runTest {
+        val m = FakeMemory().also { it.audioMap["tt1"] = "eng" }
+        val r = Rig(backgroundScope, listOf(source("a")), options = PlayerOptions(spanishFirst = true), memory = m)
+        r.session.start(); runCurrent()
+        r.engine.playing(0, 40 * min, listOf(audio(1, "spa", true, "Latino"), audio(2, "spa", title = "Castellano"), audio(3, "eng"))); runCurrent()
+        assertTrue(r.engine.selected.none { it.second == 2 })
+    }
+
+    @Test fun series_remember_the_source_for_the_next_episode() = runTest {
+        val r = rig("a"); r.session.start(); runCurrent()
+        assertEquals(com.shieldstream.tv.model.SourceMemory.signature(r.sources[0]), r.memory.sources["tt1"])
+    }
+
+    @Test fun audio_effects_go_to_the_engine() = runTest {
+        val opts = PlayerOptions(voiceBoost = 1, equalizer = com.shieldstream.tv.model.EqualizerPreset.NIGHT)
+        val r = Rig(backgroundScope, listOf(source("a")), options = opts)
+        r.session.start(); runCurrent()
+        assertEquals(AudioFilters.build(1, com.shieldstream.tv.model.EqualizerPreset.NIGHT), r.engine.audioFilters.last())
+        val plain = Rig(backgroundScope, listOf(source("a")))
+        plain.session.start(); runCurrent()
+        assertTrue(plain.engine.audioFilters.all { it.isEmpty() })
+    }
+
     @Test fun close_saves_position_and_scrobbles_pause() = runTest {
         val r = rig("a"); r.session.start(); runCurrent()
         r.engine.playing(900_000, 40 * min); runCurrent()

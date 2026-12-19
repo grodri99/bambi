@@ -40,6 +40,8 @@ class PlayerSessionFactory @Inject constructor(
                 subtitlePreference = profile.subtitlePreference,
                 autoNext = settings.autoNextEpisode.first(),
                 autoSkipIntro = settings.autoSkipIntro.first(),
+                voiceBoost = settings.voiceBoost.first(),
+                equalizer = settings.equalizerPreset.first(),
                 videoFit = settings.videoFit.first(),
                 subtitleAppearance = profile.subtitleAppearance,
                 saveVideoFit = { fit -> io.launch { settings.setVideoFit(fit) } },

@@ -24,6 +24,7 @@ class FakeEngine : VideoEngine {
     val subtitles = mutableListOf<File>()
     val delays = mutableListOf<Long>()
     val styles = mutableListOf<SubtitleAppearance>()
+    val audioFilters = mutableListOf<String>()
     var closed = false
 
     /** Cambia el estado manteniendo el id de la última carga, como hace el motor real. */
@@ -45,10 +46,11 @@ class FakeEngine : VideoEngine {
     override fun setSubtitleDelay(ms: Long) { delays += ms }
     override fun setSubtitleStyle(appearance: SubtitleAppearance) { styles += appearance }
     override fun resize(widthPx: Int, heightPx: Int) {}
+    override fun setAudioFilter(filter: String) { audioFilters += filter }
     override fun close() { closed = true }
 }
 
-fun audio(id: Int, lang: String?, selected: Boolean = false) = MediaTrack(id, TrackKind.AUDIO, lang, null, "aac", selected)
+fun audio(id: Int, lang: String?, selected: Boolean = false, title: String? = null) = MediaTrack(id, TrackKind.AUDIO, lang, title, "aac", selected)
 
 class FakeProgress : WatchProgressRepository {
     val saves = mutableListOf<List<Any?>>()
@@ -88,6 +90,9 @@ class FakeMemory : TrackMemoryRepository {
     override fun saveAudio(mediaKey: String, language: String) { audioMap[mediaKey] = language }
     override fun saveSubtitle(mediaKey: String, language: String) { subMap[mediaKey] = language }
     override fun saveSubtitlesOff(mediaKey: String) { subMap[mediaKey] = TrackMemoryRepository.SUBTITLES_OFF }
+    val sources = mutableMapOf<String, String>()
+    override fun source(mediaKey: String) = sources[mediaKey]
+    override fun saveSource(mediaKey: String, signature: String) { sources[mediaKey] = signature }
 }
 
 class FakeSegments(var segments: SkipSegments = SkipSegments.NONE) : SkipSegmentsRepository {
