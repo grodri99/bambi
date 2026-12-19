@@ -128,7 +128,8 @@ val macVersion = providers.gradleProperty("bambiMacVersion").get()
 val buildInfoDir = layout.buildDirectory.dir("generated/bambi/buildinfo")
 val generateBuildInfo = tasks.register("generateBuildInfo") {
     val values = mapOf(
-        "version" to macVersion,
+        // -PbambiBuildVersion: versión que ve el aviso de actualizaciones (p. ej. más baja en una copia local).
+        "version" to providers.gradleProperty("bambiBuildVersion").getOrElse(macVersion),
         "updateRepo" to providers.gradleProperty("updateRepo").getOrElse("grodri99/bambi"),
         "traktClientId" to providers.gradleProperty("traktClientId").orElse(providers.environmentVariable("TRAKT_CLIENT_ID")).getOrElse(""),
         "traktRedirectUri" to providers.gradleProperty("traktRedirectUri").orElse(providers.environmentVariable("TRAKT_REDIRECT_URI")).getOrElse(""),
