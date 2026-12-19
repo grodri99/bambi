@@ -31,6 +31,8 @@ import com.shieldstream.tv.settings.DownloadStorageViewModel
 import com.shieldstream.tv.settings.SettingsViewModel
 import com.shieldstream.tv.settings.requests.RequestsViewModel
 import com.shieldstream.tv.settings.update.UpdateViewModel
+import com.shieldstream.tv.settings.transfer.MaintenanceViewModel
+import com.shieldstream.tv.details.TraktListsViewModel
 import com.shieldstream.tv.settings.AddonsViewModel
 import com.shieldstream.tv.settings.AllDebridConnectViewModel
 import com.shieldstream.tv.settings.profiles.TraktConnectViewModel
@@ -82,6 +84,12 @@ abstract class ViewModelsModule {
 
     @Binds @IntoMap @ClassKey(UpdateViewModel::class)
     abstract fun updateViewModel(vm: UpdateViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(MaintenanceViewModel::class)
+    abstract fun maintenanceViewModel(vm: MaintenanceViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(TraktListsViewModel::class)
+    abstract fun traktListsViewModel(vm: TraktListsViewModel): ViewModel
 
     @Binds @IntoMap @ClassKey(AddonsViewModel::class)
     abstract fun addonsViewModel(vm: AddonsViewModel): ViewModel

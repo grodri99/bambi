@@ -67,6 +67,15 @@ open class Context(val dataDir: File, val cacheRoot: File) {
         return (!file.exists() || file.delete()).also { bak.delete() }
     }
 
+    /** Nombres de las preferencias guardadas (la copia de seguridad las lista así en vez de leer shared_prefs/). */
+    fun sharedPreferencesNames(): List<String> = prefsDir.listFiles().orEmpty()
+        .map { it.name }.filter { it.endsWith(".json") }
+        .map { java.net.URLDecoder.decode(it.removeSuffix(".json").replace("%%", "%"), "UTF-8") }
+
+    private val nsd by lazy { android.net.nsd.NsdManager() }
+
+    open fun getSystemService(name: String): Any? = if (name == NSD_SERVICE) nsd else null
+
     /** Espera a que terminen todos los guardados pendientes (cierre de la app, pruebas). */
     fun flush() = open.values.forEach { it.flush() }
 
@@ -75,6 +84,7 @@ open class Context(val dataDir: File, val cacheRoot: File) {
 
     companion object {
         const val MODE_PRIVATE = 0
+        const val NSD_SERVICE = "servicediscovery"
     }
 }
 

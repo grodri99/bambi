@@ -32,6 +32,15 @@ tasks.named<Sync>("stageCore") {
     filesMatching("**/settings/*.kt") {
         filter { it.replace("import androidx.compose.foundation.text.BasicTextField", "import bambi.desktop.input.BasicTextField") }
     }
+    // La copia de seguridad lista shared_prefs/*.xml de Android; en Mac las preferencias son prefs/*.json.
+    filesMatching("**/backup/BambiBackup.kt") {
+        filter {
+            it.replace("val dir = File(context.applicationInfo.dataDir, \"shared_prefs\")", "val dir = context.sharedPreferencesNames()")
+                .replace("return dir.listFiles().orEmpty()", "return dir")
+                .replace(".filter { it.name.endsWith(\".xml\") }", "")
+                .replace(".map { it.name.removeSuffix(\".xml\") }", "")
+        }
+    }
 }
 kotlin.sourceSets["main"].kotlin.srcDir(stagedCore)
 // Pruebas originales que corren en JVM puro.
@@ -148,6 +157,7 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.2.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
+    implementation("org.jmdns:jmdns:3.6.4") // traspaso de configuración en la red local (NsdManager)
     testImplementation(compose.desktop.uiTestJUnit4)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
     implementation("net.java.dev.jna:jna:5.14.0")

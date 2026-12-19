@@ -122,4 +122,12 @@ abstract class FakeDataModule {
     @Singleton
     abstract fun bindTrackMemoryRepository(impl: TrackMemoryRepositoryImpl): TrackMemoryRepository
 
+    @Binds
+    @Singleton
+    abstract fun bindBackupRepository(impl: com.shieldstream.tv.data.backup.BambiBackup): com.shieldstream.tv.domain.BackupRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindTraktListsRepository(impl: TraktRepositoryImpl): com.shieldstream.tv.domain.TraktListsRepository
+
 }
