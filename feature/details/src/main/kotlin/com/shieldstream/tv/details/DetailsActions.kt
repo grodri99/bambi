@@ -79,6 +79,7 @@ internal fun DetailsActions(
     onRandomEpisode: () -> Unit,
     downloads: List<Download>,
     onDownload: (List<Episode>, DownloadQuality) -> Unit,
+    onPickDownload: (Episode?) -> Unit,
     onDownloadAction: (Download) -> Unit,
     onDismiss: () -> Unit,
     traktListsViewModel: TraktListsViewModel = hiltViewModel(),
@@ -132,11 +133,11 @@ internal fun DetailsActions(
                     MoreRow(
                         text = localizedStringResource(StringsR.string.downloads_download_episode),
                         icon = LineIcons.Download,
-                        detail = download?.error,
-                        onClick = { onDownload(listOf(episode), DownloadQuality.BEST) },
+                        detail = download?.error ?: localizedStringResource(StringsR.string.downloads_pick_hint),
+                        onClick = { onPickDownload(episode) },
                     )
                 } else {
-                    DownloadMoreRow(download, onOpenOptions = { downloadMenu = true }, onDownloadAction = onDownloadAction)
+                    DownloadMoreRow(download, onPick = { onPickDownload(episode) }, onDownloadAction = onDownloadAction)
                 }
                 val target = TraktRatingTarget.Episode(item.id, episode.season, episode.number)
                 MoreRow(
@@ -191,7 +192,7 @@ internal fun DetailsActions(
                 onClick = onToggleMyList,
             )
             if (traktLists.isNotEmpty()) TraktListsRow(state, traktLists, traktListsViewModel) { listsMenu = true }
-            DownloadMoreRow(download, onOpenOptions = { downloadMenu = true }, onDownloadAction = onDownloadAction)
+            DownloadMoreRow(download, onPick = { onPickDownload(null) }, onDownloadAction = onDownloadAction)
             val movie = TraktRatingTarget.Movie(item.id)
             MoreRow(ratingTargetLabel(state, movie) + ratingSuffix(ratings?.overallRating), LineIcons.Star, { onRate(movie) })
         }
@@ -243,15 +244,15 @@ private fun TraktListsOptions(state: DetailsUiState.Content, lists: List<TraktPe
     }
 }
 
-/** Fila de descarga del episodio/película: según el estado, descargar (con opciones), pausar, reanudar o borrar. */
+/** Fila de descarga del episodio/película: según el estado, descargar (eligiendo fuente), pausar, reanudar o borrar. */
 @Composable
-private fun DownloadMoreRow(download: Download?, onOpenOptions: () -> Unit, onDownloadAction: (Download) -> Unit) {
+private fun DownloadMoreRow(download: Download?, onPick: () -> Unit, onDownloadAction: (Download) -> Unit) {
     when {
         download == null || download.status == DownloadStatus.FAILED -> MoreRow(
-            text = localizedStringResource(StringsR.string.downloads_download_options),
+            text = localizedStringResource(StringsR.string.downloads_download_movie),
             icon = LineIcons.Download,
-            detail = download?.error,
-            onClick = onOpenOptions,
+            detail = download?.error ?: localizedStringResource(StringsR.string.downloads_pick_hint),
+            onClick = onPick,
         )
         download.isDone -> MoreRow(
             text = localizedStringResource(StringsR.string.downloads_delete),
@@ -277,8 +278,8 @@ private fun DownloadMoreRow(download: Download?, onOpenOptions: () -> Unit, onDo
 }
 
 /**
- * Opciones de descarga: este episodio, los siguientes, la temporada entera o solo lo que no has visto; y la calidad
- * (lo mejor, o 1080p/720p para que ocupe menos).
+ * Varios episodios de una vez: los siguientes, la temporada entera o solo lo que no has visto; y la calidad (lo mejor,
+ * o 1080p/720p para que ocupe menos). La fuente de cada uno se elige sola; para elegirla a mano, episodio a episodio.
  */
 @Composable
 private fun DownloadOptions(
@@ -299,69 +300,51 @@ private fun DownloadOptions(
     MoreSectionHeader(localizedStringResource(StringsR.string.downloads_download_options))
     var assigned = false
     fun first(): Modifier = if (!assigned) { assigned = true; Modifier.focusRequester(requester) } else Modifier
-    if (!state.isSeries) {
-        MoreRow(
-            text = localizedStringResource(StringsR.string.downloads_download_movie),
-            icon = LineIcons.Download,
-            onClick = { onDownload(emptyList(), quality) },
-            modifier = first(),
-        )
-    } else {
-        val today = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) }
-        val season = (state.episodes as? EpisodesState.Ready)?.episodes.orEmpty()
-            .filter { it.airDate.isNullOrBlank() || it.airDate!! <= today }
-        val downloadedKeys = downloads.filter { it.status != DownloadStatus.FAILED }.map { it.id }.toSet()
-        fun key(e: Episode) = WatchProgress.episodeKey(state.details.item.id, e.season, e.number)
-        val pending = season.filter { key(it) !in downloadedKeys }
-        val current = state.selectedEpisode
-        if (current != null && key(current) !in downloadedKeys) {
+    val today = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) }
+    val season = (state.episodes as? EpisodesState.Ready)?.episodes.orEmpty()
+        .filter { it.airDate.isNullOrBlank() || it.airDate!! <= today }
+    val downloadedKeys = downloads.filter { it.status != DownloadStatus.FAILED }.map { it.id }.toSet()
+    fun key(e: Episode) = WatchProgress.episodeKey(state.details.item.id, e.season, e.number)
+    val pending = season.filter { key(it) !in downloadedKeys }
+    val current = state.selectedEpisode
+    if (current != null) {
+        val next = season.dropWhile { it != current }.drop(1).filter { key(it) !in downloadedKeys }.take(NEXT_EPISODES)
+        if (next.size > 1) {
             MoreRow(
-                text = localizedStringResource(StringsR.string.downloads_option_episode, current.localizedCode()),
+                text = localizedStringResource(StringsR.string.downloads_option_next, next.size),
                 icon = LineIcons.Download,
-                detail = current.title,
-                onClick = { onDownload(listOf(current), quality) },
+                detail = "${next.first().localizedCode()} – ${next.last().localizedCode()}",
+                onClick = { onDownload(next, quality) },
                 modifier = first(),
             )
         }
-        if (current != null) {
-            val next = season.dropWhile { it != current }.drop(1).filter { key(it) !in downloadedKeys }.take(NEXT_EPISODES)
-            if (next.size > 1) {
-                MoreRow(
-                    text = localizedStringResource(StringsR.string.downloads_option_next, next.size),
-                    icon = LineIcons.Download,
-                    detail = "${next.first().localizedCode()} – ${next.last().localizedCode()}",
-                    onClick = { onDownload(next, quality) },
-                    modifier = first(),
-                )
-            }
+    }
+    state.selectedSeason?.let { number ->
+        if (pending.isNotEmpty()) {
+            MoreRow(
+                text = localizedStringResource(StringsR.string.downloads_option_season, number),
+                icon = LineIcons.Download,
+                detail = localizedStringResource(StringsR.string.downloads_option_count, pending.size),
+                onClick = { onDownload(pending, quality) },
+                modifier = first(),
+            )
         }
-        state.selectedSeason?.let { number ->
-            if (pending.isNotEmpty()) {
-                MoreRow(
-                    text = localizedStringResource(StringsR.string.downloads_option_season, number),
-                    icon = LineIcons.Download,
-                    detail = localizedStringResource(StringsR.string.downloads_option_count, pending.size),
-                    onClick = { onDownload(pending, quality) },
-                    modifier = first(),
-                )
-            }
-            if (pending.isEmpty()) {
-                Text(
-                    localizedStringResource(StringsR.string.downloads_season_all_done, number),
-                    color = Grey,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
-                )
-            }
-            val unwatched = pending.filter { state.progressOf(it)?.isWatched != true }
-            if (unwatched.isNotEmpty() && unwatched.size != pending.size) {
-                MoreRow(
-                    text = localizedStringResource(StringsR.string.downloads_option_unwatched, number),
-                    icon = LineIcons.Eye,
-                    detail = localizedStringResource(StringsR.string.downloads_option_count, unwatched.size),
-                    onClick = { onDownload(unwatched, quality) },
-                )
-            }
+        if (pending.isEmpty()) {
+            Text(
+                localizedStringResource(StringsR.string.downloads_season_all_done, number),
+                color = Grey,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+            )
+        }
+        val unwatched = pending.filter { state.progressOf(it)?.isWatched != true }
+        if (unwatched.isNotEmpty() && unwatched.size != pending.size) {
+            MoreRow(
+                text = localizedStringResource(StringsR.string.downloads_option_unwatched, number),
+                icon = LineIcons.Eye,
+                detail = localizedStringResource(StringsR.string.downloads_option_count, unwatched.size),
+                onClick = { onDownload(unwatched, quality) },
+            )
         }
     }
     MoreSectionHeader(localizedStringResource(StringsR.string.downloads_quality))

@@ -38,6 +38,9 @@ import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Solo se descarga lo que ya está listo: en el debrid o con enlace directo. */
+internal val StreamSource.isDownloadable: Boolean get() = isCached || directUrl != null
+
 /** "Preparando descargas: 3 de 10". */
 data class PlannerProgress(val title: String, val done: Int, val total: Int)
 
@@ -73,8 +76,7 @@ class DownloadPlanner @Inject constructor(
                 var lastProblem: String? = null
                 targets.forEachIndexed { index, episode ->
                     _progress.value = PlannerProgress(item.title, index, targets.size)
-                    val key = episode?.let { WatchProgress.episodeKey(item.id, it.season, it.number) } ?: WatchProgress.movieKey(item.id)
-                    val existing = downloads.find(key)
+                    val existing = downloads.find(keyOf(item, episode))
                     if (existing != null && (existing.isDone || existing.isActive)) {
                         skipped++
                         return@forEachIndexed
@@ -86,25 +88,7 @@ class DownloadPlanner @Inject constructor(
                         lastProblem = texts.get(StringsR.string.downloads_no_source)
                         return@forEachIndexed
                     }
-                    val extension = DownloadNames.extensionFor(source.fileName ?: source.title, source.directUrl ?: "")
-                    val request = Download(
-                        id = key,
-                        itemId = item.id,
-                        type = item.type,
-                        title = item.title,
-                        episodeLabel = episode?.let { "${texts.episodeCode(it)} · ${it.title}" },
-                        season = episode?.season,
-                        episode = episode?.number,
-                        imdbId = item.imdbId,
-                        year = item.year,
-                        originalTitle = originalTitle,
-                        posterUrl = item.posterUrl,
-                        backdropUrl = episode?.stillUrl ?: item.backdropUrl,
-                        source = source,
-                        filePath = DownloadNames.fileName(item.title, item.year, episode?.season, episode?.number, episode?.title, extension),
-                        sourceTitle = source.title,
-                    )
-                    when (val result = downloads.enqueue(request, source.sizeBytes)) {
+                    when (val result = downloads.enqueue(request(item, originalTitle, episode, source), source.sizeBytes)) {
                         DownloadEnqueueResult.Started -> started++
                         DownloadEnqueueResult.AlreadyDownloaded, DownloadEnqueueResult.AlreadyRunning -> skipped++
                         DownloadEnqueueResult.NoStorage -> lastProblem = texts.get(StringsR.string.downloads_no_storage)
@@ -121,6 +105,45 @@ class DownloadPlanner @Inject constructor(
                 _messages.tryEmit(summary(started, skipped, lastProblem))
             }
         }
+    }
+
+    /** Descarga justo [source], la que se ha elegido en la lista (película si [episode] es null). */
+    fun planPicked(item: CatalogItem, originalTitle: String?, episode: Episode?, source: StreamSource) {
+        scope.launch {
+            val message = when (val result = downloads.enqueue(request(item, originalTitle, episode, source), source.sizeBytes)) {
+                DownloadEnqueueResult.Started -> texts.get(StringsR.string.downloads_started)
+                DownloadEnqueueResult.AlreadyDownloaded -> texts.get(StringsR.string.downloads_already_done)
+                DownloadEnqueueResult.AlreadyRunning -> texts.get(StringsR.string.downloads_already_running)
+                DownloadEnqueueResult.NoStorage -> texts.get(StringsR.string.downloads_no_storage)
+                is DownloadEnqueueResult.NoSpace ->
+                    texts.get(StringsR.string.downloads_no_space, gb(result.neededBytes), gb(result.freeBytes))
+            }
+            _messages.tryEmit(message)
+        }
+    }
+
+    private fun keyOf(item: CatalogItem, episode: Episode?): String =
+        episode?.let { WatchProgress.episodeKey(item.id, it.season, it.number) } ?: WatchProgress.movieKey(item.id)
+
+    private fun request(item: CatalogItem, originalTitle: String?, episode: Episode?, source: StreamSource): Download {
+        val extension = DownloadNames.extensionFor(source.fileName ?: source.title, source.directUrl ?: "")
+        return Download(
+            id = keyOf(item, episode),
+            itemId = item.id,
+            type = item.type,
+            title = item.title,
+            episodeLabel = episode?.let { "${texts.episodeCode(it)} · ${it.title}" },
+            season = episode?.season,
+            episode = episode?.number,
+            imdbId = item.imdbId,
+            year = item.year,
+            originalTitle = originalTitle,
+            posterUrl = item.posterUrl,
+            backdropUrl = episode?.stillUrl ?: item.backdropUrl,
+            source = source,
+            filePath = DownloadNames.fileName(item.title, item.year, episode?.season, episode?.number, episode?.title, extension),
+            sourceTitle = source.title,
+        )
     }
 
     private fun summary(started: Int, skipped: Int, problem: String?): String = when {
@@ -160,7 +183,7 @@ class DownloadPlanner @Inject constructor(
             preferred = preferred,
         )
             .filter { !it.isMarkedBroken(broken) && !exclusions.excludes(it) && (!spanishOnly || it.advertisesSpanishAudio) }
-            .filter { it.isCached || it.directUrl != null }
+            .filter { it.isDownloadable }
             .filter { it.quality.rank <= quality.maxRank }
             .firstOrNull()
     }

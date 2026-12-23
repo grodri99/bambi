@@ -779,6 +779,21 @@ class DetailsViewModel @Inject constructor(
         planner.plan(c.details.item, c.details.originalTitle, episodes, quality)
     }
 
+    /** Descarga la película o el episodio de la ficha con la fuente elegida a mano. */
+    fun downloadFrom(source: StreamSource) {
+        val c = content() ?: return
+        val episode = c.selectedEpisode?.takeIf { c.isSeries }
+        if (c.isSeries && episode == null) return
+        planner.planPicked(c.details.item, c.details.originalTitle, episode, source)
+    }
+
+    /** La que se descargaría sola: la primera que respeta tus filtros y ya está lista. */
+    fun recommendedDownload(): StreamSource? {
+        val c = content() ?: return null
+        val ready = c.sources as? SourcesState.Ready ?: return null
+        return c.eligibleSources(ready.sources).firstOrNull { it.isDownloadable }
+    }
+
     fun pauseDownload(id: String) = downloads.pause(id)
     fun resumeDownload(id: String) = downloads.resume(id)
     fun deleteDownload(id: String) {

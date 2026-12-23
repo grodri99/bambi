@@ -36,7 +36,6 @@
     <string name="downloads_started_many">%1$d descargas en cola. Puedes seguir usando Bambi.</string>
     <string name="downloads_download_options">Descargar…</string>
     <string name="downloads_download_movie">Descargar la película</string>
-    <string name="downloads_option_episode">Este episodio (%1$s)</string>
     <string name="downloads_option_next">Los %1$d siguientes</string>
     <string name="downloads_option_season">Temporada %1$d completa</string>
     <string name="downloads_option_unwatched">Temporada %1$d: solo lo que no he visto</string>
@@ -49,4 +48,15 @@
     <string name="downloads_season_all_done">Toda la temporada %1$d ya está descargada o en cola.</string>
     <string name="downloads_download_several">Descargar varios…</string>
     <string name="downloads_options_hint">Los siguientes, la temporada completa, elegir calidad…</string>
+    <string name="downloads_pick_hint">Eliges tú la fuente</string>
+    <string name="downloads_choose_source">Elige qué descargar</string>
+    <string name="downloads_only_ready">Solo salen las que ya están listas para descargar.</string>
+    <string name="downloads_recommended">Recomendada</string>
+    <string name="downloads_free">%1$s libres</string>
+    <string name="downloads_ready_title">Listas para ver</string>
+    <string name="downloads_pause_all">Pausar todo</string>
+    <string name="downloads_resume_all">Reanudar todo</string>
+    <string name="downloads_options">Opciones</string>
+    <string name="downloads_left_minutes">quedan %1$d min</string>
+    <string name="downloads_left_hours">quedan %1$d h %2$d min</string>
 </resources>

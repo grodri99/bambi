@@ -4,6 +4,10 @@
 
 - **Temas de la app:** Bambi (el de siempre), OLED (negro puro) y Cristal (bordes de cristal, botones de píldora y menú
   flotante), en Ajustes → Apariencia o desde el móvil. Cambia al momento y respeta el color de cada perfil.
+- **Descargas, elegir la fuente:** al descargar un episodio o una película sale la lista de fuentes para elegir cuál.
+  Para varios episodios de golpe se sigue eligiendo sola.
+- **Descargas, pantalla nueva:** tarjetas con velocidad, tiempo que falta y calidad, botones para pausar y más opciones,
+  «Pausar todo», sitio libre y lo terminado aparte.
 - **Reproductor:** los MP4 con el audio muy separado del vídeo ya no se paran cada pocos segundos.
 
 ## [1.0.9] - Bambi

@@ -163,10 +163,13 @@ private fun DetailsContent(
         if (focused != null) state.copy(selectedEpisode = focused) else state
     }
     var panelOpen by remember { mutableStateOf(false) }
+    // La misma lista de fuentes, pero para elegir cuál se descarga.
+    var pickingDownload by remember { mutableStateOf(false) }
     // La fuente elegida a mano falló (sin cambio automático): se vuelve con la lista abierta para elegir otra.
     val reopenSources by viewModel.reopenSources.collectAsStateWithLifecycle()
     LaunchedEffect(reopenSources) {
         if (reopenSources) {
+            pickingDownload = false
             panelOpen = true
             viewModel.sourcesReopened()
         }
@@ -201,6 +204,12 @@ private fun DetailsContent(
     }
 
     val item = state.details.item
+    val pickDownload = { episode: Episode? ->
+        episode?.let { viewModel.selectEpisode(it) }
+        viewModel.ensureSources()
+        pickingDownload = true
+        panelOpen = true
+    }
 
     Box(Modifier.fillMaxSize().onBackKey(enabled = panelOpen && !actionsOpen) { panelOpen = false }) {
         AsyncImage(
@@ -246,6 +255,7 @@ private fun DetailsContent(
                 onOpenSources = {
                     focusedTarget?.let { viewModel.selectEpisode(it) }
                     viewModel.ensureSources()
+                    pickingDownload = false
                     panelOpen = true
                 },
                 onOpenActions = { actionsOpen = true },
@@ -331,14 +341,15 @@ private fun DetailsContent(
                 state = state,
                 onPick = { source ->
                     panelOpen = false
-                    viewModel.playSource(source)
+                    if (pickingDownload) viewModel.downloadFrom(source) else viewModel.playSource(source)
                 },
                 isBlocked = viewModel::isBlocked,
                 onToggleSpanishOnly = viewModel::toggleSpanishOnly,
                 onMarkBroken = viewModel::markSourceBroken,
-                autoPick = remember(state.sources, state.selectedEpisode, state.sourceExclusions, state.brokenSources, state.spanishOnly) {
-                    viewModel.autoPlaySource()
+                autoPick = remember(state.sources, state.selectedEpisode, state.sourceExclusions, state.brokenSources, state.spanishOnly, pickingDownload) {
+                    if (pickingDownload) viewModel.recommendedDownload() else viewModel.autoPlaySource()
                 },
+                forDownload = pickingDownload,
             )
         }
         if (actionsOpen) {
@@ -387,6 +398,10 @@ private fun DetailsContent(
                         actionsOpen = false
                         viewModel.download(episodes, quality)
                     },
+                    onPickDownload = { episode ->
+                        actionsOpen = false
+                        pickDownload(episode)
+                    },
                     onDownloadAction = { d ->
                         actionsOpen = false
                         when {
@@ -410,7 +425,11 @@ private fun DetailsContent(
                 download = episodeDownload,
                 onDownload = {
                     episodeMenu = null
-                    if (episodeDownload?.isDone == true) viewModel.deleteDownload(episodeDownload.id) else viewModel.download(listOf(episode))
+                    when {
+                        episodeDownload?.isDone == true -> viewModel.deleteDownload(episodeDownload.id)
+                        episodeDownload?.isActive == true -> viewModel.download(listOf(episode))
+                        else -> pickDownload(episode)
+                    }
                 },
                 onPlay = {
                     episodeMenu = null

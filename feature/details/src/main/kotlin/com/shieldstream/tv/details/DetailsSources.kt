@@ -53,6 +53,7 @@ import com.shieldstream.tv.ui.component.AppIcons
 import com.shieldstream.tv.ui.component.LineIcons
 import com.shieldstream.tv.ui.component.SourceMediaBadges
 import com.shieldstream.tv.ui.component.tvClickable
+import com.shieldstream.tv.ui.component.requestFocusWithRetry
 import java.util.Locale
 
 // Ficha → lista de fuentes: estado de los buscadores, filtros y cada fuente.
@@ -119,9 +120,12 @@ internal fun SourcesPanel(
     onToggleSpanishOnly: () -> Unit,
     onMarkBroken: (StreamSource) -> Unit,
     autoPick: StreamSource? = null,
+    forDownload: Boolean = false,
 ) {
     val firstRequester = remember { FocusRequester() }
-    val allSources = (state.sources as? SourcesState.Ready)?.sources.orEmpty().filter { !it.isMarkedBroken(state.brokenSources) }
+    val chipRequester = remember { FocusRequester() }
+    val allSources = (state.sources as? SourcesState.Ready)?.sources.orEmpty()
+        .filter { !it.isMarkedBroken(state.brokenSources) && (!forDownload || it.isDownloadable) }
     var brokenCandidate by remember { mutableStateOf<StreamSource?>(null) }
     var showAll by remember { mutableStateOf(false) }
     val sources = if (showAll) allSources else state.sourceExclusions.filter(allSources)
@@ -155,6 +159,8 @@ internal fun SourcesPanel(
     }
     // Todas las secciones empiezan plegadas: se ve de un vistazo qué buscador tiene qué y se abre la que se quiera.
     var open by remember { mutableStateOf(emptySet<String>()) }
+    // Al descargar se llega desde un menú que se cierra: sin esto no habría nada enfocado mientras busca.
+    LaunchedEffect(Unit) { if (forDownload && sources.isEmpty()) chipRequester.requestFocusWithRetry() }
     LaunchedEffect(sources.isNotEmpty()) {
         if (sources.isNotEmpty()) {
             withFrameNanos { }
@@ -173,12 +179,14 @@ internal fun SourcesPanel(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = localizedStringResource(StringsR.string.details_choose_a_source),
+                    text = localizedStringResource(
+                        if (forDownload) StringsR.string.downloads_choose_source else StringsR.string.details_choose_a_source,
+                    ),
                     color = Color.White,
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier.weight(1f),
                 )
-                SpanishOnlyChip(enabled = spanishOnly, onClick = onToggleSpanishOnly)
+                Box(Modifier.focusRequester(chipRequester)) { SpanishOnlyChip(enabled = spanishOnly, onClick = onToggleSpanishOnly) }
             }
             state.selectedEpisode?.takeIf { state.isSeries }?.let {
                 Text("${it.localizedCode()} · ${it.title}", color = Grey, style = MaterialTheme.typography.bodyMedium)
@@ -186,7 +194,9 @@ internal fun SourcesPanel(
             if (state.sources is SourcesState.Ready) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = localizedStringResource(StringsR.string.details_hold_ok_to_mark_source_broken),
+                    text = localizedStringResource(
+                        if (forDownload) StringsR.string.downloads_only_ready else StringsR.string.details_hold_ok_to_mark_source_broken,
+                    ),
                     color = Grey.copy(alpha = 0.7f),
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -218,6 +228,7 @@ internal fun SourcesPanel(
                             spanishOnly -> localizedStringResource(StringsR.string.details_no_spanish_sources_available_for_this_profile)
                             !showAll && allSources.isNotEmpty() && sources.isEmpty() ->
                                 localizedStringResource(StringsR.string.details_no_sources_match_exclusions)
+                            forDownload && s.sources.isNotEmpty() -> localizedStringResource(StringsR.string.downloads_no_source)
                             else -> localizedStringResource(StringsR.string.details_no_sources)
                         },
                         color = Grey,
@@ -232,7 +243,9 @@ internal fun SourcesPanel(
                             item(key = "auto") {
                                 Column {
                                     Text(
-                                        localizedStringResource(StringsR.string.details_plays_on_play),
+                                        localizedStringResource(
+                                            if (forDownload) StringsR.string.downloads_recommended else StringsR.string.details_plays_on_play,
+                                        ),
                                         color = AppColors.Accent,
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                         modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
