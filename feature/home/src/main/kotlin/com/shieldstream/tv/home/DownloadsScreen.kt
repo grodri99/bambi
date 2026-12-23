@@ -499,13 +499,15 @@ private fun DownloadInfo(download: Download, speed: Long?, modifier: Modifier = 
     }
 }
 
+private const val MAX_LEFT_MINUTES = 24 * 60
+
 /** "5,5 MB/s · quedan 3 min" mientras baja; si no, en qué estado está. */
 @Composable
 private fun statusText(download: Download, speed: Long?): String = when (download.status) {
     DownloadStatus.RUNNING -> {
         val left = minutesLeft(download, speed)
         val leftText = when {
-            left == null -> null
+            left == null || left >= MAX_LEFT_MINUTES -> null // Recién empezada aún no hay velocidad de verdad («quedan 65 h»).
             left < 60 -> localizedStringResource(StringsR.string.downloads_left_minutes, left)
             else -> localizedStringResource(StringsR.string.downloads_left_hours, left / 60, left % 60)
         }

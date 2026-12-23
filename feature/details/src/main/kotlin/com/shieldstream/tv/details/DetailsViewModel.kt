@@ -685,6 +685,7 @@ class DetailsViewModel @Inject constructor(
             // buscadores van llegando poco a poco: se pregunta solo por los torrents nuevos de cada tanda.
             val checkedHashes = HashSet<String>()
             val debridCached = HashSet<String>()
+            val seasonEpisodes = c.details.seasons.firstOrNull { it.number == episode?.season }?.episodeCount
             catalogRepository.getStreams(c.details.item, episode)
                 .map { result ->
                     val unchecked = result.sources.filter { it.resolveUrl == null }.map { it.infoHash.lowercase() }
@@ -699,7 +700,8 @@ class DetailsViewModel @Inject constructor(
                     }
                     val knownCached = debridCached + result.sources.filter { it.isCached }.map { it.infoHash.lowercase() }
                     val enriched = result.sources.map {
-                        if (it.resolveUrl == null) it.copy(isCached = it.infoHash.lowercase() in knownCached) else it
+                        val source = it.withEpisodeSize(seasonEpisodes)
+                        if (it.resolveUrl == null) source.copy(isCached = it.infoHash.lowercase() in knownCached) else source
                     }
                     result to prioritizeSourcesUseCase(
                         enriched,
@@ -829,7 +831,7 @@ class DetailsViewModel @Inject constructor(
         val c = content() ?: return
         if (c.isSeries && episodes.isEmpty()) return
         message(StringsR.string.downloads_preparing)
-        planner.plan(c.details.item, c.details.originalTitle, episodes, quality)
+        planner.plan(c.details.item, c.details.originalTitle, episodes, quality, c.details.seasons.associate { it.number to it.episodeCount })
     }
 
     /** Descarga la película o el episodio de la ficha con la fuente elegida a mano. */
@@ -840,11 +842,11 @@ class DetailsViewModel @Inject constructor(
         planner.planPicked(c.details.item, c.details.originalTitle, episode, source)
     }
 
-    /** La que se descargaría sola: la primera que respeta tus filtros y ya está lista. */
+    /** La que se descargaría sola: la primera que respeta tus filtros, ya está lista y cabe. */
     fun recommendedDownload(): StreamSource? {
         val c = content() ?: return null
         val ready = c.sources as? SourcesState.Ready ?: return null
-        return c.eligibleSources(ready.sources).firstOrNull { it.isDownloadable }
+        return c.eligibleSources(ready.sources).filter { it.isDownloadable }.firstThatFits(downloads.availableBytes())
     }
 
     fun pauseDownload(id: String) = downloads.pause(id)

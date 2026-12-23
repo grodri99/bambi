@@ -17,6 +17,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
@@ -31,18 +33,33 @@ internal class AddonStreams(
     private val titles: ReleaseTitles,
     private val texts: Texts,
 ) {
-    /** Todos los addons del usuario a la vez; si uno falla, el resto sigue. */
-    suspend fun userAddons(item: CatalogItem, type: String, streamId: String): List<StreamSource> {
-        val results = loadUserAddons(item, type, streamId)
+    /**
+     * Todos los addons del usuario a la vez; si uno falla, el resto sigue. [onPartial] recibe lo que hay cada vez que
+     * responde uno: así las fuentes de un addon rápido no esperan a las del más lento.
+     */
+    suspend fun userAddons(
+        item: CatalogItem,
+        type: String,
+        streamId: String,
+        onPartial: suspend (List<StreamSource>) -> Unit = {},
+    ): List<StreamSource> {
+        val results = loadUserAddons(item, type, streamId, onPartial)
         val sources = results.flatMap { it.getOrDefault(emptyList()) }
         // Sin nada que enseñar se dice por qué (clave caducada, addon caído…) en vez de «no hay fuentes».
         if (sources.isEmpty()) results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
         return sources
     }
 
-    private suspend fun loadUserAddons(item: CatalogItem, type: String, streamId: String): List<Result<List<StreamSource>>> = coroutineScope {
+    private suspend fun loadUserAddons(
+        item: CatalogItem,
+        type: String,
+        streamId: String,
+        onPartial: suspend (List<StreamSource>) -> Unit,
+    ): List<Result<List<StreamSource>>> = coroutineScope {
         val bases = aioStreamBases(store.getSecret(TokenStore.keyNameFor(ApiService.AIOSTREAMS)).orEmpty())
-        bases.map { base ->
+        val arrived = arrayOfNulls<List<StreamSource>>(bases.size)
+        val lock = Mutex()
+        bases.mapIndexed { index, base ->
             async {
                 // Cada addon en su propia sección de Fuentes, con el nombre de su manifiesto (AIOStreams, PeLis...).
                 val info = withTimeoutOrNull(MANIFEST_TIMEOUT_MS) { manifest(base) }
@@ -58,7 +75,15 @@ internal class AddonStreams(
                     withTimeoutOrNull(ADDON_TIMEOUT_MS) { streams(base, item, type, id, label = label).map { it.copy(provider = label) } }
                         ?: throw IOException("$label: sin respuesta")
                 }
-                    .onSuccess { Log.i("Catalog", "Addon $label: ${it.size} fuentes (id ${id.substringBefore(':')})") }
+                    .onSuccess { list ->
+                        Log.i("Catalog", "Addon $label: ${list.size} fuentes (id ${id.substringBefore(':')})")
+                        if (list.isNotEmpty() && bases.size > 1) {
+                            lock.withLock {
+                                arrived[index] = list
+                                onPartial(arrived.filterNotNull().flatten())
+                            }
+                        }
+                    }
                     .onFailure { Log.w("Catalog", "Addon $label falló (${it.javaClass.simpleName})") }
             }
         }.awaitAll()

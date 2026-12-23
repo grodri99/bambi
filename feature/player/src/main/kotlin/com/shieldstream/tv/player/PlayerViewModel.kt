@@ -922,7 +922,11 @@ class PlayerViewModel @Inject constructor(
         playerCreationJob = null
         earlyPreparationPending = null
         saveProgress()
-        scrobble(ScrobbleAction.PAUSE)
+        // Con Inicio en los créditos ya está vista: una pausa tan al final Trakt la rechaza y no se enteraba.
+        val finished = _player.value?.let {
+            it.duration > 0 && it.currentPosition.toFloat() / it.duration >= com.shieldstream.tv.model.WatchProgress.WATCHED_FRACTION
+        } == true
+        scrobble(if (finished) ScrobbleAction.STOP else ScrobbleAction.PAUSE)
         _player.value?.let { p ->
             resumePositionMs = p.currentPosition
             trackSelectionToRestore = p.trackSelectionParameters

@@ -71,7 +71,12 @@ internal class ScraperSearch(
         }
         Log.w("Catalog", "${texts.get(p.titleResource)}: ${found.size} aceptadas de $seen (consultas: $allQueries)")
         return found.distinctBy { it.infoHash }.mapNotNull { it.toStreamSource(item) }
-            .map { if (season != null) it.copy(season = season, episode = episode) else it }
+            .map {
+                if (season == null) return@map it
+                val pack = episodeTag != null && !it.title.contains(episodeTag, ignoreCase = true) &&
+                    absoluteRx?.containsMatchIn(it.title) != true && packCoversSeason(it.title, season)
+                it.copy(season = season, episode = episode, seasonPack = pack)
+            }
             .sortedByDescending { it.seeders ?: 0 }
     }
 

@@ -3,6 +3,7 @@ package com.shieldstream.tv.details
 import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.strings.R as StringsR
+import com.shieldstream.tv.strings.localizedPluralResource
 import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.domain.SourceProvider
 import androidx.compose.foundation.background
@@ -417,7 +418,7 @@ private fun ProviderHeader(name: String, count: Int, cached: Int, expanded: Bool
         Text(name, color = color, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
         val secondary = if (focused) Color.Black.copy(alpha = 0.7f) else Grey
         Text(
-            note ?: localizedStringResource(StringsR.string.details_source_count, count),
+            note ?: localizedPluralResource(StringsR.plurals.details_source_count, count, count),
             color = secondary,
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -473,7 +474,7 @@ private fun SourceRow(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = buildString {
-                        if (source.sizeBytes > 0) append(formatSize(source.sizeBytes))
+                        if (source.sizeBytes > 0) append(if (source.seasonPack) "≈ " else "").append(formatSize(source.sizeBytes))
                         if (source.languages.isNotEmpty()) {
                             if (isNotEmpty()) append(" · ")
                             append(compactLanguages(source.languages))

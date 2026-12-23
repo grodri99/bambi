@@ -40,6 +40,9 @@ import javax.inject.Singleton
 /** Solo se descarga lo que ya está listo: en el debrid o con enlace directo. */
 internal val StreamSource.isDownloadable: Boolean get() = isCached || directUrl != null
 
+/** La primera que cabe en [free]; si no cabe ninguna (o no dicen lo que ocupan), la primera, y ya se avisará. */
+internal fun List<StreamSource>.firstThatFits(free: Long): StreamSource? = firstOrNull { it.sizeBytes in 1..free } ?: firstOrNull()
+
 /** "Preparando descargas: 3 de 10". */
 data class PlannerProgress(val title: String, val done: Int, val total: Int)
 
@@ -65,8 +68,14 @@ class DownloadPlanner @Inject constructor(
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
-    /** [episodes] vacío = película. */
-    fun plan(item: CatalogItem, originalTitle: String?, episodes: List<Episode>, quality: DownloadQuality) {
+    /** [episodes] vacío = película. [seasonEpisodes]: cuántos capítulos tiene cada temporada, para saber qué ocupa uno de un pack. */
+    fun plan(
+        item: CatalogItem,
+        originalTitle: String?,
+        episodes: List<Episode>,
+        quality: DownloadQuality,
+        seasonEpisodes: Map<Int, Int> = emptyMap(),
+    ) {
         scope.launch {
             oneBatchAtATime.withLock {
                 val targets: List<Episode?> = episodes.ifEmpty { listOf(null) }
@@ -80,7 +89,7 @@ class DownloadPlanner @Inject constructor(
                         skipped++
                         return@forEachIndexed
                     }
-                    val source = runCatching { pickSource(item, episode, quality) }
+                    val source = runCatching { pickSource(item, episode, quality, seasonEpisodes[episode?.season]) }
                         .onFailure { Log.w(TAG, "Fuentes para descargar: ${it.message}") }
                         .getOrNull()
                     if (source == null) {
@@ -153,7 +162,7 @@ class DownloadPlanner @Inject constructor(
     }
 
     /** La misma elección que al reproducir (castellano primero, exclusiones, fuentes rotas), solo entre las cacheadas. */
-    private suspend fun pickSource(item: CatalogItem, episode: Episode?, quality: DownloadQuality): StreamSource? {
+    private suspend fun pickSource(item: CatalogItem, episode: Episode?, quality: DownloadQuality, seasonEpisodes: Int?): StreamSource? {
         val spanishFirst = settings.spanishFirst.first()
         val spanishOnly = settings.spanishOnlySources.first()
         val exclusions = settings.sourceExclusions.first()
@@ -174,7 +183,10 @@ class DownloadPlanner @Inject constructor(
             emptySet()
         }
         val known = rdCached + results.sources.filter { it.isCached }.map { it.infoHash.lowercase() }
-        val enriched = results.sources.map { if (it.resolveUrl == null) it.copy(isCached = it.infoHash.lowercase() in known) else it }
+        val enriched = results.sources.map {
+            val source = it.withEpisodeSize(seasonEpisodes)
+            if (it.resolveUrl == null) source.copy(isCached = it.infoHash.lowercase() in known) else source
+        }
         val preferred = settings.preferredQuality.first()
         return prioritize(
             enriched,
@@ -186,7 +198,7 @@ class DownloadPlanner @Inject constructor(
             .filter { !it.isMarkedBroken(broken) && !exclusions.excludes(it) && (!spanishOnly || it.advertisesSpanishAudio) }
             .filter { it.isDownloadable }
             .filter { it.quality.rank <= quality.maxRank }
-            .firstOrNull()
+            .firstThatFits(downloads.availableBytes())
     }
 
     private fun gb(bytes: Long) = String.format(Locale.getDefault(), "%.1f GB", bytes / 1_073_741_824.0)

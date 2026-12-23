@@ -64,6 +64,8 @@ class DownloadWorker @AssistedInject constructor(
                 if (!download(next)) return Result.retry()
             }
         } finally {
+            // Por si el último cambio del aviso llegó con el servicio ya parado: no se queda colgado.
+            runCatching { NotificationManagerCompat.from(applicationContext).cancel(NOTIFICATION_ID) }
             ONE_AT_A_TIME.unlock()
         }
     }
@@ -177,12 +179,20 @@ class DownloadWorker @AssistedInject constructor(
                 val input = body.byteStream()
                 var lastUi = 0L
                 var lastNotice = 0L
+                // A 35 MB/s se acumulan cientos de MB sin escribir y cualquier otro guardado (el progreso, los ajustes)
+                // espera segundos detrás: se vuelca poco a poco para que el disco no se atasque.
+                var unsynced = 0L
                 while (true) {
                     currentCoroutineContext().ensureActive()
                     val read = input.read(buffer)
                     if (read < 0) break
                     out.write(buffer, 0, read)
                     have += read
+                    unsynced += read
+                    if (unsynced >= SYNC_BYTES) {
+                        unsynced = 0
+                        runCatching { out.fd.sync() }
+                    }
                     val now = System.currentTimeMillis()
                     if (now - lastUi > UI_INTERVAL_MS) {
                         lastUi = now
@@ -192,7 +202,7 @@ class DownloadWorker @AssistedInject constructor(
                     }
                     if (now - lastNotice > NOTIFICATION_INTERVAL_MS && total > 0) {
                         lastNotice = now
-                        runCatching { setForeground(foregroundInfo(d, ((have * 100) / total).toInt())) }
+                        updateNotice(d, ((have * 100) / total).toInt())
                     }
                 }
             }
@@ -218,16 +228,28 @@ class DownloadWorker @AssistedInject constructor(
         }
     }
 
+    /**
+     * El aviso se cambia directamente y no con setForeground: eso manda una orden al servicio y Android, al atenderla,
+     * para la interfaz hasta que acaben los guardados pendientes. Con el disco ocupado por la propia descarga eran más
+     * de 5 s y el sistema cerraba Bambi por no responder.
+     */
+    @android.annotation.SuppressLint("MissingPermission") // runCatching cubre el permiso de notificaciones denegado.
+    private fun updateNotice(d: Download, percent: Int) {
+        runCatching { NotificationManagerCompat.from(applicationContext).notify(NOTIFICATION_ID, progressNotification(d, percent)) }
+    }
+
+    private fun progressNotification(d: Download, percent: Int) = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+        .setSmallIcon(R.drawable.ic_launcher)
+        .setContentTitle(texts.get(StringsR.string.downloads_in_progress))
+        .setContentText(listOfNotNull(d.title, d.episodeLabel).joinToString(" · "))
+        .setProgress(100, percent, percent == 0)
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .build()
+
     private fun foregroundInfo(d: Download, percent: Int): ForegroundInfo {
         createChannel()
-        val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle(texts.get(StringsR.string.downloads_in_progress))
-            .setContentText(listOfNotNull(d.title, d.episodeLabel).joinToString(" · "))
-            .setProgress(100, percent, percent == 0)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .build()
+        val notification = progressNotification(d, percent)
         return if (Build.VERSION.SDK_INT >= 29) {
             ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -248,6 +270,7 @@ class DownloadWorker @AssistedInject constructor(
         private const val CHANNEL_ID = "downloads"
         private const val NOTIFICATION_ID = 7301
         private const val BUFFER = 256 * 1024
+        private const val SYNC_BYTES = 16L * 1024 * 1024
         private const val UI_INTERVAL_MS = 1_000L
         private const val NOTIFICATION_INTERVAL_MS = 5_000L
         private const val MAX_ATTEMPTS = 6

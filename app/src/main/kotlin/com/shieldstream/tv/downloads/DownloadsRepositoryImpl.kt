@@ -26,7 +26,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -50,6 +52,8 @@ class DownloadsRepositoryImpl @Inject constructor(
     override val storagePath: StateFlow<String?> = _storagePath.asStateFlow()
 
     private var lastPersist = 0L
+    private val writer = Executors.newSingleThreadExecutor()
+    private val toWrite = AtomicReference<String?>(null)
 
     init {
         // Lo que estaba en marcha cuando se cerró la app sigue en cola (WorkManager lo retoma).
@@ -98,6 +102,19 @@ class DownloadsRepositoryImpl @Inject constructor(
         return options.firstOrNull { it.path == saved }?.path ?: options.firstOrNull()?.path
     }
 
+    /** Libre de verdad: lo que falta por bajar de la cola también cuenta (si no, una temporada entera llenaba el disco). */
+    private fun freeBytes(folder: String): Long {
+        val reserved = _downloads.value.filter { it.isActive && it.filePath.startsWith(folder) }
+            .sumOf { (it.totalBytes - it.downloadedBytes).coerceAtLeast(0L) }
+        return runCatching { StatFs(folder).availableBytes }.getOrNull()?.let { (it - reserved).coerceAtLeast(0L) } ?: Long.MAX_VALUE
+    }
+
+    override fun availableBytes(): Long {
+        val folder = resolveStorage(prefs.getString(KEY_STORAGE, null)) ?: return 0L
+        val free = freeBytes(folder)
+        return if (free == Long.MAX_VALUE) free else (free - SPACE_MARGIN).coerceAtLeast(0L)
+    }
+
     override fun enqueue(download: Download, expectedBytes: Long): DownloadEnqueueResult {
         find(download.id)?.let { existing ->
             when {
@@ -110,10 +127,7 @@ class DownloadsRepositoryImpl @Inject constructor(
         _storagePath.value = folder
         val dir = File(folder)
         if (!dir.exists() && !dir.mkdirs()) return DownloadEnqueueResult.NoStorage
-        // Lo que falta por bajar de las demás de la cola también cuenta: si no, una temporada entera llenaba el disco.
-        val reserved = _downloads.value.filter { it.isActive && it.filePath.startsWith(folder) }
-            .sumOf { (it.totalBytes - it.downloadedBytes).coerceAtLeast(0L) }
-        val free = runCatching { StatFs(dir.path).availableBytes }.getOrNull()?.let { (it - reserved).coerceAtLeast(0L) } ?: Long.MAX_VALUE
+        val free = freeBytes(folder)
         // Margen de 500 MB para no dejar la Shield sin sitio.
         if (expectedBytes > 0 && expectedBytes + SPACE_MARGIN > free) {
             return DownloadEnqueueResult.NoSpace(expectedBytes, free)
@@ -196,7 +210,11 @@ class DownloadsRepositoryImpl @Inject constructor(
         lastPersist = now
         val array = JSONArray()
         list.forEach { array.put(it.toJson()) }
-        prefs.edit().putString(KEY_LIST, array.toString()).apply()
+        // Con apply() Android para la interfaz al salir de la app hasta que termina de escribir, y mientras se descarga el
+        // disco puede tardar segundos: se escribe en un hilo propio, siempre lo último.
+        if (toWrite.getAndSet(array.toString()) == null) {
+            writer.execute { toWrite.getAndSet(null)?.let { prefs.edit().putString(KEY_LIST, it).commit() } }
+        }
     }
 
     private fun load(): List<Download> = runCatching {

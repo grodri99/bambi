@@ -44,4 +44,20 @@ class DownloadPlannerTest {
         assertTrue(source(cached = false).copy(directUrl = "https://x").isDownloadable)
         assertFalse(source(cached = false).isDownloadable)
     }
+
+    @Test fun `un pack cuenta lo que ocupa el capitulo y se recomienda lo que cabe`() {
+        val gb = 1L shl 30
+        val huge = source(cached = true).copy(id = "remux", sizeBytes = 320 * gb, seasonPack = true)
+        val small = source(cached = true).copy(id = "web", sizeBytes = 8 * gb, seasonPack = true)
+        val single = source(cached = true).copy(sizeBytes = 8 * gb)
+
+        assertEquals(gb, small.withEpisodeSize(8).sizeBytes)
+        assertEquals(8 * gb, small.withEpisodeSize(null).sizeBytes)
+        assertEquals(8 * gb, single.withEpisodeSize(8).sizeBytes)
+
+        val sources = listOf(huge, small).map { it.withEpisodeSize(8) }
+        assertEquals("web", sources.firstThatFits(3 * gb)?.id)
+        assertEquals("remux", sources.firstThatFits(100 * gb)?.id)
+        assertEquals("remux", sources.firstThatFits(0)?.id)
+    }
 }
