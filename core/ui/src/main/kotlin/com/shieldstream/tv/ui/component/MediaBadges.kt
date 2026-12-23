@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -24,17 +25,18 @@ import com.shieldstream.tv.model.PlaybackVideoInfo
 import com.shieldstream.tv.model.Quality
 import com.shieldstream.tv.model.StreamSource
 
+/** [onLight]: la fila está enfocada (fondo blanco); el texto blanco de las etiquetas no se leía. */
 @Composable
-fun SourceMediaBadges(source: StreamSource, modifier: Modifier = Modifier) {
+fun SourceMediaBadges(source: StreamSource, modifier: Modifier = Modifier, onLight: Boolean = false) {
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (source.quality != Quality.UNKNOWN) {
-            MediaBadge(source.quality.label, AppIcons.Movie, BadgeColors.Neutral)
+            MediaBadge(source.quality.label, AppIcons.Movie, BadgeColors.Neutral, onLight)
         }
         if (source.hdrType != HdrType.SDR) {
-            MediaBadge(hdrLabel(source.hdrType), hdrIcon(source.hdrType), hdrColor(source.hdrType))
+            MediaBadge(hdrLabel(source.hdrType), hdrIcon(source.hdrType), hdrColor(source.hdrType), onLight)
         }
-        source.videoCodec?.let { MediaBadge(it.label, AppIcons.Memory, BadgeColors.Codec) }
-        if (source.softwareDecode) MediaBadge("CPU", AppIcons.Memory, BadgeColors.Software)
+        source.videoCodec?.let { MediaBadge(it.label, AppIcons.Memory, BadgeColors.Codec, onLight) }
+        if (source.softwareDecode) MediaBadge("CPU", AppIcons.Memory, BadgeColors.Software, onLight)
     }
 }
 
@@ -54,7 +56,8 @@ fun PlaybackMediaBadges(info: PlaybackVideoInfo, modifier: Modifier = Modifier) 
 }
 
 @Composable
-private fun MediaBadge(text: String, icon: ImageVector, accent: Color) {
+private fun MediaBadge(text: String, icon: ImageVector, accentOnDark: Color, onLight: Boolean = false) {
+    val accent = if (onLight) lerp(accentOnDark, Color.Black, 0.55f) else accentOnDark
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -66,7 +69,7 @@ private fun MediaBadge(text: String, icon: ImageVector, accent: Color) {
         Spacer(Modifier.width(4.dp))
         Text(
             text = text,
-            color = Color.White,
+            color = if (onLight) Color.Black else Color.White,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
         )
     }

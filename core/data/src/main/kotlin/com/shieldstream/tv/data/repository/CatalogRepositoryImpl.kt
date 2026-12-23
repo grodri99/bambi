@@ -178,8 +178,10 @@ class CatalogRepositoryImpl @Inject constructor(
 
     /** Quita lo que aún no se puede ver (Ajustes → «Solo lo ya estrenado»); la caché guarda todo y se filtra aquí. */
     private suspend fun List<CatalogRow>.onlyReleased(): List<CatalogRow> {
-        if (!settings.onlyReleasedEnabled) return this
-        return map { row -> row.copy(items = releasedItems(row.items)) }.filter { it.items.isNotEmpty() }
+        val rows = if (!settings.onlyReleasedEnabled) this
+        else map { row -> row.copy(items = releasedItems(row.items)) }.filter { it.items.isNotEmpty() }
+        // El Top 10 se corta aquí, después de quitar lo que solo está en cines: antes salían 8 títulos o menos.
+        return rows.map { row -> if (row.style == RowStyle.TOP10) row.copy(items = row.items.take(TOP_ROW_SIZE)) else row }
     }
 
     /**
@@ -277,8 +279,7 @@ class CatalogRepositoryImpl @Inject constructor(
                             .flatten()
                             .distinctBy { it.type to it.id }
                             .filter { it.posterUrl != null }
-                        val limited = if (spec.style == RowStyle.TOP10) items.take(10) else items
-                        CatalogRow(spec.id, spec.title, limited, spec.style)
+                        CatalogRow(spec.id, spec.title, items, spec.style)
                     }.getOrNull()
                 }
             }
@@ -669,6 +670,7 @@ private const val HOME_CACHE_MS = 30 * 60 * 1000L
 /** Hasta cuándo lo guardado en disco se enseña al abrir mientras se actualiza por detrás. */
 private const val HOME_STALE_MS = 24 * 60 * 60 * 1000L
 private const val TMDB_PAGE_SIZE = 20
+private const val TOP_ROW_SIZE = 10
 /** 5 páginas = 100 títulos, el máximo de "Elementos por fila de Inicio". */
 private const val MAX_HOME_PAGES = 5
 /** Tope del catálogo infinito: 50 páginas de 20 (1000 títulos) por fila. */

@@ -12,6 +12,7 @@ import com.shieldstream.tv.strings.Texts
 import com.shieldstream.tv.strings.subtitleLanguage
 import com.shieldstream.tv.model.SubtitleQuery
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -21,6 +22,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
@@ -63,19 +65,32 @@ class SubtitleRepositoryImpl @Inject constructor(
     private val providers: List<SubtitleProvider> = listOf(openSubtitlesCom, openSubtitles, subDl)
 
     override suspend fun search(query: SubtitleQuery): List<ExternalSubtitle> = coroutineScope {
-        providers
+        val answers = providers
             .filter { it.enabled }
             .map { provider ->
                 async {
-                    withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
-                        runCatching { provider.search(query) }
-                            .onFailure { Log.w(TAG, "${provider.name}: ${it.message}") }
-                            .getOrDefault(emptyList())
-                    }.orEmpty()
+                    val found = withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
+                        try {
+                            provider.search(query)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w(TAG, "${provider.name}: ${e.message}")
+                            null
+                        }
+                    }
+                    provider.name to found
                 }
             }
             .awaitAll()
-            .flatten()
+        // «No hay subtítulos» solo si de verdad han contestado que no.
+        if (answers.all { it.second.isNullOrEmpty() }) {
+            answers.firstOrNull { it.second == null }?.let { (name, _) ->
+                throw IOException("$name: ${texts.get(StringsR.string.data_not_responding_right_now)}")
+            }
+        }
+        answers
+            .flatMap { it.second.orEmpty() }
             .filterNot { sub -> hasConflictingLanguageName(sub.language, sub.release) }
             .map { sub ->
                 val score = if (sub.release.isNotBlank() && query.fileName != null) {

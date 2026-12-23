@@ -1,5 +1,13 @@
 package com.shieldstream.tv.data.subtitles
 
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
+import java.io.IOException
 import com.shieldstream.tv.data.security.TokenStore
 import com.shieldstream.tv.model.ExternalSubtitle
 import com.shieldstream.tv.model.MediaType
@@ -37,11 +45,27 @@ internal val subtitleJson = Json {
     isLenient = true
 }
 
-internal suspend fun OkHttpClient.getString(request: Request): String = withContext(Dispatchers.IO) {
-    newCall(request).execute().use { response ->
-        check(response.isSuccessful) { "HTTP ${response.code}" }
-        response.body?.string().orEmpty()
-    }
+/** Se corta de verdad al cancelar: con `execute()` a secas los límites de tiempo esperaban a que contestara el servidor. */
+internal suspend fun OkHttpClient.getString(request: Request): String = suspendCancellableCoroutine { continuation ->
+    val call = newCall(request)
+    continuation.invokeOnCancellation { call.cancel() }
+    call.enqueue(
+        object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (continuation.isActive) continuation.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val result = runCatching {
+                    response.use {
+                        check(it.isSuccessful) { "HTTP ${it.code}" }
+                        it.body?.string().orEmpty()
+                    }
+                }
+                if (continuation.isActive) result.fold(continuation::resume, continuation::resumeWithException)
+            }
+        },
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -82,12 +106,13 @@ class OpenSubtitlesProvider @Inject constructor(
                 add("videoSize=${query.videoSize}")
             }
         }
-        val extra = if (extras.isEmpty()) "" else "/" + extras.joinToString("&")
-        val request = Request.Builder()
-            .url("$BASE/subtitles/$type/$id$extra.json")
-            .header("User-Agent", USER_AGENT)
-            .build()
-        val body = client.getString(request)
+        suspend fun load(extra: String) = client.getString(
+            Request.Builder().url("$BASE/subtitles/$type/$id$extra.json").header("User-Agent", USER_AGENT).build(),
+        )
+        // Con los datos del archivo el addon a veces tarda medio minuto la primera vez: se pide entonces la lista normal.
+        val body = extras.takeIf { it.isNotEmpty() }
+            ?.let { withTimeoutOrNull(FILE_MATCH_TIMEOUT_MS) { load("/" + it.joinToString("&")) } }
+            ?: load("")
         val response = subtitleJson.decodeFromString(StremioSubtitlesResponse.serializer(), body)
         return response.subtitles
             .filter { it.url.isNotBlank() && toIso1(it.lang) == query.language }
@@ -108,6 +133,7 @@ class OpenSubtitlesProvider @Inject constructor(
 
     private companion object {
         const val BASE = "https://opensubtitles-v3.strem.io"
+        const val FILE_MATCH_TIMEOUT_MS = 5_000L
 
         val LATIN_SPANISH = setOf("spl", "spn", "ea")
 

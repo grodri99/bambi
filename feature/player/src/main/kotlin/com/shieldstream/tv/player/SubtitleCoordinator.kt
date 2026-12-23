@@ -22,12 +22,14 @@ import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.Texts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -80,8 +82,13 @@ internal class SubtitleCoordinator(
     private suspend fun hashFor(url: String?): VideoHash? {
         if (url == null) return null
         cachedHash?.takeIf { it.first == url }?.let { return it.second }
-        return videoHash(url).also { cachedHash = url to it }
+        // La búsqueda no espera más que esto; si la huella llega tarde, queda lista para la siguiente.
+        val job = hashJob?.takeIf { it.first == url }?.second
+            ?: scope.async { videoHash(url).also { cachedHash = url to it } }.also { hashJob = url to it }
+        return withTimeoutOrNull(HASH_WAIT_MS) { job.await() }
     }
+
+    private var hashJob: Pair<String, Deferred<VideoHash?>>? = null
 
     private val _externalSubs = MutableStateFlow<ExternalSubsState>(ExternalSubsState.Idle)
     val externalSubs: StateFlow<ExternalSubsState> = _externalSubs.asStateFlow()
@@ -628,5 +635,6 @@ internal class SubtitleCoordinator(
         /** Frases del vídeo de la segunda lectura, cuando la primera no basta. */
         const val EXTENDED_REFERENCE_CUES = 60
         const val SYNC_BUDGET_MS = 40_000L
+        const val HASH_WAIT_MS = 3_000L
     }
 }

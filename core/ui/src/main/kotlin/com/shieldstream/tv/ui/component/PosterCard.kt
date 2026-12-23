@@ -251,7 +251,7 @@ fun NewEpisodeCard(
             text = if (count == 0) {
                 localizedStringResource(R.string.coming_soon)
             } else {
-                localizedPluralResource(R.plurals.new_episode_count, count, count)
+                localizedPluralResource(R.plurals.poster_new_episodes, count, count)
             },
             dot = count > 0,
             modifier = Modifier

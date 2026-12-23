@@ -174,7 +174,7 @@ fun TracksPanel(
                     add(
                         TrackOption(
                             key = "t_appearance",
-                            title = texts.get(StringsR.string.subtitle_appearance) + " ›",
+                            title = texts.get(StringsR.string.subtitle_appearance_short) + " ›",
                             detail = texts.get(StringsR.string.subtitle_size_value, appearance.sizePercent) +
                                 " · " + texts.get(StringsR.string.subtitle_position_value, appearance.verticalPositionPercent),
                             selected = false,

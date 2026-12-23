@@ -62,6 +62,12 @@
 - **Packs:** «S02 Complete» ya no se cuela al buscar la temporada 1, y «S01-S05» vale para todas las que incluye.
 - **Lista de fuentes:** el foco vuelve a su sitio al cerrar el menú de «fuente rota»; en tablets, atrás cierra la lista en
   vez de salir de la ficha. **Capítulo con la descarga en pausa:** su menú permite seguirla.
+- **Sincronizar subtítulos** funciona también con MKV algo defectuosos: se veían bien, pero la sincronía fallaba siempre.
+- **«Nuevos episodios»:** la etiqueta de cada póster ya no sale cortada.
+- **Lista de fuentes:** en la fila enfocada ya se leen las etiquetas («4K», «HDR10»…), que salían blancas sobre blanco.
+- **Top 10** vuelve a tener diez títulos: al quitar lo que solo está en cines salían ocho o menos.
+- **Buscar subtítulos** ya no se queda hasta medio minuto en «Buscando…» cuando el servidor va lento, y distingue «no hay»
+  de «no responde». En el panel del reproductor ya no se cortan los nombres de las opciones.
 - **Subtítulos externos:** abrir el panel mientras se sincronizan ya no corta la sincronía ni lo deja en «espera…»; el
   panel no se cierra solo al terminar; ya no se queda en «Buscando…»; y se abren los ZIP con eñes o tildes en el nombre.
 - **Subtítulos forzados:** si el vídeo solo trae los «forzados» y el audio está en otro idioma, se busca uno completo.

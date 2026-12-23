@@ -95,10 +95,6 @@
         <item quantity="one">NEW</item>
         <item quantity="other">%1$d NEW</item>
     </plurals>
-    <plurals name="new_episode_count">
-        <item quantity="one">NEW EPISODE</item>
-        <item quantity="other">%1$d NEW EPISODES</item>
-    </plurals>
     <string name="featured_new">New arrival</string>
     <string name="featured_popular">Most popular</string>
     <string name="featured_series_now">Show of the moment</string>
@@ -143,6 +139,7 @@
     <string name="language_italian">Italian</string>
     <string name="language_portuguese">Portuguese</string>
     <string name="language_german">German</string>
+    <string name="subtitle_appearance_short">Appearance</string>
     <string name="subtitle_appearance">Subtitle appearance</string>
     <string name="subtitle_size">Size</string>
     <string name="subtitle_position">Bottom margin</string>

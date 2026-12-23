@@ -469,7 +469,7 @@ private fun SourceRow(
             // Primary line: what the viewer chooses by (format, size, languages).
             // Secondary line: torrent health and the raw release name.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SourceMediaBadges(source)
+                SourceMediaBadges(source, onLight = focused)
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = buildString {

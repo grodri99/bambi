@@ -55,7 +55,7 @@ internal class PlayerSpeechReader(
             .setBufferDurationsMs(MIN_BUFFER_MS, MAX_BUFFER_MS, 500, 500)
             .build()
         val player = androidx.media3.exoplayer.ExoPlayer.Builder(context, renderers)
-            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSourceFactory))
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSourceFactory, com.shieldstream.tv.media.mkv.LenientExtractorsFactory()))
             .setLoadControl(loadControl)
             .build()
         var failed: String? = null
