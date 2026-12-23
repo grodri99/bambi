@@ -69,6 +69,7 @@ class CatalogRepositoryImpl @Inject constructor(
     private val releaseChecker: HomeReleaseChecker? = null,
 ) : CatalogRepository {
 
+    private val ageRatings = AgeRatings(texts)
     private val kids: Boolean get() = profiles.active.value.kids
 
     private class Cached(val at: Long, val value: Any)
@@ -411,7 +412,7 @@ class CatalogRepositoryImpl @Inject constructor(
     override suspend fun getDetails(item: CatalogItem): CatalogDetails {
         val id = item.id.toIntOrNull() ?: return CatalogDetails(item)
         return if (item.type == MediaType.TV) {
-            val d = tmdb.tvDetails(id, key, append = "images,external_ids,translations,aggregate_credits,videos")
+            val d = tmdb.tvDetails(id, key, append = "images,external_ids,translations,aggregate_credits,videos,content_ratings")
             CatalogDetails(
                 item = item.copy(
                     imdbId = d.external_ids?.imdb_id ?: item.imdbId,
@@ -421,6 +422,7 @@ class CatalogRepositoryImpl @Inject constructor(
                 logoUrl = pickLogo(d.images),
                 originalTitle = englishTitle(d.translations) ?: d.original_name,
                 runtimeMinutes = d.episode_run_time.firstOrNull(),
+                ageRating = ageRatings.tv(d.content_ratings),
                 genres = d.genres.map { it.name },
                 tagline = d.tagline?.takeIf { it.isNotBlank() },
                 seasons = d.seasons
@@ -434,7 +436,7 @@ class CatalogRepositoryImpl @Inject constructor(
                 trailerKeys = d.videos.trailers(),
             )
         } else {
-            val d = tmdb.movieDetails(id, key, append = "images,translations,credits,videos")
+            val d = tmdb.movieDetails(id, key, append = "images,translations,credits,videos,release_dates")
             CatalogDetails(
                 item = item.copy(
                     imdbId = d.imdb_id ?: item.imdbId,
@@ -444,6 +446,7 @@ class CatalogRepositoryImpl @Inject constructor(
                 logoUrl = pickLogo(d.images),
                 originalTitle = englishTitle(d.translations) ?: d.original_title,
                 runtimeMinutes = d.runtime?.takeIf { it > 0 },
+                ageRating = ageRatings.movie(d.release_dates),
                 genres = d.genres.map { it.name },
                 tagline = d.tagline?.takeIf { it.isNotBlank() },
                 cast = d.credits?.cast.orEmpty().toPeople(),

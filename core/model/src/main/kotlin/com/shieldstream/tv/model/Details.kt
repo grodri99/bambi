@@ -22,6 +22,8 @@ data class CatalogDetails(
     val trailerKeys: List<String> = emptyList(),
     /** Saga a la que pertenece la película, si TMDB la agrupa en una colección. */
     val collection: CollectionRef? = null,
+    /** Edad recomendada: "Todos", "7+", "18+"... */
+    val ageRating: String? = null,
 )
 
 data class Person(

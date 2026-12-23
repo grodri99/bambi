@@ -8,6 +8,7 @@
   Para varios episodios de golpe se sigue eligiendo sola.
 - **Descargas, pantalla nueva:** tarjetas con velocidad, tiempo que falta y calidad, botones para pausar y más opciones,
   «Pausar todo», sitio libre y lo terminado aparte.
+- **Edad recomendada** en la ficha de películas y series (la española y, si no hay, la de EE. UU. equivalente).
 - **Reproductor:** los MP4 con el audio muy separado del vídeo ya no se paran cada pocos segundos.
 
 ## [1.0.9] - Bambi

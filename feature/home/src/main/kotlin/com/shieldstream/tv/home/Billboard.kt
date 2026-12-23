@@ -74,6 +74,7 @@ import com.shieldstream.tv.model.Category
 import com.shieldstream.tv.model.FeaturedBadge
 import com.shieldstream.tv.model.FeaturedItem
 import com.shieldstream.tv.model.MediaType
+import com.shieldstream.tv.ui.component.AgeRatingBadge
 import com.shieldstream.tv.ui.component.AppIcons
 import com.shieldstream.tv.ui.component.ProvidePivotScroll
 import com.shieldstream.tv.ui.component.loopingItems
@@ -85,7 +86,6 @@ import kotlinx.coroutines.delay
 import java.util.Locale
 
 private val UiLocale: Locale get() = Lang.locale
-private val NetflixRed = Color(0xFFE50914)
 private val CardShape: androidx.compose.ui.graphics.Shape get() = AppShapes.Card
 
 /**
@@ -260,14 +260,7 @@ private fun MetaLine(featured: FeaturedItem) {
         )
         featured.certification?.let { cert ->
             Spacer(Modifier.width(10.dp))
-            Text(
-                text = cert,
-                color = Color.White,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                modifier = Modifier
-                    .background(certificationColor(cert), AppShapes.Badge)
-                    .padding(horizontal = 6.dp, vertical = 1.dp),
-            )
+            AgeRatingBadge(cert)
         }
         item.rating?.takeIf { it > 0f }?.let { rating ->
             Spacer(Modifier.width(12.dp))
@@ -280,15 +273,6 @@ private fun MetaLine(featured: FeaturedItem) {
             )
         }
     }
-}
-
-/** Colores de la calificación por edades española: verde TP, amarillo 7/12/13, naranja 16, rojo 18. */
-private fun certificationColor(cert: String): Color = when (cert.removeSuffix("+").toIntOrNull()) {
-    null -> Color(0xFF2E9E4F)
-    in 0..6 -> Color(0xFF2E9E4F)
-    in 7..13 -> Color(0xFFD9A400)
-    in 14..16 -> Color(0xFFE66A00)
-    else -> NetflixRed
 }
 
 @Composable

@@ -68,6 +68,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import com.shieldstream.tv.model.CatalogDetails
 import com.shieldstream.tv.model.Episode
+import com.shieldstream.tv.ui.component.AgeRatingBadge
 import com.shieldstream.tv.ui.component.downloadIndicatorState
 import com.shieldstream.tv.ui.component.busy
 import com.shieldstream.tv.ui.component.DownloadIndicator
@@ -617,6 +618,10 @@ private fun MetaRow(details: CatalogDetails, state: DetailsUiState.Content) {
         }
         duration?.let {
             Text(it, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.width(14.dp))
+        }
+        details.ageRating?.let {
+            AgeRatingBadge(it)
             Spacer(Modifier.width(14.dp))
         }
         (state.sources as? SourcesState.Ready)?.sources?.firstOrNull {
