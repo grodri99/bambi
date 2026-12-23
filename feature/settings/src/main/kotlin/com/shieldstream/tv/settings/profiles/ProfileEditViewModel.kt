@@ -78,12 +78,17 @@ class ProfileEditViewModel @Inject constructor(
 
     fun setTheme(theme: ProfileTheme) = edit { it.copy(profile = it.profile.copy(theme = theme), confirmDelete = false) }
 
+    /** «Castellano primero» y «Solo castellano» de antes de marcarlo infantil, por si se desmarca. */
+    private var spanishBeforeKids: Pair<Boolean, Boolean>? = null
+
     fun setKids(kids: Boolean) = edit {
+        val before = spanishBeforeKids
+        if (kids && !it.profile.kids) spanishBeforeKids = it.profile.spanishFirst to it.profile.spanishOnlySources
         it.copy(
             profile = it.profile.copy(
                 kids = kids,
-                spanishFirst = if (kids) true else it.profile.spanishFirst,
-                spanishOnlySources = if (kids) true else it.profile.spanishOnlySources,
+                spanishFirst = if (kids) true else before?.first ?: it.profile.spanishFirst,
+                spanishOnlySources = if (kids) true else before?.second ?: false,
             ),
             confirmDelete = false,
         )

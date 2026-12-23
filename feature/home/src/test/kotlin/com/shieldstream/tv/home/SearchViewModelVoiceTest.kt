@@ -12,6 +12,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -83,6 +84,22 @@ class SearchViewModelVoiceTest {
 
         assertTrue(viewModel.uiState.value is SearchUiState.Suggestions)
         coVerify(exactly = 0) { catalog.search(any()) }
+    }
+
+    @Test
+    fun `borrar mientras busca no deja un error`() = runTest {
+        coEvery { catalog.search(any()) } coAnswers {
+            kotlinx.coroutines.delay(5_000)
+            emptyList()
+        }
+        coEvery { catalog.searchOutsideKids(any()) } returns emptyList()
+
+        viewModel.setQuery("juego")
+        advanceTimeBy(1_000)
+        viewModel.setQuery("")
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value is SearchUiState.Suggestions)
     }
 
     private fun movie(id: String) = CatalogItem(

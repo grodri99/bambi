@@ -29,7 +29,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -164,8 +163,10 @@ class DownloadPlanner @Inject constructor(
             DeviceOptimization.AUTOMATIC -> capabilities.hardwareVideoCodecs
             DeviceOptimization.CUSTOM -> emptySet()
         }
-        val results = withTimeoutOrNull(STREAMS_TIMEOUT_MS) { catalog.getStreams(item, episode).toList() }
-            ?.lastOrNull() ?: return null
+        // Lo último que haya llegado, aunque un buscador lento agote el tiempo.
+        var last: com.shieldstream.tv.domain.StreamResults? = null
+        withTimeoutOrNull(STREAMS_TIMEOUT_MS) { catalog.getStreams(item, episode).collect { last = it } }
+        val results = last ?: return null
         val rdCached = if (results.sources.any { it.resolveUrl == null }) {
             runCatching { debridCache.cachedAmong(results.sources.filter { it.resolveUrl == null }.map { it.infoHash }) }
                 .getOrDefault(emptySet())

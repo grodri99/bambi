@@ -1,5 +1,6 @@
 package com.shieldstream.tv.domain
 
+import com.shieldstream.tv.model.EpisodeNames
 import com.shieldstream.tv.model.RdTorrentFile
 import com.shieldstream.tv.model.RdTorrentInfo
 import com.shieldstream.tv.model.StreamSource
@@ -140,7 +141,7 @@ class ResolveStreamUseCase(
             }
 
             val link = pickFile(ready.files, source)?.let { ready.linkFor(it) }
-                ?: ready.links.firstOrNull()
+                ?: ready.links.firstOrNull()?.takeIf { source.season == null || ready.links.size == 1 }
                 ?: error(texts.noLinks(service.title))
 
             emit(ResolveState.Progress(texts.unrestrictingLink()))
@@ -165,14 +166,13 @@ class ResolveStreamUseCase(
             videos.firstOrNull { it.name.substringAfterLast('/').equals(name, ignoreCase = true) }
                 ?.let { return it }
         }
-        if (source.season != null && source.episode != null) {
-            val s = source.season
-            val e = source.episode
-            val exact = Regex("(?i)s0*$s\\W?e0*$e(?!\\d)|(?<!\\d)$s[x.]0*$e(?!\\d)")
-            val loose = Regex("(?i)(?:\\be|ep|episode|cap|\\s-\\s)\\.?\\s*0*$e(?!\\d)")
-            val names = videos.map { it to it.name.substringAfterLast('/') }
-            (names.firstOrNull { exact.containsMatchIn(it.second) } ?: names.takeIf { it.size > 1 }?.firstOrNull { loose.containsMatchIn(it.second) })
-                ?.let { return it.first }
+        val season = source.season
+        val episode = source.episode
+        if (season != null && episode != null) {
+            EpisodeNames.pick(videos.map { it.name }, season, episode)?.let { return videos[it] }
+            source.fileIdx?.let { idx -> files.firstOrNull { it.id == idx + 1 }?.let { return it } }
+            // Mejor que falle y se pruebe otra fuente que poner otro capítulo (antes se cogía el archivo más grande).
+            return videos.singleOrNull()?.takeUnless { EpisodeNames.isAnother(it.name.substringAfterLast('/'), season, episode) }
         }
         source.fileIdx?.let { idx ->
             files.firstOrNull { it.id == idx + 1 }?.let { return it }

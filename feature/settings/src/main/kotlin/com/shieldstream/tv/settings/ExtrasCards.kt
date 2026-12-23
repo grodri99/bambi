@@ -93,6 +93,7 @@ class ExtrasViewModel @Inject constructor(
     fun shiftRewind(delta: Int) = update { it.copy(resumeRewindSeconds = next(ExtraPrefs.REWIND_OPTIONS, it.resumeRewindSeconds, delta)) }
     fun shiftScreensaver(delta: Int) = update { it.copy(screensaverMinutes = next(ExtraPrefs.SCREENSAVER_OPTIONS, it.screensaverMinutes, delta)) }
     fun setHideSpoilers(enabled: Boolean) = update { it.copy(hideSpoilers = enabled) }
+    fun setAskRating(enabled: Boolean) = update { it.copy(askRating = enabled) }
     fun shiftBackup(delta: Int) {
         val options = listOf<String?>(null) + backupOptions.value.map { it.name }
         update { it.copy(backupDebrid = next(options, it.backupDebrid, delta)) }
@@ -170,6 +171,17 @@ internal fun HideSpoilersCard(viewModel: ExtrasViewModel = hiltViewModel()) {
         summary = localizedStringResource(StringsR.string.settings_hide_spoilers_summary),
         enabled = prefs.hideSpoilers,
         onChange = viewModel::setHideSpoilers,
+    )
+}
+
+@Composable
+internal fun AskRatingCard(viewModel: ExtrasViewModel = hiltViewModel()) {
+    val prefs by viewModel.prefs.collectAsStateWithLifecycle()
+    OnOffCard(
+        title = localizedStringResource(StringsR.string.settings_ask_rating),
+        summary = localizedStringResource(StringsR.string.settings_ask_rating_summary),
+        enabled = prefs.askRating,
+        onChange = viewModel::setAskRating,
     )
 }
 

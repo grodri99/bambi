@@ -376,8 +376,20 @@ class PlayerViewModel @Inject constructor(
             thumbnailsTurnedOff = true
             viewModelScope.launch { settings.setSeekThumbnails(false) }
         }
+        restoreFromPreviousEpisode()
         loadSegments()
         playFrom(0)
+    }
+
+    /** Al pasar solo de capítulo se mantienen la velocidad y el temporizador (antes se perdía justo al dormirse). */
+    private fun restoreFromPreviousEpisode() {
+        val carry = holder.consumeCarryOver() ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - carry.createdAtMs > CARRY_VALID_MS) return
+        if (carry.speed in PLAYBACK_SPEEDS) _playbackSpeed.value = carry.speed
+        val minutes = carry.sleepMinutes ?: return
+        val left = (carry.sleepAtMs ?: return) - now
+        sleepTimerControl.resume(minutes, left.coerceAtLeast(1_000L))
     }
 
     private fun loadSegments() {
@@ -718,6 +730,15 @@ class PlayerViewModel @Inject constructor(
         val next = nextSnapshot ?: return
         if (wentNext) return
         wentNext = true
+        val now = android.os.SystemClock.elapsedRealtime()
+        holder.carryToNext(
+            SelectedContentHolder.CarryOver(
+                speed = _playbackSpeed.value,
+                sleepMinutes = (sleepTimerControl.timer.value as? SleepTimer.Minutes)?.minutes,
+                sleepAtMs = sleepTimerControl.remainingMs?.let { now + it },
+                createdAtMs = now,
+            ),
+        )
         markCurrentFinished()
         scrobble(ScrobbleAction.STOP, fraction = 1f)
         holder.requestNext(next)
@@ -752,7 +773,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun updateRatingPrompt(position: Long, duration: Long) {
-        if (ratingPromptChecked || duration <= MIN_EPISODE_MS) return
+        if (ratingPromptChecked || duration <= MIN_EPISODE_MS || !settings.currentExtras.askRating) return
         // Desde los créditos (si están marcados en la segunda mitad) o los últimos minutos.
         val outro = segments.outro?.startMs?.takeIf { it in (duration / 2) until duration }
         val from = outro ?: (duration - maxOf(duration * 4 / 100, RATING_FALLBACK_MS))
@@ -1195,6 +1216,7 @@ class PlayerViewModel @Inject constructor(
         const val NETWORK_RETRY_MS = 3_000L
         val PLAYBACK_SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
         const val CHAPTERS_DELAY_MS = 2_500L
+        const val CARRY_VALID_MS = 3 * 60_000L
         const val AUDIO_SWITCH_GAP_MS = 120L
         const val STARTUP_TRACE_TAG = "StartupTrace"
         const val NEXT_UP_COUNTDOWN_MS = 10_000L

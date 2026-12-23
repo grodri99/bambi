@@ -46,6 +46,17 @@ class SelectedContentHolder {
     private val _playback = MutableStateFlow<PlaybackRequest?>(null)
     val playback: StateFlow<PlaybackRequest?> = _playback.asStateFlow()
 
+    /** Lo que pasa de un capítulo al siguiente: velocidad y temporizador de apagado. Cada uno abre su reproductor. */
+    data class CarryOver(val speed: Float, val sleepMinutes: Int?, val sleepAtMs: Long?, val createdAtMs: Long)
+
+    @Volatile private var carryOver: CarryOver? = null
+
+    fun carryToNext(value: CarryOver) {
+        carryOver = value
+    }
+
+    fun consumeCarryOver(): CarryOver? = carryOver.also { carryOver = null }
+
     @Volatile private var nextRequested: NextEpisode? = null
 
     fun requestNext(next: NextEpisode) {

@@ -129,7 +129,13 @@ class SearchViewModel @Inject constructor(
                         SearchUiState.Results(q, items, locked, locked.filter(requests::isPending).map { it.key }.toSet())
                     }
                 }
-                .onFailure { e -> _uiState.value = SearchUiState.Error(e.message ?: texts.get(StringsR.string.home_search_error)) }
+                .onFailure { e ->
+                    // Se ha seguido escribiendo: la búsqueda cancelada no es un error.
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    _uiState.value = SearchUiState.Error(
+                        texts.get(if (e is java.io.IOException) StringsR.string.home_couldn_t_load_the_catalog_check_your else StringsR.string.home_search_error),
+                    )
+                }
         }
     }
 }

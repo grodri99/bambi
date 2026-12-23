@@ -218,6 +218,7 @@ class DetailsViewModel @Inject constructor(
                     episodeRating = episodeRating,
                 )
             }
+            result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
             updateContent {
                 it.copy(
                     ratings = result.getOrElse {
@@ -495,6 +496,8 @@ class DetailsViewModel @Inject constructor(
                     }
                 }
                 .onFailure { e ->
+                    // Se ha pasado a otra temporada antes de que cargara esta.
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     updateContent {
                         it.copy(
                             episodes = EpisodesState.Error(texts.get(StringsR.string.details_episodes_load_error)),

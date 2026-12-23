@@ -55,8 +55,9 @@ class IntroDbRepository @Inject constructor(
     private fun parse(body: String): SkipSegments {
         val root = json.parseToJsonElement(body) as? JsonObject ?: return SkipSegments.NONE
         return SkipSegments(
-            intro = root.range("intro"),
-            recap = root.range("recap"),
+            // Sin final no se puede saltar: se iría al final del capítulo y pasaría al siguiente.
+            intro = root.range("intro")?.takeIf { it.endMs != Long.MAX_VALUE },
+            recap = root.range("recap")?.takeIf { it.endMs != Long.MAX_VALUE },
             outro = root.range("outro"),
             postCredits = root.range("post_credits"),
         ).also { Log.i(TAG, "Segmentos ${root["imdb_id"]?.jsonPrimitive?.contentOrNull}: $it") }

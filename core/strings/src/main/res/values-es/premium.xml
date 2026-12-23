@@ -41,4 +41,7 @@
     <string name="details_episodes_load_error">No se han podido cargar los episodios. Revisa la conexión y vuelve a elegir la temporada.</string>
     <string name="player_thumbnails_turned_off">Las miniaturas cerraron Bambi la última vez: ahora se avanza a saltos de 10 s. Se cambia en Ajustes.</string>
     <string name="player_reconnecting">Reconectando…</string>
+    <string name="settings_ask_rating">Pedir la nota al terminar</string>
+    <string name="settings_ask_rating_summary">Al acabar una película o una serie, una tarjeta en el reproductor para puntuarla en Trakt.</string>
+    <string name="downloads_disk_full">No queda sitio para descargar</string>
 </resources>

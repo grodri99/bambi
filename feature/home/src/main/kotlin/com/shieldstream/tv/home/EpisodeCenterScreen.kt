@@ -24,6 +24,9 @@ import com.shieldstream.tv.ui.component.ActionMenuDialog
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import com.shieldstream.tv.ui.component.requestFocusWithRetry
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +47,18 @@ fun EpisodeCenterScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     // Mantener OK en una serie: descartar sus episodios nuevos o quitarla de Episodios.
     var menuFor by remember { mutableStateOf<ShowEpisodeStatus?>(null) }
+    // Al volver de una ficha o al cerrar el menú, el foco sigue en la serie de antes (#12).
+    var lastKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val lastCard = remember { FocusRequester() }
+    LaunchedEffect(menuFor == null, state is EpisodeCenterUiState.Content) {
+        if (menuFor != null) return@LaunchedEffect
+        val content = state as? EpisodeCenterUiState.Content ?: return@LaunchedEffect
+        if (lastKey == null) return@LaunchedEffect
+        // Descartada o quitada: a la primera que quede.
+        val keys = content.available.map { "new:" + it.item.key } + content.upcoming.map { "soon:" + it.item.key }
+        if (lastKey !in keys) lastKey = keys.firstOrNull() ?: return@LaunchedEffect
+        lastCard.requestFocusWithRetry()
+    }
     LaunchedEffect(Unit) { viewModel.activate() }
     // Sin margen lateral en la columna: lo lleva cada texto y las filas como contentPadding, para que el
     // póster enfocado (crece al enfocarse) no quede cortado por el borde izquierdo de la fila.
@@ -86,6 +101,8 @@ fun EpisodeCenterScreen(
                                             count = status.availableEpisodes.size,
                                             onClick = { onOpenEpisode(status.item, episode) },
                                             onLongClick = { menuFor = status },
+                                            onFocused = { lastKey = "new:" + status.item.key },
+                                            modifier = if (lastKey == "new:" + status.item.key) Modifier.focusRequester(lastCard) else Modifier,
                                         )
                                     }
                                 }
@@ -111,6 +128,8 @@ fun EpisodeCenterScreen(
                                             count = 0,
                                             onClick = { onOpenEpisode(status.item, episode) },
                                             onLongClick = { menuFor = status },
+                                            onFocused = { lastKey = "soon:" + status.item.key },
+                                            modifier = if (lastKey == "soon:" + status.item.key) Modifier.focusRequester(lastCard) else Modifier,
                                         )
                                     }
                                 }

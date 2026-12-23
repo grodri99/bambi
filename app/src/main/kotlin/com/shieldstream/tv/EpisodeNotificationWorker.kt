@@ -56,7 +56,8 @@ class EpisodeNotificationWorker @AssistedInject constructor(
         }
         val notified = tracking.notifiedEpisodeKeys.value
         if (notified.isEmpty()) {
-            tracking.markNotified(current.map { it.third })
+            // La marca va siempre: sin ella, si no había nada nuevo el primer día, el primer estreno no avisaba.
+            tracking.markNotified(current.map { it.third } + FIRST_CHECK_DONE)
             return Result.success()
         }
         val fresh = current.filterNot { it.third in notified }
@@ -113,6 +114,7 @@ class EpisodeNotificationWorker @AssistedInject constructor(
 
     private companion object {
         const val CHANNEL_ID = "new_episodes"
+        const val FIRST_CHECK_DONE = "first_check_done"
         const val GROUP_KEY = "com.shieldstream.tv.NEW_EPISODES"
         const val MAX_NOTIFICATIONS = 5
     }

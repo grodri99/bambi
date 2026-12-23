@@ -363,6 +363,7 @@ private fun SettingsList(
             item { ResumeRewindCard() }
             item { AutoNextCard() }
             item { AutoSkipIntroCard() }
+            item { AskRatingCard() }
             item { VoiceBoostCard() }
             item { EqualizerCard() }
             item { SoftwareAudioDecodingCard() }

@@ -133,6 +133,24 @@ class ResolveStreamUseCaseTest {
     }
 
     @Test
+    fun `a pack without the requested episode fails instead of playing another one`() = runTest {
+        val fixture = Fixture()
+        fixture.selectedDebrid.value = DebridService.ALLDEBRID
+        fixture.allDebridTorrents.currentInfo = info(
+            status = RdTorrentInfo.STATUS_DOWNLOADED,
+            files = listOf(
+                file(id = 1, name = "Show.S01E01.mkv", selected = true).copy(link = "ad-e1"),
+                file(id = 2, name = "Show.S01E02.mkv", selected = true).copy(link = "ad-e2"),
+            ),
+            links = listOf("ad-e1", "ad-e2"),
+        )
+
+        val states = fixture.useCase(source(season = 3, episode = 5)).toList()
+
+        assertTrue(states.last() is ResolveState.Failed)
+    }
+
+    @Test
     fun `uncached AllDebrid magnet is deleted after the cache timeout`() = runTest {
         val fixture = Fixture()
         fixture.selectedDebrid.value = DebridService.ALLDEBRID

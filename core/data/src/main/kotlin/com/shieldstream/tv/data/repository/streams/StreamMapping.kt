@@ -83,7 +83,7 @@ private fun parseLanguages(text: String): List<String> {
 
 private fun parseSize(text: String): Long {
     val match = SIZE_REGEX.find(text) ?: return 0L
-    val value = match.groupValues[1].toDoubleOrNull() ?: return 0L
+    val value = match.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return 0L
     val unit = match.groupValues[2].lowercase()
     val multiplier = when {
         unit.contains("g") -> 1024L * 1024L * 1024L
@@ -96,7 +96,7 @@ private fun parseSize(text: String): Long {
 private fun parseSeeders(text: String): Int? =
     SEEDERS_REGEX.find(text)?.groupValues?.get(1)?.toIntOrNull()
 
-private val SIZE_REGEX = Regex("([\\d.]+)\\s*(GB|GiB|MB|MiB)", RegexOption.IGNORE_CASE)
+private val SIZE_REGEX = Regex("(\\d+(?:[.,]\\d+)?)\\s*(GB|GiB|MB|MiB)", RegexOption.IGNORE_CASE)
 private val SEEDERS_REGEX = Regex("👤\\s*(\\d+)")
 private val UNSUPPORTED_CODEC = Regex("(?<![a-z0-9])(x266|vvc|h\\.?266)(?![a-z0-9])", RegexOption.IGNORE_CASE)
 private val AV1_CODEC = Regex("(?<![a-z0-9])av1(?![a-z0-9])", RegexOption.IGNORE_CASE)

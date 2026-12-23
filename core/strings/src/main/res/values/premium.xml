@@ -41,4 +41,7 @@
     <string name="details_episodes_load_error">The episodes couldn\'t be loaded. Check the connection and pick the season again.</string>
     <string name="player_thumbnails_turned_off">Seek thumbnails closed Bambi last time: seeking now uses 10 s skips. Change it in Settings → Playback.</string>
     <string name="player_reconnecting">Reconnecting…</string>
+    <string name="settings_ask_rating">Ask for a rating when finishing</string>
+    <string name="settings_ask_rating_summary">When a movie or a series ends, a card in the player to rate it on Trakt.</string>
+    <string name="downloads_disk_full">There is no space left to download</string>
 </resources>

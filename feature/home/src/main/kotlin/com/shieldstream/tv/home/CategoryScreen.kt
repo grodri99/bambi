@@ -127,7 +127,13 @@ class CategoryViewModel @Inject constructor(
                         HomeUiState.Content(rows)
                     }
                 }
-                .onFailure { _uiState.value = HomeUiState.Error(it.message ?: texts.get(StringsR.string.home_category_load_error, texts.categoryTitle(category))) }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    _uiState.value = HomeUiState.Error(
+                        if (it is java.io.IOException) texts.get(StringsR.string.home_couldn_t_load_the_catalog_check_your)
+                        else texts.get(StringsR.string.home_category_load_error, texts.categoryTitle(category)),
+                    )
+                }
         }
     }
 }

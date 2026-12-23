@@ -12,6 +12,8 @@ data class ExtraPrefs(
     val backupDebrid: String? = null,
     /** Retardo del audio respecto a la imagen (positivo = el audio suena después). */
     val audioDelayMs: Int = 0,
+    /** Tarjeta para puntuar en Trakt al terminar. */
+    val askRating: Boolean = false,
 ) {
     fun normalized() = copy(
         resumeRewindSeconds = resumeRewindSeconds.coerceIn(0, 30),

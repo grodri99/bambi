@@ -116,8 +116,10 @@ class BambiBackup @Inject constructor(
                 !name.startsWith("androidx.") &&
                 !name.startsWith("WebView") &&
                 !name.startsWith("com.google.") &&
-                name != "featured" &&
-                name != "updates"
+                name !in THIS_DEVICE
+
+        /** De este aparato: cachés, ficheros descargados, canales de la tele y marcas de cierre del reproductor. */
+        private val THIS_DEVICE = setOf("featured", "updates", "downloads", "android_tv_channels", "seek_thumbnails_guard")
 
         private const val SECURE_PREFS = "secure_prefs"
 

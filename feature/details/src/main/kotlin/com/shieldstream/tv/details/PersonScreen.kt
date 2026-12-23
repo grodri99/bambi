@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -119,9 +120,17 @@ private fun PersonContent(details: PersonDetails, onOpenItem: (CatalogItem) -> U
         ),
     )
     val firstRow = remember { FocusRequester() }
+    var opened by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val openedCard = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         withFrameNanos { }
+        // Al volver de una ficha, a la carátula que se abrió.
+        if (opened != null && runCatching { openedCard.requestFocus() }.isSuccess) return@LaunchedEffect
         runCatching { firstRow.requestFocus() }
+    }
+    val open: (CatalogItem) -> Unit = {
+        opened = it.key
+        onOpenItem(it)
     }
     ProvideMinimalScroll(margin = 72.dp) {
         Column(
@@ -182,12 +191,18 @@ private fun PersonContent(details: PersonDetails, onOpenItem: (CatalogItem) -> U
             val shows = details.knownFor.filter { it.type == MediaType.TV }
             if (movies.isNotEmpty()) {
                 SectionTitle(localizedStringResource(StringsR.string.person_movies))
-                PosterStrip(movies, onOpenItem, modifier = Modifier.focusRequester(firstRow))
+                PosterStrip(movies, open, modifier = Modifier.focusRequester(firstRow), returnKey = opened, returnRequester = openedCard)
                 Spacer(Modifier.height(16.dp))
             }
             if (shows.isNotEmpty()) {
                 SectionTitle(localizedStringResource(StringsR.string.person_shows))
-                PosterStrip(shows, onOpenItem, modifier = if (movies.isEmpty()) Modifier.focusRequester(firstRow) else Modifier)
+                PosterStrip(
+                    shows,
+                    open,
+                    modifier = if (movies.isEmpty()) Modifier.focusRequester(firstRow) else Modifier,
+                    returnKey = opened,
+                    returnRequester = openedCard,
+                )
             }
             if (movies.isEmpty() && shows.isEmpty()) {
                 Text(

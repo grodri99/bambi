@@ -395,6 +395,7 @@ class SettingsRepositoryImpl @Inject constructor(
                 hideSpoilers = prefs.getBoolean(KEY_HIDE_SPOILERS, d.hideSpoilers),
                 backupDebrid = prefs.getString(KEY_BACKUP_DEBRID, null),
                 audioDelayMs = prefs.getInt(KEY_AUDIO_DELAY, d.audioDelayMs),
+                askRating = prefs.getBoolean(KEY_ASK_RATING, d.askRating),
             ).normalized()
         },
     )
@@ -409,6 +410,7 @@ class SettingsRepositoryImpl @Inject constructor(
             .putBoolean(KEY_HIDE_SPOILERS, next.hideSpoilers)
             .putString(KEY_BACKUP_DEBRID, next.backupDebrid)
             .putInt(KEY_AUDIO_DELAY, next.audioDelayMs)
+            .putBoolean(KEY_ASK_RATING, next.askRating)
             .apply()
         extrasFlow.value = next
     }
@@ -456,6 +458,7 @@ class SettingsRepositoryImpl @Inject constructor(
         const val KEY_HIDE_SPOILERS = "hide_spoilers"
         const val KEY_BACKUP_DEBRID = "backup_debrid"
         const val KEY_AUDIO_DELAY = "audio_delay_ms"
+        const val KEY_ASK_RATING = "ask_rating"
         const val KEY_PROVIDER = "catalog_provider"
         const val KEY_DEVICE_OPTIMIZATION = "device_optimization"
         const val KEY_BUFFER = "max_buffer_seconds"

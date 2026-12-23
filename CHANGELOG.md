@@ -40,6 +40,18 @@
 - **Tráilers (#46):** los que no están en castellano se abren con subtítulos; sin WebView ya no se cierra la app.
 - **Ficha:** al volver de un título parecido o de un actor el foco sigue en esa tarjeta; los avisos se ven también con la
   página bajada y la lista de fuentes no se queda sin foco mientras busca.
+- **Puntuar en Trakt al terminar** ahora es opcional y viene apagado (Ajustes → Reproducción, o desde el móvil).
+- **Capítulo equivocado:** en packs de temporada, «DDP5.1» se tomaba por «temporada 5, capítulo 1», no se entendía
+  «Cap.305» y, si no se sabía cuál era, se ponía el archivo más grande. Ahora se prueba otra fuente.
+- **Temporizador de apagado y velocidad** se mantienen al pasar solo al siguiente capítulo.
+- **Descargas:** una cola larga ya no se queda esperando horas; aguanta cortes de red y del debrid, y cuenta lo que falta
+  por bajar antes de decir que hay sitio.
+- **Buscar y temporadas:** seguir escribiendo o cambiar deprisa de temporada ya no enseña un error.
+- **Episodios y actores:** al volver o cerrar el menú, el foco sigue donde estaba. **Avisos:** llega también el primero.
+- **Pasar la configuración a otro dispositivo** ya no copia la lista de descargas, que allí no existen.
+- **Saltar intro:** si el dato de la intro llega sin final, se ignora en vez de saltar al final del capítulo.
+- **Perfiles infantiles:** al cambiar la edad máxima, Inicio se vuelve a cargar; al quitar «infantil» vuelve el idioma que
+  había.
 - **Temas:** el color elegido llega al buscador, las categorías, la configuración y el aviso de actualización.
 
 ## [1.0.9] - Bambi
