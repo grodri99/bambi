@@ -1,5 +1,8 @@
 package com.shieldstream.tv.details
 
+import com.shieldstream.tv.ui.theme.glassRim
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -251,7 +254,7 @@ private fun EpisodeCard(
         }
     }
     val scale by animateFloatAsState(if (focused) 1.06f else 1f, label = "episodeScale")
-    val shape = RoundedCornerShape(6.dp)
+    val shape = AppShapes.Image
     Column(
         Modifier
             .width(200.dp)
@@ -266,8 +269,8 @@ private fun EpisodeCard(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .clip(shape)
-                .background(Color(0xFF232327))
-                .then(if (focused) Modifier.border(2.dp, Color.White, shape) else Modifier)
+                .background(AppColors.Placeholder)
+                .then(if (focused) Modifier.border(2.dp, Color.White, shape) else Modifier.glassRim(shape))
                 .focusRequester(requester)
                 .onFocusChanged { focused = it.isFocused }
                 .then(if (enabled) Modifier.tvClickable(onLongClick = onLongClick, onClick = onClick) else Modifier.tvClickable(enabled = false) {}),

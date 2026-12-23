@@ -1,11 +1,11 @@
 package com.shieldstream.tv.settings
 
+import com.shieldstream.tv.ui.theme.cardOutline
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.strings.sectionResource
 import com.shieldstream.tv.domain.SourceProvider
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,7 +38,7 @@ internal fun BrokenSourcesCard(count: Int, onRestore: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .background(if (focused) CardFocused else CardColor, CardShape)
-            .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else Color.White.copy(alpha = 0.08f), CardShape)
+            .cardOutline(focused, CardShape)
             .onFocusChanged { focused = it.isFocused }
             .tvClickable(onClick = onRestore)
             .padding(horizontal = 24.dp, vertical = 18.dp),

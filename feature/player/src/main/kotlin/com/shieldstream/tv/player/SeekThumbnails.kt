@@ -1,5 +1,7 @@
 package com.shieldstream.tv.player
 
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -296,13 +298,13 @@ private fun ThumbCard(bitmap: Bitmap?, label: String?, visible: Boolean, highlig
         Spacer(Modifier.size(width, height))
         return
     }
-    val shape = RoundedCornerShape(6.dp)
+    val shape = AppShapes.Image
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(width, height)
             .clip(shape)
-            .background(Color(0xFF15161E))
+            .background(AppColors.Dialog)
             .border(if (highlighted) 2.dp else 1.dp, if (highlighted) Color.White else Color.White.copy(alpha = 0.15f), shape),
     ) {
         if (bitmap != null) {

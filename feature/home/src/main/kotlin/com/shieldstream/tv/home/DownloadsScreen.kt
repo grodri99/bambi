@@ -1,5 +1,6 @@
 package com.shieldstream.tv.home
 
+import com.shieldstream.tv.ui.theme.AppShapes
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -121,7 +122,7 @@ fun DownloadsRoute(onPlay: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(AppColors.Canvas)
             .padding(top = 36.dp),
     ) {
         Text(
@@ -222,7 +223,7 @@ private fun DownloadRow(download: Download, onClick: () -> Unit, onLongClick: ()
         modifier = modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
-            .clip(RoundedCornerShape(10.dp))
+            .clip(AppShapes.Field)
             .background(if (focused) Color.White else Color.White.copy(alpha = 0.06f))
             .tvClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(10.dp),
@@ -234,7 +235,7 @@ private fun DownloadRow(download: Download, onClick: () -> Unit, onLongClick: ()
             modifier = Modifier
                 .width(160.dp)
                 .height(90.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(AppShapes.Image)
                 .background(Color.White.copy(alpha = 0.08f)),
         )
         Spacer(Modifier.width(18.dp))

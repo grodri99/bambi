@@ -1,5 +1,6 @@
 package com.shieldstream.tv.details
 
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
@@ -378,7 +379,7 @@ private fun ProviderHeader(name: String, count: Int, cached: Int, expanded: Bool
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .background(if (focused) Color.White else Color.White.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
+            .background(if (focused) Color.White else Color.White.copy(alpha = 0.10f), AppShapes.Small)
             .onFocusChanged { focused = it.isFocused }
             .tvClickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -419,7 +420,7 @@ private fun SourceRow(
         modifier = modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
-            .clip(RoundedCornerShape(6.dp))
+            .clip(AppShapes.Image)
             .background(if (focused) Color.White else Color.White.copy(alpha = 0.06f))
             .tvClickable(onLongClick = onLongClick, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),

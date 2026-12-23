@@ -1,5 +1,6 @@
 package com.shieldstream.tv.details
 
+import com.shieldstream.tv.ui.theme.AppColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -87,7 +88,7 @@ fun PersonScreen(
     viewModel: PersonViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(AppColors.Canvas)) {
         when (val s = state) {
             PersonUiState.Loading -> CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center))
             PersonUiState.Error -> Text(
@@ -114,7 +115,7 @@ private fun PersonContent(details: PersonDetails, onOpenItem: (CatalogItem) -> U
     }
     Box(
         Modifier.fillMaxSize().background(
-            Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.55f to Color.Black.copy(alpha = 0.9f), 1f to Color.Black),
+            Brush.verticalGradient(0f to AppColors.Canvas.copy(alpha = 0.55f), 0.55f to AppColors.Canvas.copy(alpha = 0.9f), 1f to AppColors.Canvas),
         ),
     )
     val firstRow = remember { FocusRequester() }

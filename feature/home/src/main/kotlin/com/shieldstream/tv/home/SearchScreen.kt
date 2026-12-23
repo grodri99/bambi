@@ -1,5 +1,7 @@
 package com.shieldstream.tv.home
 
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -207,7 +209,7 @@ fun SearchScreen(
         if (granted) launchRecognizer() else runCatching { micPermission.launch(android.Manifest.permission.RECORD_AUDIO) }
     }
 
-    Row(Modifier.fillMaxSize().background(Color.Black)) {
+    Row(Modifier.fillMaxSize().background(AppColors.Canvas)) {
         Column(
             Modifier
                 .width(if (qwerty) 452.dp else 330.dp)
@@ -218,9 +220,9 @@ fun SearchScreen(
                 Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xFF1C1C1F))
-                    .then(if (systemKeyboard) Modifier.border(2.dp, Color.White, RoundedCornerShape(4.dp)) else Modifier)
+                    .clip(AppShapes.Key)
+                    .background(AppColors.Key)
+                    .then(if (systemKeyboard) Modifier.border(2.dp, Color.White, AppShapes.Key) else Modifier)
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -451,9 +453,9 @@ private fun KeyButton(
             .width(width)
             .height(40.dp)
             .onFocusChanged { focused = it.isFocused }
-            .clip(RoundedCornerShape(4.dp))
-            .background(if (focused) Color.White else Color(0xFF1C1C1F))
-            .then(if (focused) Modifier else Modifier.border(1.dp, Color(0xFF2C2C30), RoundedCornerShape(4.dp)))
+            .clip(AppShapes.Key)
+            .background(if (focused) Color.White else AppColors.Key)
+            .then(if (focused) Modifier else Modifier.border(1.dp, AppColors.KeyOutline, AppShapes.Key))
             .tvClickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

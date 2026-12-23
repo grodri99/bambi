@@ -65,11 +65,14 @@ class MainActivity : ComponentActivity() {
             watchNextRequest.value = parseWatchNextRequest(intent)
         }
         AppColors.applyTheme(profiles.active.value.theme)
+        AppColors.applySkin(settings.currentSkin)
         StartupTrace.mark("Activity tema")
         setContent {
             StartupTrace.mark("primera composición")
             val activeProfile by profiles.active.collectAsState()
             LaunchedEffect(activeProfile.theme) { AppColors.applyTheme(activeProfile.theme) }
+            val skin by settings.skin.collectAsState(initial = settings.currentSkin)
+            LaunchedEffect(skin) { AppColors.applySkin(skin) }
             val lightweightUi by settings.lightweightUi.collectAsState(initial = settings.lightweightUiEnabled)
             val softBackdrops by settings.softBackdrops.collectAsState(initial = settings.softBackdropsEnabled)
             val highResBackdrops by settings.highResBackdrops.collectAsState(initial = settings.highResBackdropsEnabled)

@@ -71,6 +71,15 @@ class SettingsRepositoryImpl @Inject constructor(
         introAlwaysFlow.value = enabled
     }
 
+    private val skinFlow = MutableStateFlow(com.shieldstream.tv.model.AppSkin.fromName(prefs.getString(KEY_SKIN, null)))
+    override val skin: Flow<com.shieldstream.tv.model.AppSkin> = skinFlow
+    override val currentSkin: com.shieldstream.tv.model.AppSkin get() = skinFlow.value
+
+    override suspend fun setSkin(skin: com.shieldstream.tv.model.AppSkin) {
+        prefs.edit().putString(KEY_SKIN, skin.name).apply()
+        skinFlow.value = skin
+    }
+
     private val softBackdropsFlow = MutableStateFlow(prefs.getBoolean(KEY_SOFT_BACKDROPS, false))
     override val softBackdrops: Flow<Boolean> = softBackdropsFlow
     override val softBackdropsEnabled: Boolean get() = softBackdropsFlow.value
@@ -421,6 +430,7 @@ class SettingsRepositoryImpl @Inject constructor(
         const val KEY_BUFFER = "max_buffer_seconds"
         const val KEY_SEEK_THUMBNAILS = "seek_thumbnails"
         const val KEY_LIGHTWEIGHT_UI = "lightweight_ui"
+        const val KEY_SKIN = "app_skin"
         const val KEY_SOFT_BACKDROPS = "soft_backdrops"
         const val KEY_INTRO_ALWAYS = "intro_always"
         const val KEY_HIGH_RES_BACKDROPS = "high_res_backdrops"

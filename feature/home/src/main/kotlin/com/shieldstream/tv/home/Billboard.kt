@@ -1,5 +1,6 @@
 package com.shieldstream.tv.home
 
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.model.Lang
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
@@ -29,7 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -86,7 +86,7 @@ import java.util.Locale
 
 private val UiLocale: Locale get() = Lang.locale
 private val NetflixRed = Color(0xFFE50914)
-private val CardShape = RoundedCornerShape(18.dp)
+private val CardShape: androidx.compose.ui.graphics.Shape get() = AppShapes.Card
 
 /**
  * Portada grande del Inicio: los destacados de la semana. ◀ ▶ cambia de destacado (en bucle) y además
@@ -179,7 +179,7 @@ internal fun FeaturedCarousel(
 @Composable
 private fun FeaturedSlide(featured: FeaturedItem, trailerKey: String?) {
     val item = featured.item
-    Box(Modifier.fillMaxSize().background(Color(0xFF111114))) {
+    Box(Modifier.fillMaxSize().background(AppColors.Placeholder)) {
         AsyncImage(
             model = BackdropUrls.fullScreen(
                 url = item.backdropUrl,
@@ -265,7 +265,7 @@ private fun MetaLine(featured: FeaturedItem) {
                 color = Color.White,
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 modifier = Modifier
-                    .background(certificationColor(cert), RoundedCornerShape(4.dp))
+                    .background(certificationColor(cert), AppShapes.Badge)
                     .padding(horizontal = 6.dp, vertical = 1.dp),
             )
         }
@@ -297,8 +297,8 @@ private fun BadgeChip(badge: FeaturedBadge, modifier: Modifier = Modifier) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
+            .background(Color.Black.copy(alpha = 0.65f), AppShapes.Field)
+            .border(1.dp, Color.White.copy(alpha = 0.15f), AppShapes.Field)
             .padding(horizontal = 12.dp, vertical = 7.dp),
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
@@ -417,7 +417,7 @@ private fun CategoryChip(
 ) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.07f else 1f, label = "chipScale")
-    val shape = RoundedCornerShape(10.dp)
+    val shape = AppShapes.Field
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -433,7 +433,7 @@ private fun CategoryChip(
                 brush = if (focused) {
                     Brush.verticalGradient(listOf(Color.White, Color.White))
                 } else {
-                    Brush.verticalGradient(listOf(Color(0xFF2A2C3C), Color(0xFF17181F)))
+                    AppColors.Chip
                 },
             )
             .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.12f), shape)

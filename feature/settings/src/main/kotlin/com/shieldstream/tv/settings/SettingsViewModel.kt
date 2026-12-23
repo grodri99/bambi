@@ -177,6 +177,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setIntroAlways(enabled) }
     }
 
+    val skin: StateFlow<com.shieldstream.tv.model.AppSkin> =
+        settings.skin.stateIn(viewModelScope, SharingStarted.Eagerly, settings.currentSkin)
+
+    fun setSkin(skin: com.shieldstream.tv.model.AppSkin) {
+        viewModelScope.launch { settings.setSkin(skin) }
+    }
+
     val softBackdrops: StateFlow<Boolean> =
         settings.softBackdrops.stateIn(viewModelScope, SharingStarted.Eagerly, settings.softBackdropsEnabled)
 

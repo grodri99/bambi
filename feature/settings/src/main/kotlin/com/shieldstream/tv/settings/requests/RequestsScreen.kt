@@ -1,5 +1,6 @@
 package com.shieldstream.tv.settings.requests
 
+import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import androidx.compose.foundation.background
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,7 +56,7 @@ fun RequestsScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color(0xFF0E0E10))
+            .background(AppColors.Background)
             .onBackKey(enabled = true) { onBack() },
     ) {
         Column(
@@ -112,7 +112,7 @@ private fun RequestCard(request: TitleRequest, onApprove: () -> Unit, onDismiss:
         modifier = Modifier
             .fillMaxWidth()
             .clip(AppShapes.Control)
-            .background(if (focused) Color(0xFF2A2D3D) else Color(0xFF1A1C27))
+            .background(if (focused) AppColors.SurfaceFocused else AppColors.Surface)
             .border(
                 1.dp,
                 if (focused) Color.White.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f),
@@ -124,8 +124,8 @@ private fun RequestCard(request: TitleRequest, onApprove: () -> Unit, onDismiss:
         Box(
             Modifier
                 .size(width = 46.dp, height = 68.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color(0xFF232327)),
+                .clip(AppShapes.Image)
+                .background(AppColors.Placeholder),
         ) {
             request.posterUrl?.let { url ->
                 AsyncImage(

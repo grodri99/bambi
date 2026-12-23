@@ -1,5 +1,7 @@
 package com.shieldstream.tv.settings
 
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import androidx.compose.ui.platform.LocalContext
 import com.shieldstream.tv.ui.component.restartApp
 import com.shieldstream.tv.model.AppLanguage
@@ -85,8 +87,8 @@ import com.shieldstream.tv.ui.component.onBackKey
 import com.shieldstream.tv.ui.component.tvClickable
 import com.shieldstream.tv.ui.theme.DisplayFont
 
-private val Background = Brush.verticalGradient(listOf(Color(0xFF151622), Color.Black))
-private val Panel = Color(0xFF1A1C27)
+private val Background: Brush get() = AppColors.ScreenGradient
+private val Panel: Color get() = AppColors.Surface
 private val Muted = Color.White.copy(alpha = 0.62f)
 private val Green = Color(0xFF46D369)
 private val Red = Color(0xFFFF5A5F)
@@ -294,8 +296,8 @@ private fun RowScope.WelcomeTile(number: String, title: String, subtitle: String
         modifier = Modifier
             .weight(1f)
             .height(84.dp)
-            .background(Panel, RoundedCornerShape(14.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+            .background(Panel, AppShapes.Control)
+            .border(1.dp, AppColors.Outline, AppShapes.Control)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         StepNumber(number)
@@ -451,11 +453,11 @@ private fun SetupChoice(
     Column(
         modifier = modifier
             .height(76.dp)
-            .background(if (selected) Color.White.copy(alpha = 0.14f) else Panel, RoundedCornerShape(12.dp))
+            .background(if (selected) Color.White.copy(alpha = 0.14f) else Panel, AppShapes.Row)
             .border(
                 width = if (focused) 2.dp else 1.dp,
                 color = if (focused) Color.White else if (selected) Green else Color.White.copy(alpha = 0.1f),
-                shape = RoundedCornerShape(12.dp),
+                shape = AppShapes.Row,
             )
             .onFocusChanged { focused = it.isFocused }
             .tvClickable(onClick = onClick)
@@ -616,8 +618,8 @@ private fun ConfiguredRow(service: ApiService, maskedKey: String?, detail: Strin
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .background(Green.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
-            .border(1.dp, Green.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .background(Green.copy(alpha = 0.10f), AppShapes.Row)
+            .border(1.dp, Green.copy(alpha = 0.35f), AppShapes.Row)
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(28.dp).background(Green, CircleShape)) {
@@ -699,11 +701,11 @@ private fun KeyField(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF101119), RoundedCornerShape(10.dp))
+                    .background(AppColors.Inset, AppShapes.Field)
                     .border(
                         width = if (focused) 2.dp else 1.dp,
                         color = if (focused) Color.White else Color.White.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = AppShapes.Field,
                     )
                     .padding(horizontal = 18.dp, vertical = 15.dp),
             ) {
@@ -726,8 +728,8 @@ private fun QrPanel(url: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .width(250.dp)
-            .background(Panel, RoundedCornerShape(18.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+            .background(Panel, AppShapes.Card)
+            .border(1.dp, AppColors.Outline, AppShapes.Card)
             .padding(20.dp),
     ) {
         Box(
@@ -837,7 +839,7 @@ private fun PreferenceSummaryRow(label: String, value: String) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .background(Panel, RoundedCornerShape(12.dp))
+            .background(Panel, AppShapes.Row)
             .padding(horizontal = 18.dp, vertical = 10.dp),
     ) {
         Text(label, style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.weight(1f))
@@ -856,7 +858,7 @@ private fun SummaryRow(label: String, ok: Boolean, required: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .background(Panel, RoundedCornerShape(12.dp))
+            .background(Panel, AppShapes.Row)
             .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
         Text(mark, color = color, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.width(24.dp))

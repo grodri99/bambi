@@ -1,5 +1,7 @@
 package com.shieldstream.tv.settings
 
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import androidx.compose.foundation.background
@@ -43,8 +45,8 @@ import com.shieldstream.tv.strings.localizedTitle
 import com.shieldstream.tv.ui.component.tvClickable
 import kotlinx.coroutines.delay
 
-private val Panel = Color(0xFF1A1C27)
-private val PanelFocused = Color(0xFF2A2D3D)
+private val Panel: Color get() = AppColors.Surface
+private val PanelFocused: Color get() = AppColors.SurfaceFocused
 private val Dim = Color.White.copy(alpha = 0.6f)
 private val Red = Color(0xFFE50914)
 
@@ -66,8 +68,8 @@ internal fun HomeCategoriesDialog(
         Column(
             Modifier
                 .width(900.dp)
-                .background(Panel, RoundedCornerShape(18.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                .background(Panel, AppShapes.Card)
+                .border(1.dp, AppColors.Outline, AppShapes.Card)
                 .padding(28.dp),
         ) {
             Text(localizedStringResource(StringsR.string.settings_home_categories), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -110,11 +112,11 @@ private fun CategoryToggle(category: Category, shown: Boolean, onClick: () -> Un
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .background(if (focused) PanelFocused else Color.White.copy(alpha = 0.04f), RoundedCornerShape(10.dp))
+            .background(if (focused) PanelFocused else Color.White.copy(alpha = 0.04f), AppShapes.Field)
             .border(
                 width = if (focused) 2.dp else 1.dp,
                 color = if (focused) Color.White else Color.White.copy(alpha = 0.06f),
-                shape = RoundedCornerShape(10.dp),
+                shape = AppShapes.Field,
             )
             .onFocusChanged { focused = it.isFocused }
             .tvClickable(onClick = onClick)
@@ -149,7 +151,7 @@ private fun DialogButton(text: String, onClick: () -> Unit) {
         fontSize = 17.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier
-            .background(if (focused) Color.White else Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+            .background(if (focused) Color.White else Color.White.copy(alpha = 0.12f), AppShapes.Field)
             .onFocusChanged { focused = it.isFocused }
             .tvClickable(onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 12.dp),

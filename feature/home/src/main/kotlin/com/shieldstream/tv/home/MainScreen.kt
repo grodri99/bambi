@@ -1,5 +1,6 @@
 package com.shieldstream.tv.home
 
+import com.shieldstream.tv.ui.theme.AppColors
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -18,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import com.shieldstream.tv.domain.EpisodeTarget
 import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.Category
@@ -90,7 +90,7 @@ fun MainScreen(
     }
 
     val saveable = rememberSaveableStateHolder()
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(AppColors.Canvas)) {
         val openCategory = category
         when {
             openCategory != null -> CategoryScreen(

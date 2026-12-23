@@ -30,6 +30,11 @@ interface SettingsRepository {
     val introAlwaysEnabled: Boolean
     suspend fun setIntroAlways(enabled: Boolean)
 
+    /** Tema visual de toda la app. */
+    val skin: Flow<com.shieldstream.tv.model.AppSkin> get() = kotlinx.coroutines.flow.flowOf(com.shieldstream.tv.model.AppSkin.BAMBI)
+    val currentSkin: com.shieldstream.tv.model.AppSkin get() = com.shieldstream.tv.model.AppSkin.BAMBI
+    suspend fun setSkin(skin: com.shieldstream.tv.model.AppSkin) = Unit
+
     val softBackdrops: Flow<Boolean>
     val softBackdropsEnabled: Boolean
     suspend fun setSoftBackdrops(enabled: Boolean)

@@ -140,6 +140,12 @@
     <string name="settings_castellano_finder">Buscador propio de Bambi: webs españolas (MejorTorrent, Wolfmax4k…) y búsquedas con el título en español. Solo fuentes de este título con audio en castellano. Con Real-Debrid o AllDebrid.</string>
     <string name="settings_intro_always">Intro de Bambi siempre</string>
     <string name="settings_intro_always_summary">Activado: sale cada vez que abres Bambi. Desactivado: solo al arrancar la app o cuando hay que volver a cargar el Inicio y las carátulas (tras más de 30 minutos fuera).</string>
+    <string name="settings_appearance">Apariencia</string>
+    <string name="settings_skin">Tema de la app</string>
+    <string name="settings_skin_summary">◀ ▶ para cambiar: se ve al momento en toda la app. El color de acento sigue siendo el de tu perfil.</string>
+    <string name="settings_skin_bambi">Bambi</string>
+    <string name="settings_skin_oled">OLED</string>
+    <string name="settings_skin_glass">Cristal</string>
     <string name="settings_soft_backdrops">Fondos suaves</string>
     <string name="settings_soft_backdrops_summary">Difumina la imagen de fondo detrás de las filas de Inicio para que destaquen los títulos.</string>
     <string name="settings_high_res_backdrops">Fondos en alta resolución</string>

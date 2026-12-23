@@ -1,5 +1,6 @@
 package com.shieldstream.tv.home
 
+import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppSpacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -37,7 +38,7 @@ import com.shieldstream.tv.model.HomeFilter
 
 internal val ContentStart = AppSpacing.ScreenEdge
 
-internal val RowBackground = Color.Black
+internal val RowBackground: Color get() = AppColors.Canvas
 
 internal enum class UpNextBadge { UP_NEXT, NEW_EPISODE, NEW_SEASON }
 

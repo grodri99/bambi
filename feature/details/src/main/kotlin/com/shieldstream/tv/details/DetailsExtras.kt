@@ -1,5 +1,7 @@
 package com.shieldstream.tv.details
 
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -18,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -141,7 +142,7 @@ internal fun PersonCard(person: Person, enabled: Boolean, onClick: () -> Unit, b
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(6.dp)
-                        .background(Color.White, RoundedCornerShape(4.dp))
+                        .background(Color.White, AppShapes.Badge)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
@@ -208,5 +209,5 @@ internal fun initials(name: String): String =
 
 private val PersonCardWidth = 118.dp
 private val PersonPhotoHeight = 160.dp
-private val PersonCardShape = RoundedCornerShape(10.dp)
-private val PersonPlaceholder = Color(0xFF2A2D35)
+private val PersonCardShape: androidx.compose.ui.graphics.Shape get() = AppShapes.Field
+private val PersonPlaceholder: Color get() = AppColors.Placeholder

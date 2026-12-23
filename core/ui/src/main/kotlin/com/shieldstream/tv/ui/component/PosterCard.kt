@@ -1,5 +1,7 @@
 package com.shieldstream.tv.ui.component
 
+import com.shieldstream.tv.ui.theme.glassRim
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.LocalLightweightUi
 import androidx.compose.animation.core.animateFloatAsState
@@ -50,7 +52,7 @@ import com.shieldstream.tv.strings.localizedPluralResource
 import com.shieldstream.tv.strings.localizedStringResource
 
 val PosterWidth: Dp = 124.dp
-private val CardShape = RoundedCornerShape(6.dp)
+private val CardShape: androidx.compose.ui.graphics.Shape get() = AppShapes.Image
 
 /** Escala al enfocar como en Bambi (animada, salvo con la interfaz ligera). */
 @Composable
@@ -98,8 +100,8 @@ fun PosterCard(
                 scaleY = scale
             }
             .clip(CardShape)
-            .background(Color(0xFF232327))
-            .then(if (focused) Modifier.border(2.dp, Color.White, CardShape) else Modifier),
+            .background(AppColors.Placeholder)
+            .then(if (focused) Modifier.border(2.dp, Color.White, CardShape) else Modifier.glassRim(CardShape)),
     ) {
         if (item.posterUrl != null) {
             AsyncImage(
@@ -315,7 +317,7 @@ fun Top10Card(
         // Relleno oscuro + contorno gris superpuestos.
         Text(
             text = rank.toString(),
-            style = numberStyle.copy(color = Color(0xFF0E0E10)),
+            style = numberStyle.copy(color = AppColors.Background),
             modifier = Modifier.align(Alignment.BottomStart).offset(x = (-4).dp, y = 36.dp),
         )
         Text(

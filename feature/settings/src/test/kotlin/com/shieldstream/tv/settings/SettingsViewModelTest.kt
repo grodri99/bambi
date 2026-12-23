@@ -77,6 +77,8 @@ class SettingsViewModelTest {
         every { lightweightUiEnabled } returns false
         every { introAlways } returns MutableStateFlow(false)
         every { introAlwaysEnabled } returns false
+        every { skin } returns MutableStateFlow(com.shieldstream.tv.model.AppSkin.BAMBI)
+        every { currentSkin } returns com.shieldstream.tv.model.AppSkin.BAMBI
         every { softBackdrops } returns MutableStateFlow(false)
         every { softBackdropsEnabled } returns false
         every { highResBackdrops } returns MutableStateFlow(false)

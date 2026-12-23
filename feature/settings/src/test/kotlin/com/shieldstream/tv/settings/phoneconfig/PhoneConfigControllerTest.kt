@@ -44,6 +44,7 @@ class PhoneConfigControllerTest {
         every { settings.lightweightUi } returns MutableStateFlow(false)
         every { settings.experimentalSubtitleSync } returns MutableStateFlow(true)
         every { settings.autoNextEpisode } returns MutableStateFlow(true)
+        every { settings.skin } returns MutableStateFlow(com.shieldstream.tv.model.AppSkin.BAMBI)
         every { settings.infiniteCatalog } returns MutableStateFlow(false)
         every { settings.addonsOnlySources } returns MutableStateFlow(false)
         every { settings.onlyReleased } returns MutableStateFlow(true)

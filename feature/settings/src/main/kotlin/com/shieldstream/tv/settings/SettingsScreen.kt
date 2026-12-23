@@ -318,6 +318,8 @@ private fun SettingsList(
                     )
                 }
             }
+            item { SectionTitle(localizedStringResource(StringsR.string.settings_appearance)) }
+            item { SkinCard() }
             item { SectionTitle(localizedStringResource(StringsR.string.settings_home)) }
             item { HomeRowLimitCard() }
             item { InfiniteCatalogCard() }

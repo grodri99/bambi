@@ -1,5 +1,6 @@
 package com.shieldstream.tv.player
 
+import com.shieldstream.tv.ui.theme.AppShapes
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -532,7 +533,7 @@ fun PlayerScreen(
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.55f), AppShapes.Small)
                         .padding(horizontal = 20.dp, vertical = 10.dp),
                 )
             }
@@ -551,7 +552,7 @@ fun PlayerScreen(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 40.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(AppShapes.Dialog)
                         .background(Color.Black.copy(alpha = 0.7f))
                         .padding(horizontal = 20.dp, vertical = 8.dp),
                 )
@@ -849,7 +850,7 @@ private const val SUBTITLE_FINE_STEP_MS = 50L
 /** Tarjeta discreta para puntuar en Trakt al terminar: no pausa ni tapa la imagen. */
 @Composable
 private fun RatingCard(state: RatingPromptState, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = AppShapes.Card
     val visible = state !is RatingPromptState.Hidden
     if (!visible) return
     Column(

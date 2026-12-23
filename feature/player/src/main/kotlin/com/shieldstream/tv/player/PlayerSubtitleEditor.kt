@@ -1,5 +1,6 @@
 package com.shieldstream.tv.player
 
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.strings.rememberTexts
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,7 +71,7 @@ private fun AppearanceControlRow(
                     else -> false
                 }
             }
-            .clip(RoundedCornerShape(6.dp))
+            .clip(AppShapes.Image)
             .background(if (focused) Color.White else Color.Transparent)
             .tvClickable(onClick = { onShift(1) })
             .padding(horizontal = 14.dp, vertical = 6.dp),

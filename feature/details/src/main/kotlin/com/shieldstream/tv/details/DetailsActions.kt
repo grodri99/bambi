@@ -1,5 +1,6 @@
 package com.shieldstream.tv.details
 
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.domain.TraktPersonalList
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -458,7 +459,7 @@ private fun MoreRow(
                     Modifier
                 },
             )
-            .clip(RoundedCornerShape(10.dp))
+            .clip(AppShapes.Field)
             .background(if (focused) Color.White else Color.Transparent)
             .tvClickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -467,7 +468,7 @@ private fun MoreRow(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(34.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(AppShapes.Small)
                 .background(
                     when {
                         focused -> Color.Black.copy(alpha = 0.08f)

@@ -1,5 +1,6 @@
 package com.shieldstream.tv.player
 
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.strings.rememberTexts
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -230,7 +230,7 @@ private fun TracksView(audio: List<TrackOption>, text: List<TrackOption>, playba
     Row(
         Modifier
             .height(TracksPanelHeight)
-            .then(if (cardStyle) Modifier.background(TracksPanelColor, RoundedCornerShape(18.dp)) else Modifier)
+            .then(if (cardStyle) Modifier.background(TracksPanelColor, AppShapes.Card) else Modifier)
             .padding(horizontal = 20.dp, vertical = 22.dp),
     ) {
         OptionColumn(
@@ -327,7 +327,7 @@ internal fun OptionRow(option: TrackOption, onClick: () -> Unit, modifier: Modif
         modifier = modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
-            .clip(RoundedCornerShape(6.dp))
+            .clip(AppShapes.Image)
             .background(if (focused) Color.White else Color.Transparent)
             .tvClickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -371,4 +371,4 @@ private val PlaybackColumnWidth = 214.dp
 
 private val TracksPanelHeight = 420.dp
 
-private val TracksPanelColor = Color(0xF2181A20)
+private val TracksPanelColor: Color get() = AppColors.Dialog.copy(alpha = 0.95f)

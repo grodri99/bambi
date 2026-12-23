@@ -44,7 +44,7 @@ import kotlinx.coroutines.delay
 
 // Inicio → pantallas de carga y de error.
 
-internal val SkeletonColor = Color(0xFF1C1E2A)
+internal val SkeletonColor: Color get() = AppColors.Skeleton
 
 @Composable
 internal fun delayedSkeletonAlpha(): Float {

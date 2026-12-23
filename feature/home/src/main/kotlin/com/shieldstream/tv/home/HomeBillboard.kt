@@ -164,8 +164,8 @@ internal fun HeroBackdrop(item: CatalogItem) {
         Box(
             area.background(
                 Brush.horizontalGradient(
-                    0f to Color.Black,
-                    0.30f to Color.Black.copy(alpha = 0.55f),
+                    0f to AppColors.Canvas,
+                    0.30f to AppColors.Canvas.copy(alpha = 0.55f),
                     0.65f to Color.Transparent,
                 ),
             ),
@@ -174,7 +174,7 @@ internal fun HeroBackdrop(item: CatalogItem) {
             area.background(
                 Brush.verticalGradient(
                     0.45f to Color.Transparent,
-                    1f to Color.Black,
+                    1f to AppColors.Canvas,
                 ),
             ),
         )
@@ -216,7 +216,7 @@ private fun metaLine(item: CatalogItem): String = buildList {
     item.rating?.takeIf { it > 0f }?.let { add("★ " + String.format(Lang.locale, "%.1f", it)) }
 }.joinToString("  ·  ")
 
-internal val BillboardBackground = Brush.verticalGradient(listOf(Color(0xFF151622), Color.Black))
+internal val BillboardBackground: Brush get() = AppColors.ScreenGradient
 
 @Composable
 internal fun ColumnScope.BillboardSkeleton() {
