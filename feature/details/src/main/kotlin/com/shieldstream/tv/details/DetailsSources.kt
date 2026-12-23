@@ -127,6 +127,23 @@ internal fun SourcesPanel(
     val allSources = (state.sources as? SourcesState.Ready)?.sources.orEmpty()
         .filter { !it.isMarkedBroken(state.brokenSources) && (!forDownload || it.isDownloadable) }
     var brokenCandidate by remember { mutableStateOf<StreamSource?>(null) }
+    // Fila (sección + fuente) a la que vuelve el foco al cerrar el menú de «fuente rota»: se quedaba sin foco.
+    var menuRow by remember { mutableStateOf<String?>(null) }
+    val menuRowRequester = remember { FocusRequester() }
+    LaunchedEffect(brokenCandidate) {
+        if (brokenCandidate != null || menuRow == null) return@LaunchedEffect
+        withFrameNanos { }
+        if (!runCatching { menuRowRequester.requestFocus() }.getOrDefault(false) &&
+            !runCatching { firstRequester.requestFocus() }.getOrDefault(false)
+        ) {
+            chipRequester.requestFocusWithRetry()
+        }
+        menuRow = null
+    }
+    fun openMenu(row: String, source: StreamSource) {
+        menuRow = row
+        brokenCandidate = source
+    }
     var showAll by remember { mutableStateOf(false) }
     val sources = if (showAll) allSources else state.sourceExclusions.filter(allSources)
     val order = SourceProvider.entries.map { localizedStringResource(it.sectionResource) }.distinct()
@@ -254,7 +271,7 @@ internal fun SourcesPanel(
                                         source = pick,
                                         blocked = isBlocked(pick),
                                         onClick = { onPick(pick) },
-                                        onLongClick = { brokenCandidate = pick },
+                                        onLongClick = { openMenu("auto", pick) },
                                         modifier = Modifier.focusRequester(firstRequester),
                                     )
                                     Spacer(Modifier.height(10.dp))
@@ -283,8 +300,8 @@ internal fun SourcesPanel(
                                         source = source,
                                         blocked = isBlocked(source),
                                         onClick = { onPick(source) },
-                                        onLongClick = { brokenCandidate = source },
-                                        modifier = pad,
+                                        onLongClick = { openMenu("$key:${source.id}", source) },
+                                        modifier = if (menuRow == "$key:${source.id}") pad.focusRequester(menuRowRequester) else pad,
                                     )
                                 }
                             }

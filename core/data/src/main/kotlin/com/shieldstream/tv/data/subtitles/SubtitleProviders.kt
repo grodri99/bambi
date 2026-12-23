@@ -76,7 +76,7 @@ class OpenSubtitlesProvider @Inject constructor(
         }
         // Como Stremio: nombre, huella y tamaño del archivo (el addon pone delante los que coinciden).
         val extras = buildList {
-            query.fileName?.let { add("filename=" + URLEncoder.encode(it, "UTF-8")) }
+            query.fileName?.let { add("filename=" + URLEncoder.encode(it, "UTF-8").replace("+", "%20")) }
             if (query.videoHash != null && query.videoSize != null) {
                 add("videoHash=${query.videoHash}")
                 add("videoSize=${query.videoSize}")

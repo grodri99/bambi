@@ -184,7 +184,8 @@ private fun DetailsContent(
     var episodeMenu by remember { mutableStateOf<Episode?>(null) }
     // Capítulo al que vuelve el foco cuando se cierra su menú (#12); si no, saltaba a «Reproducir».
     var episodeFocusReturn by remember { mutableStateOf<Episode?>(null) }
-    BackHandler(enabled = actionsOpen || episodeMenu != null || !panelOpen) {
+    // También con la lista de fuentes abierta: en tablets el gesto de atrás salía de la ficha en vez de cerrarla.
+    BackHandler {
         when {
             ratingTarget != null -> ratingTarget = null
             episodeMenu != null -> episodeMenu = null
@@ -491,6 +492,7 @@ private fun DetailsContent(
                     when {
                         episodeDownload?.isDone == true -> viewModel.deleteDownload(episodeDownload.id)
                         episodeDownload?.isActive == true -> viewModel.download(listOf(episode))
+                        episodeDownload?.status == com.shieldstream.tv.model.DownloadStatus.PAUSED -> viewModel.resumeDownload(episodeDownload.id)
                         else -> pickDownload(episode)
                     }
                 },

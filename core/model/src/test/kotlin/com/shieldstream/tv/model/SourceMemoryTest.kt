@@ -49,6 +49,13 @@ class SourceMemoryTest {
         assertEquals(other, SourceMemory.prefer(other, null) { true })
     }
 
+    @Test
+    fun `an addon with the separator in its name is remembered`() {
+        val played = source("a", "Show.S01E01.1080p.WEB-DL.H.264-NTb.mkv").copy(provider = "AIOStreams | ElfHosted")
+        val next = source("c", "Show.S01E02.1080p.WEB-DL.H.264-NTb.mkv").copy(provider = "AIOStreams | ElfHosted")
+        assertEquals(4, SourceMemory.score(next, SourceMemory.signature(played)))
+    }
+
     private fun sub(provider: String, release: String) =
         ExternalSubtitle(provider = provider, id = release, release = release, language = "es", hearingImpaired = false, downloadUrl = "")
 

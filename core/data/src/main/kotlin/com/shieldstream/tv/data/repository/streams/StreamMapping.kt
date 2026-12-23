@@ -33,8 +33,8 @@ internal fun TorrentioStreamDto.toStreamSource(item: CatalogItem): StreamSource?
         fileIdx = fileIdx,
         magnet = magnet,
         quality = Quality.fromName("$name $text"),
-        hdrType = HdrType.fromName("$name $text"),
-        sizeBytes = parseSize(text),
+        hdrType = HdrType.fromName("$name $text ${fileName.orEmpty()}"),
+        sizeBytes = behaviorHints?.videoSize?.takeIf { it > 0 } ?: parseSize(text),
         seeders = availability ?: parseSeeders(text),
         isCached = false,
         fileName = fileName,
@@ -96,7 +96,8 @@ private fun parseSize(text: String): Long {
 private fun parseSeeders(text: String): Int? =
     SEEDERS_REGEX.find(text)?.groupValues?.get(1)?.toIntOrNull()
 
-private val SIZE_REGEX = Regex("(\\d+(?:[.,]\\d+)?)\\s*(GB|GiB|MB|MiB)", RegexOption.IGNORE_CASE)
+// Sin letra detrás: «25 Mbps» es la tasa de bits, no 25 MB.
+private val SIZE_REGEX = Regex("(\\d+(?:[.,]\\d+)?)\\s*(GB|GiB|MB|MiB)(?![a-z])", RegexOption.IGNORE_CASE)
 private val SEEDERS_REGEX = Regex("👤\\s*(\\d+)")
 private val UNSUPPORTED_CODEC = Regex("(?<![a-z0-9])(x266|vvc|h\\.?266)(?![a-z0-9])", RegexOption.IGNORE_CASE)
 private val AV1_CODEC = Regex("(?<![a-z0-9])av1(?![a-z0-9])", RegexOption.IGNORE_CASE)

@@ -31,6 +31,17 @@ class VideoFormatInspectorTest {
     }
 
     @Test
+    fun `a widescreen 1080p movie is not labelled 720p`() {
+        fun label(width: Int, height: Int) = VideoFormatInspector.inspect(
+            Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).setWidth(width).setHeight(height).build(),
+        ).resolutionLabel
+        assertEquals("1080p", label(1920, 800))
+        assertEquals("720p", label(1280, 534))
+        assertEquals("4K", label(3840, 1600))
+        assertEquals("480p", label(854, 480))
+    }
+
+    @Test
     fun `dolby vision profile 7 reports its HDR10 base layer`() {
         val info = VideoFormatInspector.inspect(
             Format.Builder()

@@ -55,6 +55,13 @@
 - **Reproductor:** si el enlace del debrid caduca (horas en pausa o en segundo plano) se pide otro y se sigue en el mismo
   punto; salir a Inicio mientras buscaba la fuente ya no hace empezar de cero; mantener OK ya no pausa y sigue sin parar;
   al volver de VLC o MX Player ya no se abre otra vez; y pasa bien a la temporada siguiente cuando la numeración sigue.
+- **Calidad de las fuentes:** el audio «Dolby Atmos» ya no se marca como Dolby Vision, ni los «HDRip» como HDR, ni un
+  «1080p UHD BluRay» como 4K (se ponían los primeros sin serlo); y el tamaño sale bien aunque el addon dé la tasa de bits.
+- **Etiqueta del reproductor:** las películas panorámicas en 1080p salían como 720p.
+- **Recordar la fuente de una serie** funciona también con addons como «AIOStreams | ElfHosted».
+- **Packs:** «S02 Complete» ya no se cuela al buscar la temporada 1, y «S01-S05» vale para todas las que incluye.
+- **Lista de fuentes:** el foco vuelve a su sitio al cerrar el menú de «fuente rota»; en tablets, atrás cierra la lista en
+  vez de salir de la ficha. **Capítulo con la descarga en pausa:** su menú permite seguirla.
 - **Subtítulos externos:** abrir el panel mientras se sincronizan ya no corta la sincronía ni lo deja en «espera…»; el
   panel no se cierra solo al terminar; ya no se queda en «Buscando…»; y se abren los ZIP con eñes o tildes en el nombre.
 - **Subtítulos forzados:** si el vídeo solo trae los «forzados» y el audio está en otro idioma, se busca uno completo.

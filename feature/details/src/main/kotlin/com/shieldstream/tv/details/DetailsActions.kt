@@ -506,6 +506,7 @@ internal fun EpisodeActions(
                     when {
                         download?.isDone == true -> StringsR.string.downloads_delete
                         download?.isActive == true -> StringsR.string.downloads_already_running
+                        download?.status == DownloadStatus.PAUSED -> StringsR.string.downloads_resume
                         else -> StringsR.string.downloads_download_episode
                     },
                 ),

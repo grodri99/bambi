@@ -32,7 +32,6 @@ internal class ScraperSearch(
         val absolute = if (season != null && episode != null) titles.absoluteEpisode(item, season, episode) else null
         val anime = item.genres.any { it.contains("anim", ignoreCase = true) } || titles.isAnime(item)
         val allQueries = if (absolute != null) queries + "$title ${"%02d".format(absolute)}" else queries
-        val packRx = season?.let { Regex("(?i)(\\bS0*$it\\b(?!\\s*E\\d)|season\\s*0*$it\\b|temporada\\s*0*$it\\b|complete)") }
         var seen = 0
         val titleRx = Regex(
             "^(?:\\[[^\\]]*\\]\\s*)*" + title.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
@@ -55,7 +54,7 @@ internal class ScraperSearch(
             if (!titleRx.containsMatchIn(name)) return false
             if (episodeTag == null) return item.year == null || name.contains(item.year.toString())
             // Los packs de temporada solo si la app sabe elegir el capítulo dentro (resolución propia).
-            return name.contains(episodeTag, ignoreCase = true) || (pickFile && packRx?.containsMatchIn(name) == true)
+            return name.contains(episodeTag, ignoreCase = true) || (pickFile && season != null && packCoversSeason(name, season))
         }
         val found = mutableListOf<TorrentioStreamDto>()
         for (query in allQueries) {
@@ -77,4 +76,21 @@ internal class ScraperSearch(
     }
 
     private fun normalize(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+}
+
+private val SEASON_RANGE = Regex(
+    "(?<![a-z0-9])(?:s|seasons?[ ._-]*|temporadas?[ ._-]*)0*(\\d{1,2})[ ._]*(?:-|to|a)[ ._]*(?:s|season[ ._-]*)?0*(\\d{1,2})(?!\\d|\\.\\d|[ ._-]?bit)",
+    RegexOption.IGNORE_CASE,
+)
+private val SEASON = Regex("(?<![a-z0-9])(?:s|season[ ._-]*|temporada[ ._-]*)0*(\\d{1,2})(?!\\d|[ ._-]?e\\d)", RegexOption.IGNORE_CASE)
+
+/**
+ * El pack incluye esa temporada: «S02», «S01-S05», «Season 2». «Complete» a secas vale, pero no si dice que es de otra
+ * («S02 Complete» se colaba al buscar la 1.ª).
+ */
+internal fun packCoversSeason(name: String, season: Int): Boolean {
+    val ranges = SEASON_RANGE.findAll(name).map { it.groupValues[1].toInt()..it.groupValues[2].toInt() }.toList()
+    if (ranges.any { season in it }) return true
+    val seasons = SEASON.findAll(name).map { it.groupValues[1].toInt() }.toList()
+    return if (seasons.isEmpty()) name.contains("complete", ignoreCase = true) else season in seasons
 }
