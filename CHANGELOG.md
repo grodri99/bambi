@@ -1,5 +1,11 @@
 # Changelog
 
+## [Sin publicar] - Bambi
+
+- **Temas de la app:** Bambi (el de siempre), OLED (negro puro) y Cristal (bordes de cristal, botones de píldora y menú
+  flotante), en Ajustes → Apariencia o desde el móvil. Cambia al momento y respeta el color de cada perfil.
+- **Reproductor:** los MP4 con el audio muy separado del vídeo ya no se paran cada pocos segundos.
+
 ## [1.0.9] - Bambi
 
 - **Por años (#33):** nueva categoría con una fila por cada uno de los últimos años y luego por décadas.

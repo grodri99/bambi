@@ -45,6 +45,8 @@ internal class SkinTokens(
     val panel: Shape = RoundedCornerShape(16.dp),
     val card: Shape = RoundedCornerShape(18.dp),
     val dialogShape: Shape = RoundedCornerShape(20.dp),
+    /** Esquinas de las carátulas en miniatura de la muestra de Ajustes. */
+    val sampleImage: Shape = RoundedCornerShape(3.dp),
 )
 
 internal object Skins {
@@ -97,6 +99,7 @@ internal object Skins {
         panel = RoundedCornerShape(24.dp),
         card = RoundedCornerShape(26.dp),
         dialogShape = RoundedCornerShape(28.dp),
+        sampleImage = RoundedCornerShape(8.dp),
     )
 
     fun of(skin: AppSkin): SkinTokens = when (skin) {
@@ -109,7 +112,7 @@ internal object Skins {
 /** Colores mínimos de un tema para dibujar su muestra en Ajustes sin activarlo. */
 class SkinPreview(val canvas: Color, val surface: Color, val outline: Color, val image: Shape, val button: Shape)
 
-fun skinPreview(skin: AppSkin): SkinPreview = Skins.of(skin).let { SkinPreview(it.canvas, it.surface, it.outline, it.image, it.button) }
+fun skinPreview(skin: AppSkin): SkinPreview = Skins.of(skin).let { SkinPreview(it.canvas, it.surface, it.outline, it.sampleImage, it.button) }
 
 /** Borde de una tarjeta: blanco con foco; sin foco, el de cristal del tema o el fino de siempre. */
 fun Modifier.cardOutline(focused: Boolean, shape: Shape, focusedWidth: Dp = 2.dp): Modifier {
