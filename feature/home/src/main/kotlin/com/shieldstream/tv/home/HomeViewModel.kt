@@ -27,6 +27,7 @@ import com.shieldstream.tv.model.ContinueInfo
 import com.shieldstream.tv.model.Episode
 import com.shieldstream.tv.model.FeaturedItem
 import com.shieldstream.tv.model.HomeFilter
+import com.shieldstream.tv.model.HomeRowOrder
 import com.shieldstream.tv.model.MediaType
 import com.shieldstream.tv.model.RowStyle
 import com.shieldstream.tv.model.UpNextInfo
@@ -130,11 +131,14 @@ class HomeViewModel @Inject constructor(
 
     private val recommendationRows = MutableStateFlow<List<CatalogRow>>(emptyList())
 
+    /** «Porque viste X»: parecidos a lo último que se ha terminado. */
+    private val becauseRows = MutableStateFlow<List<CatalogRow>>(emptyList())
+
     /** Listas personales de Trakt, una fila por lista, justo debajo de «Mi lista». */
     private val traktListRows = MutableStateFlow<List<CatalogRow>>(emptyList())
 
-    private val trailingRows = combine(myListRows, traktListRows, recommendationRows) { listRow, traktRows, recommendationRow ->
-        listRow?.plus(traktRows)?.plus(recommendationRow)
+    private val trailingRows = combine(myListRows, traktListRows, recommendationRows, becauseRows) { listRow, traktRows, recommendationRow, because ->
+        listRow?.plus(traktRows)?.plus(recommendationRow)?.plus(because)
     }
 
     /** Catálogo infinito (Ajustes): títulos de las páginas siguientes de cada fila, por id de fila. */
@@ -188,6 +192,11 @@ class HomeViewModel @Inject constructor(
                 }
             },
         )
+    }.combine(profiles.active) { state, profile ->
+        // Orden y filas ocultas de este perfil (Ajustes → Filas de Inicio).
+        if (state !is HomeUiState.Content) return@combine state
+        val rows = HomeRowOrder.apply(state.rows, profile.homeRowOrder, profile.hiddenHomeRows) { it.id }
+        if (rows.isEmpty()) state else state.copy(rows = rows)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState.Loading)
 
     /** Catálogo infinito: al acercarse al final de [rowId] se pide su página siguiente. */
@@ -321,6 +330,14 @@ class HomeViewModel @Inject constructor(
                 .collect { upNextRows.value = it }
         }
         viewModelScope.launch {
+            combine(homeRowQuery, watchProgress.progress) { rowQuery, progress ->
+                BecauseYouWatched.seeds(progress, rowQuery.filter) to progress.keys.mapNotNull(BecauseYouWatched::titleKey).toSet()
+            }
+                .distinctUntilChangedBy { it.first }
+                .mapLatest { (seeds, seen) -> seeds.mapNotNull { buildBecauseRow(it, seen) } }
+                .collect { becauseRows.value = it }
+        }
+        viewModelScope.launch {
             combine(homeRowQuery, profiles.active) { rowQuery, profile ->
                 RecommendationQuery(
                     rowQuery.filter,
@@ -353,6 +370,32 @@ class HomeViewModel @Inject constructor(
     fun removeFromContinue(item: CatalogItem) {
         ContinueWatching.keysToRemove(watchProgress.progress.value, item.type, item.id)
             .forEach(watchProgress::clear)
+    }
+
+    /** «Marcar como visto» desde Seguir viendo: el capítulo a medias, o la película. */
+    fun markContinueWatched(item: CatalogItem, info: ContinueInfo) {
+        val season = info.season
+        val episode = info.episode
+        val key = if (season != null && episode != null) {
+            com.shieldstream.tv.model.WatchProgress.episodeKey(item.id, season, episode)
+        } else {
+            com.shieldstream.tv.model.WatchProgress.movieKey(item.id)
+        }
+        trakt.setWatched(listOf(key), watched = true)
+        val duration = watchProgress.get(key)?.durationMs?.takeIf { it > 1 } ?: 1L
+        watchProgress.save(key, duration, duration)
+    }
+
+    private suspend fun buildBecauseRow(seed: Pair<MediaType, String>, seen: Set<String>): CatalogRow? {
+        val (type, id) = seed
+        return withTimeoutOrNull(8_000) {
+            runCatching {
+                val item = catalogRepository.getItem(type, id) ?: return@runCatching null
+                val similar = catalogRepository.similar(item).filter { "${it.type}:${it.id}" !in seen }
+                if (similar.size < BecauseYouWatched.MIN_ITEMS) return@runCatching null
+                CatalogRow(id = "because_${type.name}_$id", title = texts.get(StringsR.string.home_because_you_watched, item.title), items = similar)
+            }.getOrNull()
+        }
     }
 
     fun removeFromMyList(item: CatalogItem) = myList.remove(item.type, item.id)

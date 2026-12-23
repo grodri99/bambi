@@ -12,6 +12,7 @@ val ApiService.titleResource: Int
         ApiService.SUBDL -> R.string.service_title_subdl
         ApiService.OPENSUBTITLES -> R.string.service_title_opensubtitles
         ApiService.AIOSTREAMS -> R.string.service_title_aiostreams
+        ApiService.MDBLIST -> R.string.service_title_mdblist
         ApiService.TORBOX -> R.string.service_title_torbox
         ApiService.PREMIUMIZE -> R.string.service_title_premiumize
         ApiService.ALLDEBRID -> R.string.service_title_alldebrid
@@ -36,6 +37,7 @@ val ApiService.whereToGetResource: Int
         ApiService.SUBDL -> R.string.service_where_subdl
         ApiService.OPENSUBTITLES -> R.string.service_where_opensubtitles
         ApiService.AIOSTREAMS -> R.string.service_where_aiostreams
+        ApiService.MDBLIST -> R.string.service_where_mdblist
         ApiService.TORBOX -> R.string.service_where_torbox
         ApiService.PREMIUMIZE -> R.string.service_where_premiumize
         ApiService.ALLDEBRID -> R.string.service_where_alldebrid
@@ -51,6 +53,7 @@ val ApiService.usedForResource: Int
         ApiService.SUBDL -> R.string.service_used_subdl
         ApiService.OPENSUBTITLES -> R.string.service_used_opensubtitles
         ApiService.AIOSTREAMS -> R.string.service_used_aiostreams
+        ApiService.MDBLIST -> R.string.service_used_mdblist
         else -> R.string.service_used_torrentio
     }
 

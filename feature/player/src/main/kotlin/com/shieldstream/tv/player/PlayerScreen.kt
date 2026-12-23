@@ -121,6 +121,9 @@ fun PlayerScreen(
     val ratingPrompt by viewModel.ratingPrompt.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val skipPrompt by viewModel.skipPrompt.collectAsStateWithLifecycle()
+    val chapters by viewModel.chapters.collectAsStateWithLifecycle()
+    val audioDelayMs by viewModel.audioDelayMs.collectAsStateWithLifecycle()
+    val hdrVideo = videoInfo.isHdr()
     val texts = rememberTexts()
     LaunchedEffect(Unit) { viewModel.goNext.collect { onBack() } }
     // Reproductor externo: se espera a que vuelva para guardar por dónde se quedó (VLC y MX Player lo devuelven).
@@ -507,12 +510,12 @@ fun PlayerScreen(
                     }
                     val evaluating = (externalSubs as? ExternalSubsState.Results)?.evaluating == true
                     view.placeSubtitles(fullScreen = subtitleAppearance.screenEdge)
-                    view.subtitleView?.applySubtitleAppearance(subtitleAppearance)
+                    view.subtitleView?.applySubtitleAppearance(subtitleAppearance, hdrVideo)
                     view.subtitleView?.visibility = if (activeExternal != null || evaluating) View.GONE else View.VISIBLE
                 },
                 modifier = Modifier.fillMaxSize(),
             )
-            activeExternal?.let { ExternalSubtitleOverlay(exoPlayer, it, subtitleTiming, subtitleAppearance) }
+            activeExternal?.let { ExternalSubtitleOverlay(exoPlayer, it, subtitleTiming, subtitleAppearance, hdrVideo) }
         }
 
         if (state == PlayerUiState.Playing) {
@@ -524,6 +527,8 @@ fun PlayerScreen(
                     scrubMs = scrubMs,
                     thumbs = thumbs,
                     thumbnailsEnabled = thumbnailsEnabled,
+                    chapters = chapters,
+                    speed = playbackSpeed,
                 )
             }
             seekFeedback?.let {
@@ -588,6 +593,15 @@ fun PlayerScreen(
                     onAudioSelected = viewModel::rememberAudioLanguage,
                     onSubtitleSelected = viewModel::rememberSubtitleLanguage,
                     onSubtitlesOff = viewModel::rememberSubtitlesOff,
+                    audioDelayMs = audioDelayMs,
+                    onShiftAudioDelay = viewModel::shiftAudioDelay,
+                    chapters = chapters,
+                    onChapter = { chapter ->
+                        it.seekTo(chapter.startMs)
+                        tracksOpen = false
+                        showControls()
+                    },
+                    hdr = hdrVideo,
                 )
             }
         }
@@ -705,7 +719,10 @@ private fun ControlsOverlay(
     scrubMs: Long?,
     thumbs: SeekThumbnails?,
     thumbnailsEnabled: Boolean,
+    chapters: List<com.shieldstream.tv.media.mkv.MediaChapter>,
+    speed: Float,
 ) {
+    val texts = rememberTexts()
     val shownMs = scrubMs ?: playback.positionMs
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -741,7 +758,7 @@ private fun ControlsOverlay(
                 SeekThumbnailStrip(thumbs = thumbs, targetMs = scrubMs, durationMs = playback.durationMs)
                 Spacer(Modifier.height(18.dp))
             }
-            SeekBar(playback, shownMs)
+            SeekBar(playback, shownMs, chapters)
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -756,6 +773,16 @@ private fun ControlsOverlay(
                     color = Color.White,
                     style = MaterialTheme.typography.titleMedium,
                 )
+                chapterTitle(chapters, chapterIndexAt(chapters, shownMs), texts).takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        text = "  ·  $it",
+                        color = Color.White.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 220.dp),
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = when {
@@ -772,6 +799,13 @@ private fun ControlsOverlay(
                     color = Color.White,
                     style = MaterialTheme.typography.titleMedium,
                 )
+                com.shieldstream.tv.ui.component.rememberEndsAt(((playback.durationMs - shownMs) / speed).toLong())?.let {
+                    Text(
+                        text = "  ·  " + localizedStringResource(StringsR.string.details_ends_at, it),
+                        color = Color.White.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
     }
@@ -785,7 +819,7 @@ internal fun seekFraction(ms: Long, durationMs: Long): Float? =
     if (durationMs > 0) (ms.toFloat() / durationMs).coerceIn(0f, 1f) else null
 
 @Composable
-private fun SeekBar(playback: PlaybackState, positionMs: Long) {
+private fun SeekBar(playback: PlaybackState, positionMs: Long, chapters: List<com.shieldstream.tv.media.mkv.MediaChapter>) {
     val played = seekFraction(positionMs, playback.durationMs)
     val buffered = seekFraction(playback.bufferedMs, playback.durationMs)
     BoxWithConstraints(Modifier.fillMaxWidth().height(14.dp), contentAlignment = Alignment.CenterStart) {
@@ -793,6 +827,12 @@ private fun SeekBar(playback: PlaybackState, positionMs: Long) {
         if (played != null && buffered != null) {
             Box(Modifier.fillMaxWidth(buffered).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.45f)))
             Box(Modifier.fillMaxWidth(played).height(4.dp).clip(RoundedCornerShape(2.dp)).background(AppColors.Accent))
+            // Un corte fino en la barra donde empieza cada capítulo.
+            chapters.drop(1).forEach { chapter ->
+                seekFraction(chapter.startMs, playback.durationMs)?.let { at ->
+                    Box(Modifier.offset(x = maxWidth * at - 1.dp).width(2.dp).height(4.dp).background(Color.Black.copy(alpha = 0.75f)))
+                }
+            }
             Box(
                 Modifier
                     .offset(x = maxWidth * played - 7.dp)
@@ -843,6 +883,8 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
+
+private fun PlaybackVideoInfo?.isHdr(): Boolean = this != null && hdrType != com.shieldstream.tv.model.HdrType.SDR
 
 /** Ajuste fino de los subtítulos con ◀ ▶ (antes 100 ms); ▼ ▲ siguen moviendo 1 s. */
 private const val SUBTITLE_FINE_STEP_MS = 50L

@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.shieldstream.tv.ambient.AmbientGate
 import com.shieldstream.tv.intro.IntroKeyGate
 import com.shieldstream.tv.intro.ResumeIntro
 import com.shieldstream.tv.domain.ProfileRepository
@@ -57,6 +58,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var profiles: ProfileRepository
 
+    @Inject
+    lateinit var remote: com.shieldstream.tv.domain.RemoteBridge
+
     override fun onCreate(savedInstanceState: Bundle?) {
         StartupTrace.mark("Activity.onCreate")
         super.onCreate(savedInstanceState)
@@ -76,6 +80,7 @@ class MainActivity : ComponentActivity() {
             val lightweightUi by settings.lightweightUi.collectAsState(initial = settings.lightweightUiEnabled)
             val softBackdrops by settings.softBackdrops.collectAsState(initial = settings.softBackdropsEnabled)
             val highResBackdrops by settings.highResBackdrops.collectAsState(initial = settings.highResBackdropsEnabled)
+            val extras by settings.extras.collectAsState(initial = settings.currentExtras)
             CompositionLocalProvider(
                 LocalLightweightUi provides lightweightUi,
                 LocalSoftBackdrops provides softBackdrops,
@@ -87,6 +92,8 @@ class MainActivity : ComponentActivity() {
                         onExit = { finish() },
                         watchNextRequest = watchNextRequest,
                         resumeIntro = resumeIntro,
+                        screensaverMinutes = extras.screensaverMinutes,
+                        remote = remote,
                         onResumeIntroDone = { done -> if (resumeIntro.value == done) resumeIntro.value = null },
                         onWatchNextHandled = { handled ->
                             if (watchNextRequest.value?.requestedAtNs == handled.requestedAtNs) {
@@ -103,9 +110,24 @@ class MainActivity : ComponentActivity() {
     // Falso positivo conocido de lint: ComponentActivity marca dispatchKeyEvent como restringido, pero sobrescribirlo es legítimo.
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Con el salvapantallas a la vista, la primera tecla solo lo quita.
+        AmbientGate.onKey?.let { dismiss ->
+            if (event.action == KeyEvent.ACTION_UP) dismiss()
+            return true
+        }
+        AmbientGate.lastInput = SystemClock.elapsedRealtime()
         val gate = IntroKeyGate.onKey ?: return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_UP) gate()
         return true
+    }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        AmbientGate.lastInput = SystemClock.elapsedRealtime()
+        AmbientGate.onKey?.let { dismiss ->
+            if (event.actionMasked == android.view.MotionEvent.ACTION_UP) dismiss()
+            return true
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onStop() {

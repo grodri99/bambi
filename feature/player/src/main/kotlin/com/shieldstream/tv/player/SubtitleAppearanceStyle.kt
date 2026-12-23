@@ -14,12 +14,13 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.media3.ui.PlayerView
 
+/** Con [hdr] el texto baja al brillo elegido para HDR. */
 @OptIn(UnstableApi::class)
-internal fun SubtitleView.applySubtitleAppearance(appearance: SubtitleAppearance) {
+internal fun SubtitleView.applySubtitleAppearance(appearance: SubtitleAppearance, hdr: Boolean = false) {
     val normalized = appearance.normalized()
     setStyle(
         CaptionStyleCompat(
-            normalized.textColor.argb.toInt(),
+            dimmed(normalized.textColor.argb.toInt(), if (hdr) normalized.hdrBrightnessPercent else 100),
             normalized.backgroundColor.argb.toInt(),
             Color.TRANSPARENT,
             when {
@@ -35,6 +36,12 @@ internal fun SubtitleView.applySubtitleAppearance(appearance: SubtitleAppearance
     setBottomPaddingFraction(normalized.verticalPositionPercent / 100f)
     setApplyEmbeddedStyles(normalized.applyEmbeddedStyles)
     setApplyEmbeddedFontSizes(false)
+}
+
+internal fun dimmed(argb: Int, percent: Int): Int {
+    if (percent >= 100) return argb
+    fun channel(shift: Int) = (argb ushr shift and 0xFF) * percent / 100
+    return (argb and 0xFF000000.toInt()) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
 }
 
 internal fun SubtitleFont.typeface(): Typeface? = when (this) {

@@ -40,6 +40,12 @@ interface CatalogRepository {
 
     suspend fun getDetails(item: CatalogItem): CatalogDetails
 
+    /** Títulos parecidos («Más como esto» y «Porque viste…»). */
+    suspend fun similar(item: CatalogItem): List<CatalogItem> = emptyList()
+
+    /** Id y título de las filas de catálogo de [filter], en su orden de fábrica (para ordenarlas en Ajustes). */
+    fun homeRowTitles(filter: HomeFilter): List<Pair<String, String>> = emptyList()
+
     suspend fun getItem(type: MediaType, id: String): CatalogItem?
 
     /** Películas de una saga (colección de TMDB) por orden de estreno. */

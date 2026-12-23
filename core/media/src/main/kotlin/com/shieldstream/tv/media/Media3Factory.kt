@@ -244,6 +244,10 @@ class AudioOutputSwitch(
 ) {
     @Volatile
     var pcmOnly: Boolean = pcmOnly
+
+    /** Retardo del audio respecto a la imagen; se puede cambiar en marcha. */
+    @Volatile
+    var delayMs: Int = 0
 }
 
 @OptIn(UnstableApi::class)
@@ -251,6 +255,15 @@ private class SwitchableAudioSink(
     sink: AudioSink,
     private val output: AudioOutputSwitch,
 ) : androidx.media3.exoplayer.audio.ForwardingAudioSink(sink) {
+
+    /**
+     * El vídeo sigue el reloj del audio: adelantar lo que dice el reloj hace que la imagen vaya por delante, o sea, que
+     * el audio suene más tarde. Vale también con Dolby/DTS directo, donde no se pueden tocar las muestras.
+     */
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        val position = super.getCurrentPositionUs(sourceEnded)
+        return if (position == AudioSink.CURRENT_POSITION_NOT_SET) position else position + output.delayMs * 1_000L
+    }
 
     override fun supportsFormat(format: Format): Boolean = getFormatSupport(format) != AudioSink.SINK_FORMAT_UNSUPPORTED
 

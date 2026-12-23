@@ -204,6 +204,17 @@ fun ProfileEditScreen(
                             onClick = { viewModel.setKids(!profile.kids) },
                             modifier = Modifier.focusProperties { down = saveRequester },
                         )
+                        if (profile.kids) {
+                            OptionChip(
+                                text = localizedStringResource(
+                                    StringsR.string.settings_kids_max_age,
+                                    if (profile.kidsMaxAge > 0) "${profile.kidsMaxAge}+" else localizedStringResource(StringsR.string.settings_kids_all_ages),
+                                ),
+                                highlighted = true,
+                                onClick = viewModel::cycleKidsMaxAge,
+                                modifier = Modifier.focusProperties { down = saveRequester },
+                            )
+                        }
                         OptionChip(
                             text = when {
                                 !profile.locked -> localizedStringResource(StringsR.string.settings_set_pin)

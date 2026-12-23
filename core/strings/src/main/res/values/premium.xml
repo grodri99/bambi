@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_title_mdblist">MDBList</string>
+    <string name="service_where_mdblist">mdblist.com/preferences (API Access, free)</string>
+    <string name="service_used_mdblist">Rotten Tomatoes, Metacritic and Letterboxd scores on the details page (IMDb shows without a key)</string>
+    <string name="details_more_like_this">More like this</string>
+    <string name="details_ends_at">Ends at %1$s</string>
+    <string name="details_not_for_this_profile">This title is rated %1$s and this profile goes up to %2$s. An adult can change it when editing the profile.</string>
+    <string name="home_because_you_watched">Because you watched %1$s</string>
+    <string name="home_mark_as_watched">Mark as watched</string>
+    <string name="home_recent_searches">Recent searches</string>
+    <string name="settings_home_rows">Home rows</string>
+    <string name="settings_home_rows_summary">Reorder the Home rows and hide the ones you don\'t use. Saved in this profile.</string>
+    <string name="settings_home_rows_hint">◀ moves the row up · ▶ down · OK shows or hides it · Back when done</string>
+    <string name="settings_home_rows_reset">Restore the default order</string>
+    <string name="settings_home_rows_because">Because you watched…</string>
+    <string name="settings_home_rows_trakt_lists">Trakt lists</string>
+    <string name="settings_home_row_hidden">Hidden</string>
+    <string name="settings_resume_rewind">Rewind when resuming</string>
+    <string name="settings_resume_rewind_summary">When you resume something, it starts a few seconds earlier so you can catch up.</string>
+    <string name="settings_seconds">%1$d s</string>
+    <string name="settings_screensaver">Bambi screensaver</string>
+    <string name="settings_screensaver_summary">Movie and show artwork when you leave the remote alone (never during a video). You can also pick Bambi in the TV\'s own screensaver settings.</string>
+    <string name="settings_minutes">%1$d min</string>
+    <string name="settings_hide_spoilers">Hide spoilers</string>
+    <string name="settings_hide_spoilers_summary">Blurs the picture of episodes you haven\'t watched yet.</string>
+    <string name="settings_backup_debrid">Backup debrid service</string>
+    <string name="settings_backup_debrid_summary">If the main one fails on a source, Bambi asks this one for the same source. Its key is required.</string>
+    <string name="settings_backup_debrid_none">None</string>
+    <string name="settings_kids_max_age">Up to: %1$s</string>
+    <string name="settings_kids_all_ages">all ages</string>
+    <string name="settings_remote">Phone as remote</string>
+    <string name="settings_remote_summary">Control Bambi and type searches from your phone on the same Wi-Fi. Shows a QR code.</string>
+    <string name="settings_remote_hint">Scan the QR code with your phone (same Wi-Fi). It keeps working after you leave this screen, until you close Bambi.</string>
+    <string name="settings_remote_off">Disconnect the phone</string>
+    <string name="player_audio_delay">Audio delay</string>
+    <string name="player_audio_delay_hint">◀ ▶ adjust · OK to reset</string>
+    <string name="player_chapters">Chapters</string>
+    <string name="player_chapter_name">Chapter %1$d</string>
+    <string name="subtitle_hdr_brightness">Brightness in HDR</string>
+</resources>

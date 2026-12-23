@@ -387,6 +387,32 @@ class SettingsRepositoryImpl @Inject constructor(
         debridFlow.value = service
     }
 
+    private val extrasFlow = MutableStateFlow(
+        com.shieldstream.tv.model.ExtraPrefs().let { d ->
+            com.shieldstream.tv.model.ExtraPrefs(
+                resumeRewindSeconds = prefs.getInt(KEY_RESUME_REWIND, d.resumeRewindSeconds),
+                screensaverMinutes = prefs.getInt(KEY_SCREENSAVER, d.screensaverMinutes),
+                hideSpoilers = prefs.getBoolean(KEY_HIDE_SPOILERS, d.hideSpoilers),
+                backupDebrid = prefs.getString(KEY_BACKUP_DEBRID, null),
+                audioDelayMs = prefs.getInt(KEY_AUDIO_DELAY, d.audioDelayMs),
+            ).normalized()
+        },
+    )
+    override val extras: Flow<com.shieldstream.tv.model.ExtraPrefs> = extrasFlow
+    override val currentExtras: com.shieldstream.tv.model.ExtraPrefs get() = extrasFlow.value
+
+    override suspend fun updateExtras(transform: (com.shieldstream.tv.model.ExtraPrefs) -> com.shieldstream.tv.model.ExtraPrefs) {
+        val next = transform(extrasFlow.value).normalized()
+        prefs.edit()
+            .putInt(KEY_RESUME_REWIND, next.resumeRewindSeconds)
+            .putInt(KEY_SCREENSAVER, next.screensaverMinutes)
+            .putBoolean(KEY_HIDE_SPOILERS, next.hideSpoilers)
+            .putString(KEY_BACKUP_DEBRID, next.backupDebrid)
+            .putInt(KEY_AUDIO_DELAY, next.audioDelayMs)
+            .apply()
+        extrasFlow.value = next
+    }
+
     override val language: AppLanguage get() = Lang.current
 
     override suspend fun setLanguage(language: AppLanguage) {
@@ -425,6 +451,11 @@ class SettingsRepositoryImpl @Inject constructor(
     }
 
     private companion object {
+        const val KEY_RESUME_REWIND = "resume_rewind_seconds"
+        const val KEY_SCREENSAVER = "screensaver_minutes"
+        const val KEY_HIDE_SPOILERS = "hide_spoilers"
+        const val KEY_BACKUP_DEBRID = "backup_debrid"
+        const val KEY_AUDIO_DELAY = "audio_delay_ms"
         const val KEY_PROVIDER = "catalog_provider"
         const val KEY_DEVICE_OPTIMIZATION = "device_optimization"
         const val KEY_BUFFER = "max_buffer_seconds"

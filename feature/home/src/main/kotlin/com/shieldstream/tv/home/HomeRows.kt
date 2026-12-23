@@ -85,6 +85,7 @@ internal fun RowsBrowser(
     onUpNextClick: ((CatalogItem, Episode) -> Unit)? = null,
     onMarkUpNextWatched: ((CatalogItem, Episode) -> Unit)? = null,
     onRemoveUpNext: ((CatalogItem, Episode) -> Unit)? = null,
+    onMarkContinueWatched: ((CatalogItem, ContinueInfo) -> Unit)? = null,
     onBack: () -> Unit,
     header: String? = null,
     /** Catálogo infinito: se llama al acercarse al final de una fila [CatalogRow.endless]. */
@@ -231,6 +232,13 @@ internal fun RowsBrowser(
                     onRemoveContinue(menu.item)
                     continueMenu = null
                 },
+                onMarkWatched = menu.row.progress[menu.item.key]?.takeIf { onMarkContinueWatched != null }?.let { info ->
+                    {
+                        pendingFocus = PendingFocus(menu.row.id, itemKey = null, fallbackKey = neighbourKey(rows, menu.row, menu.virtual))
+                        onMarkContinueWatched?.invoke(menu.item, info)
+                        continueMenu = null
+                    }
+                },
                 onCancel = {
                     menuFocusReturn = keyOf(menu.row, menu.virtual)
                     continueMenu = null
@@ -290,14 +298,16 @@ private fun ContinueActions(
     item: CatalogItem,
     onDetails: () -> Unit,
     onRemove: () -> Unit,
+    onMarkWatched: (() -> Unit)?,
     onCancel: () -> Unit,
 ) = ActionMenuDialog(
     title = item.title,
     onDismiss = onCancel,
     consumeOpeningKeyRelease = true,
-    actions = listOf(
+    actions = listOfNotNull(
         ActionMenuItem(localizedStringResource(StringsR.string.home_cancel), LineIcons.Close, onCancel),
         ActionMenuItem(localizedStringResource(StringsR.string.home_view_details), AppIcons.List, onDetails),
+        onMarkWatched?.let { ActionMenuItem(localizedStringResource(StringsR.string.home_mark_as_watched), LineIcons.Eye, it) },
         ActionMenuItem(localizedStringResource(StringsR.string.home_remove), LineIcons.Delete, onRemove),
     ),
 )

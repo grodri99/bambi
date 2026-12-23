@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_title_mdblist">MDBList</string>
+    <string name="service_where_mdblist">mdblist.com/preferences (API Access, gratis)</string>
+    <string name="service_used_mdblist">Notas de Rotten Tomatoes, Metacritic y Letterboxd en la ficha (la de IMDb sale sin clave)</string>
+    <string name="details_more_like_this">Más como esto</string>
+    <string name="details_ends_at">Termina a las %1$s</string>
+    <string name="details_not_for_this_profile">Este título es para %1$s y este perfil llega hasta %2$s. Un adulto puede cambiarlo al editar el perfil.</string>
+    <string name="home_because_you_watched">Porque viste %1$s</string>
+    <string name="home_mark_as_watched">Marcar como visto</string>
+    <string name="home_recent_searches">Búsquedas recientes</string>
+    <string name="settings_home_rows">Filas de Inicio</string>
+    <string name="settings_home_rows_summary">Ordena las filas de Inicio y oculta las que no uses. Se guarda en este perfil.</string>
+    <string name="settings_home_rows_hint">◀ sube la fila · ▶ la baja · OK la muestra u oculta · Atrás para terminar</string>
+    <string name="settings_home_rows_reset">Volver al orden de fábrica</string>
+    <string name="settings_home_rows_because">Porque viste…</string>
+    <string name="settings_home_rows_trakt_lists">Listas de Trakt</string>
+    <string name="settings_home_row_hidden">Oculta</string>
+    <string name="settings_resume_rewind">Retroceder al reanudar</string>
+    <string name="settings_resume_rewind_summary">Al seguir algo a medias, empieza unos segundos antes para pillar el hilo.</string>
+    <string name="settings_seconds">%1$d s</string>
+    <string name="settings_screensaver">Salvapantallas de Bambi</string>
+    <string name="settings_screensaver_summary">Fondos de películas y series cuando no tocas el mando (nunca durante un vídeo). También puedes elegir Bambi en los ajustes de salvapantallas de la tele.</string>
+    <string name="settings_minutes">%1$d min</string>
+    <string name="settings_hide_spoilers">Ocultar spoilers</string>
+    <string name="settings_hide_spoilers_summary">Difumina la imagen de los capítulos que aún no has visto.</string>
+    <string name="settings_backup_debrid">Servicio debrid de reserva</string>
+    <string name="settings_backup_debrid_summary">Si el principal falla con una fuente, Bambi pide la misma a este. Hace falta su clave.</string>
+    <string name="settings_backup_debrid_none">Ninguno</string>
+    <string name="settings_kids_max_age">Hasta: %1$s</string>
+    <string name="settings_kids_all_ages">todos los públicos</string>
+    <string name="settings_remote">Móvil como mando</string>
+    <string name="settings_remote_summary">Maneja Bambi y escribe búsquedas desde el móvil, en la misma wifi. Enseña un QR.</string>
+    <string name="settings_remote_hint">Escanea el QR con el móvil (misma wifi). Sigue funcionando al salir de aquí, hasta que cierres Bambi.</string>
+    <string name="settings_remote_off">Desconectar el móvil</string>
+    <string name="player_audio_delay">Retardo del audio</string>
+    <string name="player_audio_delay_hint">◀ ▶ ajustar · OK a cero</string>
+    <string name="player_chapters">Capítulos</string>
+    <string name="player_chapter_name">Capítulo %1$d</string>
+    <string name="subtitle_hdr_brightness">Brillo en HDR</string>
+</resources>

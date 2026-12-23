@@ -124,6 +124,7 @@ private fun ServiceLogo(service: ApiService) {
         ApiService.TMDB -> "TM" to Color(0xFF01B4E4)
         ApiService.OPENSUBTITLES -> "OS" to Color(0xFF3A8DDE)
         ApiService.SUBDL -> "SD" to Color(0xFFF08A24)
+        ApiService.MDBLIST -> "MD" to Color(0xFF4C8DF6)
         ApiService.AIOSTREAMS -> "+" to Color(0xFF8E5CF7)
     }
     Box(

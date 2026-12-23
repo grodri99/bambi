@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -136,6 +137,45 @@ class PlayerViewModel @Inject constructor(
     private val progressKey: String? = playbackSnapshot?.progressKey
 
     private var segments: SkipSegments = SkipSegments.NONE
+    private var databaseSegments: SkipSegments = SkipSegments.NONE
+    private var chapterSegments: SkipSegments = SkipSegments.NONE
+    private var chaptersJob: Job? = null
+    private val _chapters = MutableStateFlow<List<com.shieldstream.tv.media.mkv.MediaChapter>>(emptyList())
+
+    /** Capítulos del propio archivo (vacío si no trae). */
+    val chapters: StateFlow<List<com.shieldstream.tv.media.mkv.MediaChapter>> = _chapters.asStateFlow()
+
+    private fun loadChapters(url: String) {
+        chaptersJob?.cancel()
+        _chapters.value = emptyList()
+        chapterSegments = SkipSegments.NONE
+        segments = databaseSegments
+        chaptersJob = viewModelScope.launch {
+            // Sin competir con el arranque del vídeo por la conexión.
+            delay(CHAPTERS_DELAY_MS)
+            val found = ChapterReader.read(media3Factory.dataSourceFactory, url)
+            _chapters.value = found
+            if (mediaSnapshot?.type == com.shieldstream.tv.model.MediaType.TV) {
+                chapterSegments = ChapterSegments.from(found)
+                segments = ChapterSegments.merge(databaseSegments, chapterSegments)
+            }
+            Log.i("PlayerVM", "Capítulos: ${found.size} intro=${chapterSegments.intro != null} créditos=${chapterSegments.outro != null}")
+        }
+    }
+
+    /** Retardo del audio (ms) respecto a la imagen: vale para todo lo que se vea, porque depende de la tele y el amplificador. */
+    val audioDelayMs: StateFlow<Int> = settings.extras.map { it.audioDelayMs }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, settings.currentExtras.audioDelayMs)
+
+    /** [steps] pasos de 25 ms; null lo pone a cero. */
+    fun shiftAudioDelay(steps: Int?) {
+        viewModelScope.launch {
+            settings.updateExtras {
+                it.copy(audioDelayMs = if (steps == null) 0 else it.audioDelayMs + steps * com.shieldstream.tv.model.ExtraPrefs.AUDIO_DELAY_STEP_MS)
+            }
+            audioOutput.delayMs = settings.currentExtras.audioDelayMs
+        }
+    }
     private var segmentsJob: Job? = null
     private val autoSkipped = mutableSetOf<String>()
     private var prefetched = false
@@ -339,7 +379,8 @@ class PlayerViewModel @Inject constructor(
         val season = m.season ?: return
         val episode = m.episode ?: return
         viewModelScope.launch {
-            segments = skipSegmentsRepository.episode(imdb, season, episode)
+            databaseSegments = skipSegmentsRepository.episode(imdb, season, episode)
+            segments = ChapterSegments.merge(databaseSegments, chapterSegments)
             autoSkipped.clear()
         }
     }
@@ -377,6 +418,7 @@ class PlayerViewModel @Inject constructor(
         val resumeAt = savedResumePosition()
         trackSelectionToRestore = null // Es otra fuente: las pistas de la anterior no aplican.
         launchPlayer(event.url, startPositionMs = resumeAt)
+        loadChapters(event.url)
         if (resumeAt > 0) _notice.value = texts.get(StringsR.string.player_resume_from, formatTime(resumeAt))
         // Si no es la primera de la cola es que alguna falló: se dice a cuál se ha pasado (calidad, HDR, idioma).
         if (event.index > 0) _notice.value = texts.get(StringsR.string.player_switched_source, describeSource(source))
@@ -521,7 +563,9 @@ class PlayerViewModel @Inject constructor(
     private fun savedResumePosition(): Long {
         if (playbackSnapshot?.fromStart == true) return 0L
         val key = progressKey ?: return 0L
-        return watchProgress.get(key)?.takeIf { it.isResumable }?.positionMs ?: 0L
+        val saved = watchProgress.get(key)?.takeIf { it.isResumable }?.positionMs ?: return 0L
+        // Unos segundos antes, para pillar el hilo (Ajustes → Retroceder al reanudar).
+        return (saved - settings.currentExtras.resumeRewindSeconds * 1_000L).coerceAtLeast(0L)
     }
 
     private fun startSegmentsWatcher() {
@@ -868,7 +912,7 @@ class PlayerViewModel @Inject constructor(
             forcePcmAudio,
             preferSoftwareDecoder = softwareAudioDecoding.value || softwareAudioFallback,
             voiceGain = VoiceBoostAudioProcessor.gainFor(voiceBoost.value),
-        )
+        ).apply { delayMs = settings.currentExtras.audioDelayMs }
         val player = media3Factory.createPlayer(policy, audioOutput)
         // El reproductor ya nace con su sesión de audio: onAudioSessionIdChanged solo avisa si cambia después.
         applyEqualizer(player.audioSessionId)
@@ -1113,6 +1157,7 @@ class PlayerViewModel @Inject constructor(
         const val DEFAULT_RATING = 8
         const val RATING_THANKS_MS = 2_500L
         val PLAYBACK_SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
+        const val CHAPTERS_DELAY_MS = 2_500L
         const val AUDIO_SWITCH_GAP_MS = 120L
         const val STARTUP_TRACE_TAG = "StartupTrace"
         const val NEXT_UP_COUNTDOWN_MS = 10_000L

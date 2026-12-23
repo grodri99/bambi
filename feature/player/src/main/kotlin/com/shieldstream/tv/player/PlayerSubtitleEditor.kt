@@ -105,6 +105,7 @@ internal fun LiveSubtitleEditor(
     player: Player,
     appearance: SubtitleAppearance,
     onChange: (SubtitleAppearance) -> Unit,
+    hdr: Boolean = false,
 ) {
     val texts = rememberTexts()
     DisposableEffect(player) {
@@ -122,7 +123,7 @@ internal fun LiveSubtitleEditor(
         androidx.compose.ui.viewinterop.AndroidView(
             factory = { ctx -> androidx.media3.ui.SubtitleView(ctx) },
             update = { view ->
-                view.applySubtitleAppearance(appearance.copy(applyEmbeddedStyles = false))
+                view.applySubtitleAppearance(appearance.copy(applyEmbeddedStyles = false), hdr)
                 view.setCues(listOf(androidx.media3.common.text.Cue.Builder().setText(sample).build()))
             },
             modifier = Modifier.fillMaxSize(),
@@ -184,6 +185,12 @@ internal fun LiveSubtitleEditor(
                 title = localizedStringResource(StringsR.string.subtitle_text_color),
                 value = localizedStringResource(a.textColor.labelResource),
                 onShift = { d -> onChange(a.copy(textColor = a.textColor.cycle(SubtitleAppearance.textColors, d))) },
+            )
+            AppearanceControlRow(
+                title = localizedStringResource(StringsR.string.subtitle_hdr_brightness),
+                value = "${a.hdrBrightnessPercent} %",
+                // ▶ más brillo, ◀ menos.
+                onShift = { d -> onChange(a.copy(hdrBrightnessPercent = a.hdrBrightnessPercent.cycle(SubtitleAppearance.hdrBrightness, -d))) },
             )
             AppearanceControlRow(
                 title = localizedStringResource(StringsR.string.subtitle_background_color),

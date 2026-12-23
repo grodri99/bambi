@@ -9,6 +9,19 @@
 - **Descargas, pantalla nueva:** tarjetas con velocidad, tiempo que falta y calidad, botones para pausar y más opciones,
   «Pausar todo», sitio libre y lo terminado aparte.
 - **Edad recomendada** en la ficha de películas y series (la española y, si no hay, la de EE. UU. equivalente).
+- **Más como esto** en la ficha y filas **«Porque viste…»** en Inicio con lo parecido a lo último que has terminado.
+- **Notas de otros sitios** en la ficha: IMDb sin configurar nada; con una clave gratuita de MDBList, también Rotten
+  Tomatoes, Metacritic y Letterboxd.
+- **Capítulos:** nota de cada episodio, y «Ocultar spoilers» (Ajustes → Apariencia) difumina los que no has visto.
+- **A qué hora termina:** en la ficha y en el reproductor.
+- **Filas de Inicio a tu gusto:** Ajustes → Filas de Inicio las ordena y oculta, en cada perfil.
+- **Seguir viendo:** «Marcar como visto» al mantener OK. **Buscar:** búsquedas recientes.
+- **Edad máxima en perfiles infantiles** (todos los públicos, 7, 12 o 16), al editar el perfil.
+- **Salvapantallas de Bambi** con fondos, logo y hora; también se puede elegir en los ajustes de la tele.
+- **Móvil como mando** (Ajustes → Acerca de): cruceta, reproducción y búsquedas desde el móvil con un QR.
+- **Servicio debrid de reserva:** si el principal falla con una fuente, se pide la misma al otro.
+- **Reproductor:** capítulos del propio archivo (lista, marcas en la barra y omitir intro si vienen con nombre), retardo
+  del audio en pasos de 25 ms, unos segundos hacia atrás al reanudar y brillo aparte para los subtítulos en HDR.
 - **Reproductor:** los MP4 con el audio muy separado del vídeo ya no se paran cada pocos segundos.
 
 ## [1.0.9] - Bambi

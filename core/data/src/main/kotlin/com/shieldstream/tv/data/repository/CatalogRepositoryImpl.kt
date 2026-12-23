@@ -71,6 +71,7 @@ class CatalogRepositoryImpl @Inject constructor(
 
     private val ageRatings = AgeRatings(texts)
     private val kids: Boolean get() = profiles.active.value.kids
+    private val kidsMaxAge: Int get() = profiles.active.value.kidsMaxAge
 
     private class Cached(val at: Long, val value: Any)
     private val homeCache = ConcurrentHashMap<String, Cached>()
@@ -165,7 +166,7 @@ class CatalogRepositoryImpl @Inject constructor(
         cachedHome(baseKey, { c, k -> c.readFeatured(k) }, { c, k, v -> c.writeFeatured(k, v) }, load)
 
     override suspend fun getFeatured(filter: HomeFilter): List<FeaturedItem> {
-        val featured = if (kids) cachedFeatured("featured_kids_${filter.name}") { extras.kidsFeatured(filter) }
+        val featured = if (kids) cachedFeatured("featured_kids${kidsMaxAge}_${filter.name}") { extras.kidsFeatured(filter, kidsMaxAge) }
         else cachedFeatured("featured_${filter.name}") { extras.featured(filter) }
         if (!settings.onlyReleasedEnabled) return featured
         val today = todayIso()
@@ -255,7 +256,7 @@ class CatalogRepositoryImpl @Inject constructor(
     override suspend fun getHome(filter: HomeFilter, maxItems: Int): List<CatalogRow> {
         // Las páginas que hacen falta para llenar cada fila con el máximo elegido en Ajustes (20 por página).
         val pages = homePages(maxItems)
-        val rows = if (kids) cachedRows("home_kids_${filter.name}_p$pages") { loadHome(kidsRowsFor(filter, pages), pages) }
+        val rows = if (kids) cachedRows("home_kids${kidsMaxAge}_${filter.name}_p$pages") { loadHome(kidsRowsFor(filter, pages), pages) }
         else cachedRows("home_${filter.name}_p$pages") { loadHome(rowsFor(filter), pages) }
         return rows.onlyReleased()
     }
@@ -373,7 +374,7 @@ class CatalogRepositoryImpl @Inject constructor(
             mapOf(
                 "with_genres" to genres,
                 "certification_country" to "US",
-                "certification.lte" to "PG",
+                "certification.lte" to com.shieldstream.tv.model.KidsAge.usCertification(kidsMaxAge),
                 "include_adult" to "false",
                 "sort_by" to "popularity.desc",
             ) + extra,
@@ -519,6 +520,21 @@ class CatalogRepositoryImpl @Inject constructor(
         )
     }
 
+    override suspend fun similar(item: CatalogItem): List<CatalogItem> {
+        val id = item.id.toIntOrNull() ?: return emptyList()
+        val kind = if (item.type == MediaType.TV) "tv" else "movie"
+        suspend fun load(list: String) = tmdb.related(kind, id, list, key).results
+            .map { it.copy(media_type = it.media_type.ifBlank { kind }) }
+            .filter { !kids || it.genre_ids.any { g -> g in KIDS_GENRES } }
+            .mapNotNull { it.toCatalogItemOrNull() }
+            .filter { it.posterUrl != null && it.key != item.key }
+        val items = load("recommendations").ifEmpty { load("similar") }.distinctBy { it.key }
+        return if (settings.onlyReleasedEnabled) releasedItems(items) else items
+    }
+
+    override fun homeRowTitles(filter: HomeFilter): List<Pair<String, String>> =
+        specsFor(filter, pages = 1).map { it.id to it.title }
+
     private val itemCache = ConcurrentHashMap<String, CatalogItem>()
 
     override suspend fun getItem(type: MediaType, id: String): CatalogItem? {
@@ -618,6 +634,7 @@ class CatalogRepositoryImpl @Inject constructor(
             stillUrl = still_path?.let { TmdbImages.still(it) },
             runtimeMinutes = runtime,
             airDate = air_date,
+            rating = vote_average.toFloat().takeIf { vote_count >= MIN_EPISODE_VOTES && it > 0f },
         )
     }
 
@@ -634,6 +651,8 @@ class CatalogRepositoryImpl @Inject constructor(
         private const val MAX_TRAKT_CHART_PAGES = 2
         val KIDS_GENRES = setOf(16, 10751, 10762)
         const val MAX_CAST = 20
+        /** Con menos votos la nota de un capítulo no dice nada. */
+        const val MIN_EPISODE_VOTES = 5
         const val MAX_TRAILERS = 8
         const val MAX_PERSON_CREDITS = 40
     }

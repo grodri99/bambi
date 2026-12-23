@@ -45,6 +45,8 @@ fun MainScreen(
     profileAvatar: Int = 0,
     profileImage: String? = null,
     onSwitchProfile: () -> Unit = {},
+    /** Búsqueda mandada desde el móvil: cada id nuevo abre el buscador. */
+    remoteSearchId: Long? = null,
 ) {
     var tab by rememberSaveable { mutableStateOf(TopTab.HOME) }
     var category by rememberSaveable { mutableStateOf<Category?>(null) }
@@ -61,6 +63,14 @@ fun MainScreen(
     val downloadsViewModel: DownloadsViewModel = hiltViewModel()
     val downloadList by downloadsViewModel.downloads.collectAsState()
     val episodeState by episodeCenter.uiState.collectAsState()
+    var shownRemoteSearch by rememberSaveable { mutableStateOf<Long?>(null) }
+    LaunchedEffect(remoteSearchId) {
+        if (remoteSearchId != null && remoteSearchId != shownRemoteSearch) {
+            shownRemoteSearch = remoteSearchId
+            category = null
+            tab = TopTab.SEARCH
+        }
+    }
     LaunchedEffect(tab) { if (tab == TopTab.EPISODES) episodeCenter.activate() }
     val focusTopBar: () -> Unit = { runCatching { topBarRequester.requestFocus() } }
     val topBar: @Composable (Modifier) -> Unit = { modifier ->

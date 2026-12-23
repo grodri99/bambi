@@ -11,10 +11,13 @@ data class SubtitleAppearance(
     val edge: SubtitleEdge = SubtitleEdge.OUTLINE,
     /** true: el margen se mide desde el borde de la pantalla (también en las franjas negras), no desde la imagen. */
     val screenEdge: Boolean = false,
+    /** Brillo del texto con vídeo HDR o Dolby Vision, donde el blanco deslumbra; 100 = igual que siempre. */
+    val hdrBrightnessPercent: Int = 100,
 ) {
     fun normalized(): SubtitleAppearance = copy(
         sizePercent = sizePercent.coerceIn(MIN_SIZE, MAX_SIZE) / SIZE_STEP * SIZE_STEP,
         verticalPositionPercent = verticalPositionPercent.coerceIn(MIN_POSITION, MAX_POSITION) / POSITION_STEP * POSITION_STEP,
+        hdrBrightnessPercent = hdrBrightnessPercent.coerceIn(hdrBrightness.last(), hdrBrightness.first()),
     )
 
     companion object {
@@ -25,6 +28,8 @@ data class SubtitleAppearance(
         const val MIN_POSITION = 0
         const val MAX_POSITION = 40
         const val POSITION_STEP = 5
+
+        val hdrBrightness = listOf(100, 80, 65, 50, 35)
 
         val textColors = listOf(
             SubtitleColor.WHITE,

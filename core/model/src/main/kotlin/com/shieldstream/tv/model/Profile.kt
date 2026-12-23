@@ -18,6 +18,11 @@ data class Profile(
     val theme: ProfileTheme = ProfileTheme.BAMBI,
     /** Icono de perfil (URL de imagen). Sin él, la inicial sobre el color de [avatar]. */
     val avatarImage: String? = null,
+    /** Filas de Inicio en el orden elegido ([HomeRowOrder]); vacío = el de fábrica. */
+    val homeRowOrder: List<String> = emptyList(),
+    val hiddenHomeRows: Set<String> = emptySet(),
+    /** Edad máxima de lo que enseña un perfil infantil ([KidsAge.OPTIONS]). */
+    val kidsMaxAge: Int = KidsAge.DEFAULT,
 ) {
     val initial: String get() = name.trim().firstOrNull()?.uppercase() ?: "?"
 

@@ -161,6 +161,11 @@ interface SettingsRepository {
 
     /** Servicio debrid en uso (Real-Debrid por defecto). */
     val debridService: Flow<DebridService>
+
+    /** Ajustes sueltos que se guardan juntos. */
+    val extras: Flow<com.shieldstream.tv.model.ExtraPrefs> get() = kotlinx.coroutines.flow.flowOf(com.shieldstream.tv.model.ExtraPrefs())
+    val currentExtras: com.shieldstream.tv.model.ExtraPrefs get() = com.shieldstream.tv.model.ExtraPrefs()
+    suspend fun updateExtras(transform: (com.shieldstream.tv.model.ExtraPrefs) -> com.shieldstream.tv.model.ExtraPrefs) = Unit
     suspend fun setDebridService(service: DebridService)
 
     companion object {

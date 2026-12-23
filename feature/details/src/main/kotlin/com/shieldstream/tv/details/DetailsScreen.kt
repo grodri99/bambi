@@ -68,7 +68,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import com.shieldstream.tv.model.CatalogDetails
 import com.shieldstream.tv.model.Episode
+import com.shieldstream.tv.model.Lang
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.ui.component.AgeRatingBadge
+import com.shieldstream.tv.ui.component.rememberEndsAt
 import com.shieldstream.tv.ui.component.downloadIndicatorState
 import com.shieldstream.tv.ui.component.busy
 import com.shieldstream.tv.ui.component.DownloadIndicator
@@ -294,6 +297,11 @@ private fun DetailsContent(
                     onItem = { if (interactive && it.id != item.id) onOpenItem(it) },
                 )
             }
+            if (state.similar.isNotEmpty()) {
+                Spacer(Modifier.height(28.dp))
+                SectionTitle(localizedStringResource(StringsR.string.details_more_like_this))
+                PosterStrip(items = state.similar, onItem = { if (interactive) onOpenItem(it) })
+            }
             val people = if (state.showCast) state.details.directors + state.details.cast else emptyList()
             if (people.isNotEmpty()) {
                 Spacer(Modifier.height(28.dp))
@@ -488,6 +496,7 @@ private fun InfoBlock(
         Spacer(Modifier.height(14.dp))
 
         MetaRow(details, state)
+        RatingsAndEndRow(details, state)
         if (details.genres.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             Text(details.genres.take(4).joinToString("  ·  "), color = Grey, style = MaterialTheme.typography.bodyMedium)
@@ -634,6 +643,39 @@ private fun MetaRow(details: CatalogDetails, state: DetailsUiState.Content) {
             }
         }
     }
+}
+
+/** Notas de otros sitios y a qué hora acabaría si se le da a Reproducir ahora. */
+@Composable
+private fun RatingsAndEndRow(details: CatalogDetails, state: DetailsUiState.Content) {
+    val episode = state.selectedEpisode?.takeIf { state.isSeries }
+    val runtime = if (state.isSeries) episode?.runtimeMinutes ?: details.runtimeMinutes else details.runtimeMinutes
+    val remainingMs = state.mainProgress?.takeIf { it.isResumable }?.remainingMs ?: runtime?.times(60_000L)
+    val endsAt = rememberEndsAt(remainingMs)
+    val ratings = state.externalRatings
+    if (ratings == null && endsAt == null) return
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+        ratings?.imdb?.let { RatingTag("IMDb", String.format(Lang.locale, "%.1f", it), Color(0xFFF5C518), Color.Black) }
+        ratings?.rottenTomatoes?.let { RatingTag("RT", "$it%", Color(0xFFD93A20), Color.White) }
+        ratings?.metacritic?.let { RatingTag("MC", it.toString(), Color(0xFF2E7D6B), Color.White) }
+        ratings?.letterboxd?.let { RatingTag("LB", String.format(Lang.locale, "%.1f", it), Color(0xFF3D6FA8), Color.White) }
+        endsAt?.let {
+            Text(localizedStringResource(StringsR.string.details_ends_at, it), color = Grey, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun RatingTag(source: String, value: String, background: Color, foreground: Color) {
+    Text(
+        text = source,
+        color = foreground,
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+        modifier = Modifier.background(background, AppShapes.Badge).padding(horizontal = 5.dp, vertical = 1.dp),
+    )
+    Spacer(Modifier.width(6.dp))
+    Text(value, color = Color.White, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold))
+    Spacer(Modifier.width(14.dp))
 }
 
 @Composable

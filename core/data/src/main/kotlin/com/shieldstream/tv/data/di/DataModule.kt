@@ -132,6 +132,10 @@ abstract class DataModule {
 
     @Binds
     @Singleton
+    abstract fun bindExternalRatingsRepository(impl: com.shieldstream.tv.data.repository.ExternalRatingsRepositoryImpl): com.shieldstream.tv.domain.ExternalRatingsRepository
+
+    @Binds
+    @Singleton
     abstract fun bindTrackMemoryRepository(impl: TrackMemoryRepositoryImpl): TrackMemoryRepository
 
 }

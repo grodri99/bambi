@@ -89,6 +89,13 @@ class ProfileEditViewModel @Inject constructor(
         )
     }
 
+    /** Siguiente edad máxima del perfil infantil. */
+    fun cycleKidsMaxAge() = edit {
+        val options = com.shieldstream.tv.model.KidsAge.OPTIONS
+        val next = options[(options.indexOf(it.profile.kidsMaxAge) + 1) % options.size]
+        it.copy(profile = it.profile.copy(kidsMaxAge = next), confirmDelete = false)
+    }
+
     fun setSpanishFirst(enabled: Boolean) = edit { it.copy(profile = it.profile.copy(spanishFirst = enabled)) }
 
     fun setSpanishOnly(enabled: Boolean) = edit { it.copy(profile = it.profile.copy(spanishOnlySources = enabled)) }

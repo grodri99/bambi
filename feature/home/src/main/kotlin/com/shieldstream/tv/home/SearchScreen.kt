@@ -105,6 +105,7 @@ fun SearchScreen(
             viewModel.consumeNotice()
         }
     }
+    val recent by viewModel.recentSearches.collectAsStateWithLifecycle()
     lockedPick?.let { item ->
         ActionMenuDialog(
             title = item.title,
@@ -296,6 +297,21 @@ fun SearchScreen(
                 is SearchUiState.Empty -> localizedStringResource(StringsR.string.home_no_results_for, s.query)
                 is SearchUiState.Error -> s.message
             }
+            if (state is SearchUiState.Suggestions && recent.isNotEmpty()) {
+                Text(
+                    text = localizedStringResource(StringsR.string.home_recent_searches),
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(start = 12.dp, bottom = 8.dp),
+                )
+                androidx.compose.foundation.lazy.LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.padding(bottom = 18.dp),
+                ) {
+                    items(recent.size, key = { recent[it] }) { index -> RecentChip(recent[index]) { viewModel.setQuery(recent[index]) } }
+                }
+            }
             Text(
                 text = header,
                 color = Color.White,
@@ -332,7 +348,10 @@ fun SearchScreen(
                 items(items, key = { it.key }) { item ->
                     PosterCard(
                         item = item,
-                        onClick = { onItemClick(item) },
+                        onClick = {
+                            viewModel.onResultOpened()
+                            onItemClick(item)
+                        },
                         onFocused = { lastCardKey = item.key },
                         width = 118.dp,
                         modifier = if (item.key == lastCardKey) Modifier.focusRequester(cardRequester) else Modifier,
@@ -549,4 +568,21 @@ fun spokenQuery(resultCode: Int, data: Intent?): String? {
     return data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
         ?.firstOrNull { it.isNotBlank() }
         ?.trim()
+}
+
+@Composable
+private fun RecentChip(text: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Text(
+        text = text,
+        color = if (focused) Color.Black else Color.White,
+        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+        maxLines = 1,
+        modifier = Modifier
+            .onFocusChanged { focused = it.isFocused }
+            .clip(AppShapes.Pill)
+            .background(if (focused) Color.White else Color.White.copy(alpha = 0.12f))
+            .tvClickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    )
 }

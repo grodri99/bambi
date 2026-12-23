@@ -39,7 +39,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import com.shieldstream.tv.media.mkv.MediaChapter
+import com.shieldstream.tv.ui.component.requestFocusWithRetry
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,6 +65,8 @@ internal data class TrackOption(
     val title: String,
     val detail: String,
     val selected: Boolean,
+    /** ◀ ▶ sobre la fila (null: se mueven entre columnas, como siempre). */
+    val onShift: ((Int) -> Unit)? = null,
     val onSelect: () -> Unit,
 )
 
@@ -88,6 +96,11 @@ fun TracksPanel(
     onAudioSelected: (String?) -> Unit = {},
     onSubtitleSelected: (String?) -> Unit = {},
     onSubtitlesOff: () -> Unit = {},
+    audioDelayMs: Int = 0,
+    onShiftAudioDelay: (Int?) -> Unit = {},
+    chapters: List<MediaChapter> = emptyList(),
+    onChapter: (MediaChapter) -> Unit = {},
+    hdr: Boolean = false,
 ) {
     val texts = rememberTexts()
     var tracks by remember(player) { mutableStateOf(player.currentTracks) }
@@ -103,14 +116,17 @@ fun TracksPanel(
 
     var showExternal by remember { mutableStateOf(false) }
     var showAppearance by remember { mutableStateOf(false) }
+    var showChapters by remember { mutableStateOf(false) }
 
     Box(
         Modifier
             .fillMaxSize()
             // Editando subtítulos se deja ver el vídeo (en pausa) para ver el cambio sobre la imagen real.
             .background(if (showAppearance) Color.Transparent else Color.Black.copy(alpha = 0.85f))
-            .onBackKey(enabled = showExternal || showAppearance) {
-                if (showExternal) {
+            .onBackKey(enabled = showExternal || showAppearance || showChapters) {
+                if (showChapters) {
+                    showChapters = false
+                } else if (showExternal) {
                     showExternal = false
                     onCloseExternal()
                 } else {
@@ -124,10 +140,12 @@ fun TracksPanel(
                 onSearch = onSearchExternal,
                 onPick = onPickExternal,
             )
+            showChapters -> ChaptersView(chapters, player.currentPosition, texts, onChapter)
             showAppearance -> LiveSubtitleEditor(
                 player = player,
                 appearance = appearance,
                 onChange = onAppearanceChange,
+                hdr = hdr,
             )
             else -> {
             val hasSpanish = remember(tracks) { hasEmbeddedSubtitle(tracks, Lang.current.code) }
@@ -165,8 +183,17 @@ fun TracksPanel(
                     )
                 }
             }
-            val playback = remember(playbackSpeed, sleepTimer, sleepTimerRemainingMinutes, videoFit) {
-                listOf(
+            val playback = remember(playbackSpeed, sleepTimer, sleepTimerRemainingMinutes, videoFit, audioDelayMs, chapters) {
+                listOfNotNull(
+                    chapters.takeIf { it.isNotEmpty() }?.let {
+                        TrackOption(
+                            key = "p_chapters",
+                            title = texts.get(StringsR.string.player_chapters) + " ›",
+                            detail = chapterTitle(it, chapterIndexAt(it, player.currentPosition), texts),
+                            selected = false,
+                            onSelect = { showChapters = true },
+                        )
+                    },
                     TrackOption(
                         key = "p_speed",
                         title = texts.get(StringsR.string.player_speed),
@@ -200,13 +227,21 @@ fun TracksPanel(
                         selected = videoFit != com.shieldstream.tv.model.VideoFit.FIT,
                         onSelect = onCycleVideoFit,
                     ),
+                    TrackOption(
+                        key = "p_audio_delay",
+                        title = texts.get(StringsR.string.player_audio_delay),
+                        detail = (if (audioDelayMs > 0) "+" else "") + "$audioDelayMs ms · " + texts.get(StringsR.string.player_audio_delay_hint),
+                        selected = audioDelayMs != 0,
+                        onShift = onShiftAudioDelay,
+                        onSelect = { onShiftAudioDelay(null) },
+                    ),
                 )
             }
             TracksView(audio = audio, text = text, playback = playback, cardStyle = cardStyle)
             }
         }
         Text(
-            text = if (showExternal || showAppearance) localizedStringResource(StringsR.string.player_back_to_return_to_audio_subtitles) else localizedStringResource(StringsR.string.player_back_to_return_to_the_movie),
+            text = if (showExternal || showAppearance || showChapters) localizedStringResource(StringsR.string.player_back_to_return_to_audio_subtitles) else localizedStringResource(StringsR.string.player_back_to_return_to_the_movie),
             color = Color.White.copy(alpha = 0.5f),
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
@@ -264,6 +299,56 @@ private fun TracksView(audio: List<TrackOption>, text: List<TrackOption>, playba
         )
     }
     }
+}
+
+/** Lista de capítulos: el que suena, marcado y enfocado; OK salta. */
+@Composable
+private fun ChaptersView(chapters: List<MediaChapter>, positionMs: Long, texts: com.shieldstream.tv.strings.Texts, onChapter: (MediaChapter) -> Unit) {
+    val current = remember { chapterIndexAt(chapters, positionMs) }
+    val focus = remember { FocusRequester() }
+    val state = androidx.compose.foundation.lazy.rememberLazyListState((current - 2).coerceAtLeast(0))
+    LaunchedEffect(Unit) { focus.requestFocusWithRetry() }
+    Box(Modifier.fillMaxSize().padding(bottom = 32.dp), contentAlignment = Alignment.Center) {
+        Column(Modifier.width(520.dp).height(TracksPanelHeight)) {
+            Text(
+                text = localizedStringResource(StringsR.string.player_chapters),
+                color = Color.White,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier.padding(start = 14.dp, bottom = 10.dp),
+            )
+            LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                itemsIndexed(chapters, key = { index, _ -> index }) { index, chapter ->
+                    OptionRow(
+                        option = TrackOption(
+                            key = "c$index",
+                            title = chapterTitle(chapters, index, texts),
+                            detail = formatChapterTime(chapter.startMs),
+                            selected = index == current,
+                            onSelect = {},
+                        ),
+                        onClick = { onChapter(chapter) },
+                        modifier = if (index == current.coerceAtLeast(0)) Modifier.focusRequester(focus) else Modifier,
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun chapterIndexAt(chapters: List<MediaChapter>, positionMs: Long): Int = chapters.indexOfLast { it.startMs <= positionMs }
+
+/** Su nombre, o «Capítulo 3» si no tiene (o el archivo solo repite la hora, como hacen muchos). */
+internal fun chapterTitle(chapters: List<MediaChapter>, index: Int, texts: com.shieldstream.tv.strings.Texts): String {
+    val chapter = chapters.getOrNull(index) ?: return ""
+    val named = chapter.title.takeIf { it.isNotBlank() && !CLOCK_NAME.matches(it) }
+    return named ?: texts.get(StringsR.string.player_chapter_name, index + 1)
+}
+
+private val CLOCK_NAME = Regex("[\\d:.,\\s]+")
+
+private fun formatChapterTime(ms: Long): String {
+    val total = ms / 1000
+    return if (total >= 3600) "%d:%02d:%02d".format(total / 3600, total % 3600 / 60, total % 60) else "%d:%02d".format(total / 60, total % 60)
 }
 
 @Composable
@@ -327,6 +412,16 @@ internal fun OptionRow(option: TrackOption, onClick: () -> Unit, modifier: Modif
         modifier = modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
+            .onPreviewKeyEvent { event ->
+                val shift = option.onShift ?: return@onPreviewKeyEvent false
+                val delta = when (event.key) {
+                    Key.DirectionLeft -> -1
+                    Key.DirectionRight -> 1
+                    else -> return@onPreviewKeyEvent false
+                }
+                if (event.type == KeyEventType.KeyDown) shift(delta)
+                true
+            }
             .clip(AppShapes.Image)
             .background(if (focused) Color.White else Color.Transparent)
             .tvClickable(onClick = onClick)

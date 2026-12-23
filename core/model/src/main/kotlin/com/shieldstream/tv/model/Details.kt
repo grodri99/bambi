@@ -136,6 +136,8 @@ data class Episode(
     val stillUrl: String?,
     val runtimeMinutes: Int?,
     val airDate: String? = null,
+    /** Nota media en TMDB (0–10); null si aún no tiene votos. */
+    val rating: Float? = null,
 )
 
 enum class HomeFilter { ALL, MOVIES, TV }

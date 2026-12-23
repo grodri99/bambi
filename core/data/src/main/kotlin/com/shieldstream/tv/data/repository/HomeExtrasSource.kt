@@ -60,11 +60,11 @@ class HomeExtrasSource @Inject constructor(
         }
     }
 
-    suspend fun kidsFeatured(filter: HomeFilter): List<FeaturedItem> = coroutineScope {
+    suspend fun kidsFeatured(filter: HomeFilter, maxAge: Int = com.shieldstream.tv.model.KidsAge.DEFAULT): List<FeaturedItem> = coroutineScope {
         val movieParams = mapOf(
             "with_genres" to "16|10751",
             "certification_country" to "US",
-            "certification.lte" to "PG",
+            "certification.lte" to com.shieldstream.tv.model.KidsAge.usCertification(maxAge),
             "include_adult" to "false",
         )
         val tvParams = mapOf("with_genres" to "10762", "include_adult" to "false")

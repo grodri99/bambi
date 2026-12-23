@@ -61,6 +61,9 @@ class DetailsViewModel @Inject constructor(
     private val debridCache: com.shieldstream.tv.domain.DebridCacheRepository,
     /** Para empezar cada capítulo con la misma fuente que el anterior. */
     private val trackMemory: com.shieldstream.tv.domain.TrackMemoryRepository? = null,
+    private val externalRatings: com.shieldstream.tv.domain.ExternalRatingsRepository? = null,
+    private val profiles: com.shieldstream.tv.domain.ProfileRepository? = null,
+    private val requests: com.shieldstream.tv.domain.RequestRepository? = null,
 ) : ViewModel() {
 
     /** Descargas (para enseñar el estado en la ficha y reproducir lo descargado). */
@@ -321,6 +324,11 @@ class DetailsViewModel @Inject constructor(
             }
             val details = runCatching { catalogRepository.getDetails(item) }.getOrElse { CatalogDetails(item) }
             trace("details_ready")
+            kidsAgeBlock(details)?.let { message ->
+                sourcesJob?.cancel()
+                _uiState.value = DetailsUiState.Error(message)
+                return@launch
+            }
             val spanishFirst = settings.spanishFirst.first()
             val spanishOnly = settings.spanishOnlySources.first()
             val sourceExclusions = settings.sourceExclusions.first()
@@ -352,6 +360,7 @@ class DetailsViewModel @Inject constructor(
                 )
             }
             detailsLoaded = true
+            loadExtras(details)
             details.collection?.let { ref -> loadCollection(ref.id, details.item.id) }
             if (prefetchAutoplay) {
                 if (item.type == MediaType.MOVIE) {
@@ -386,6 +395,29 @@ class DetailsViewModel @Inject constructor(
             } else {
                 if (playImmediately) play() else loadSources(episode = null)
             }
+        }
+    }
+
+    /** En un perfil infantil, el motivo por el que no puede ver este título (por edad); null si puede. */
+    private fun kidsAgeBlock(details: CatalogDetails): String? {
+        val profile = profiles?.active?.value?.takeIf { it.kids } ?: return null
+        if (com.shieldstream.tv.model.KidsAge.allows(details.ageRating, profile.kidsMaxAge)) return null
+        if (requests?.isApproved(details.item) == true) return null
+        val limit = if (profile.kidsMaxAge > 0) "${profile.kidsMaxAge}+" else texts.get(StringsR.string.settings_kids_all_ages)
+        return texts.get(StringsR.string.details_not_for_this_profile, details.ageRating.orEmpty(), limit)
+    }
+
+    /** Lo que no hace falta para enseñar la ficha: parecidos y notas de otros sitios. */
+    private fun loadExtras(details: CatalogDetails) {
+        updateContent { it.copy(hideSpoilers = settings.currentExtras.hideSpoilers) }
+        viewModelScope.launch {
+            val similar = runCatching { catalogRepository.similar(details.item) }.getOrDefault(emptyList())
+            if (similar.isNotEmpty()) updateContent { it.copy(similar = similar) }
+        }
+        val repository = externalRatings ?: return
+        viewModelScope.launch {
+            val ratings = runCatching { repository.ratings(details.item) }.getOrNull() ?: return@launch
+            updateContent { it.copy(externalRatings = ratings) }
         }
     }
 
