@@ -159,8 +159,8 @@ internal fun SourcesPanel(
     }
     // Todas las secciones empiezan plegadas: se ve de un vistazo qué buscador tiene qué y se abre la que se quiera.
     var open by remember { mutableStateOf(emptySet<String>()) }
-    // Al descargar se llega desde un menú que se cierra: sin esto no habría nada enfocado mientras busca.
-    LaunchedEffect(Unit) { if (forDownload && sources.isEmpty()) chipRequester.requestFocusWithRetry() }
+    // Mientras busca (o si no hay ninguna) no hay fuente que enfocar: sin esto se quedaba sin foco y Atrás salía de la ficha.
+    LaunchedEffect(Unit) { if (sources.isEmpty()) chipRequester.requestFocusWithRetry() }
     LaunchedEffect(sources.isNotEmpty()) {
         if (sources.isNotEmpty()) {
             withFrameNanos { }

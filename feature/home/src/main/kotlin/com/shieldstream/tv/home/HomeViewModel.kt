@@ -681,8 +681,9 @@ class HomeViewModel @Inject constructor(
         prefetchJob?.cancel()
         loadedFilter = filter
         loadedLimit = limit
-        if (force) {
-            // Filas nuevas: el catálogo infinito empieza otra vez desde las páginas del Inicio.
+        if (force && !silent) {
+            // Filas nuevas: el catálogo infinito empieza otra vez desde las páginas del Inicio. En silencio no: se
+            // acortarían las filas con el foco puesto en un título del final.
             extraRowItems.value = emptyMap()
             nextRowPage.clear()
         }
@@ -710,34 +711,46 @@ class HomeViewModel @Inject constructor(
 }
 
 /**
- * Catálogo infinito: pide la página [firstPage] de una fila y, si no trae nada nuevo (repetidos o títulos aún sin
- * estrenar que se quitan), sigue con las siguientes hasta [MAX_EMPTY_PAGES]; si no, la fila se quedaría parada al final.
+ * Catálogo infinito: pide la página [firstPage] de una fila y sigue con las siguientes hasta juntar [ENOUGH_NEW_ITEMS]
+ * títulos nuevos o llegar a [MAX_PAGES_AT_ONCE] (muchos pueden venir repetidos o quitados por no estar estrenados).
+ * Si falla la red, se reintenta: parado en la última carátula ya no llega ningún otro aviso que lo vuelva a pedir.
  */
 internal suspend fun loadMoreRowPages(
     rowId: String,
     firstPage: Int,
     known: Set<String>,
     nextRowPage: MutableMap<String, Int>,
-    extraRowItems: kotlinx.coroutines.flow.MutableStateFlow<Map<String, List<CatalogItem>>>,
-    load: suspend (page: Int) -> List<CatalogItem>,
+    extraRowItems: MutableStateFlow<Map<String, List<CatalogItem>>>,
+    load: suspend (page: Int) -> List<CatalogItem>?,
 ) {
     var page = firstPage
-    repeat(MAX_EMPTY_PAGES) {
-        val items = runCatching { load(page) }
-            .onFailure { android.util.Log.w("Catalog", "MORE_ROW_FAILED row=$rowId page=$page ${it.message}") }
-            .getOrNull() ?: return
-        nextRowPage[rowId] = page + 1
-        val seen = known + extraRowItems.value[rowId].orEmpty().map { it.key }
-        val fresh = items.filter { it.key !in seen }
-        android.util.Log.i("Catalog", "MORE_ROW row=$rowId page=$page items=${items.size} new=${fresh.size}")
-        if (fresh.isNotEmpty()) {
-            extraRowItems.update { all -> all + (rowId to (all[rowId].orEmpty() + fresh).distinctBy { it.key }) }
-            return
+    var failures = 0
+    var added = 0
+    while (page < firstPage + MAX_PAGES_AT_ONCE && added < ENOUGH_NEW_ITEMS) {
+        val result = runCatching { load(page) }
+        result.exceptionOrNull()?.let { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            Log.w("Catalog", "MORE_ROW_FAILED row=$rowId page=$page ${error.message}")
         }
-        if (items.isEmpty()) return // TMDB no tiene más páginas
+        if (result.isFailure) {
+            if (++failures > MAX_ROW_RETRIES) return
+            delay(ROW_RETRY_MS * failures)
+            continue
+        }
+        val items = result.getOrNull() ?: return // no hay más páginas
         page++
+        nextRowPage[rowId] = page
+        val seen = known + extraRowItems.value[rowId].orEmpty().map { it.key }
+        val fresh = items.filter { it.key !in seen }.distinctBy { it.key }
+        Log.i("Catalog", "MORE_ROW row=$rowId page=${page - 1} items=${items.size} new=${fresh.size}")
+        if (fresh.isNotEmpty()) {
+            added += fresh.size
+            extraRowItems.update { all -> all + (rowId to (all[rowId].orEmpty() + fresh).distinctBy { it.key }) }
+        }
     }
 }
 
-private const val MAX_EMPTY_PAGES = 4
-
+private const val MAX_PAGES_AT_ONCE = 6
+private const val ENOUGH_NEW_ITEMS = 10
+private const val MAX_ROW_RETRIES = 3
+private const val ROW_RETRY_MS = 1_500L

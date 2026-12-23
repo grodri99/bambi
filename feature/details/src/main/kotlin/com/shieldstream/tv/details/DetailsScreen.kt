@@ -69,6 +69,7 @@ import coil.compose.AsyncImage
 import com.shieldstream.tv.model.CatalogDetails
 import com.shieldstream.tv.model.Episode
 import com.shieldstream.tv.model.Lang
+import com.shieldstream.tv.ui.component.requestFocusWithRetry
 import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.ui.component.AgeRatingBadge
 import com.shieldstream.tv.ui.component.rememberEndsAt
@@ -114,7 +115,7 @@ fun DetailsScreen(
     onPlay: () -> Unit,
     onOpenPerson: (Int) -> Unit = {},
     onOpenItem: (com.shieldstream.tv.model.CatalogItem) -> Unit = {},
-    onOpenTrailer: (List<String>) -> Unit = {},
+    onOpenTrailer: (List<String>, Set<String>) -> Unit = { _, _ -> },
     viewModel: DetailsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -155,7 +156,7 @@ private fun DetailsContent(
     onBack: () -> Unit,
     onOpenPerson: (Int) -> Unit,
     onOpenItem: (com.shieldstream.tv.model.CatalogItem) -> Unit,
-    onOpenTrailer: (List<String>) -> Unit,
+    onOpenTrailer: (List<String>, Set<String>) -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val downloadList by viewModel.downloadList.collectAsStateWithLifecycle()
@@ -196,12 +197,22 @@ private fun DetailsContent(
     }
 
     val playRequester = remember { FocusRequester() }
+    // Al abrir un parecido (o una persona) y volver, el foco sigue en esa tarjeta en vez de saltar a Reproducir.
+    var openedCard by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val openedRequester = remember { FocusRequester() }
+    val returning = remember { openedCard != null }
+    var returned by remember { mutableStateOf(!returning) }
     LaunchedEffect(Unit) {
-        withFrameNanos { }
-        runCatching { playRequester.requestFocus() }
+        if (returning) {
+            openedRequester.requestFocusWithRetry()
+            returned = true
+        } else {
+            withFrameNanos { }
+            runCatching { playRequester.requestFocus() }
+        }
     }
     LaunchedEffect(panelOpen, actionsOpen, episodeMenu) {
-        if (!panelOpen && !actionsOpen && episodeMenu == null && episodeFocusReturn == null) {
+        if (returned && !panelOpen && !actionsOpen && episodeMenu == null && episodeFocusReturn == null) {
             withFrameNanos { }
             runCatching { playRequester.requestFocus() }
         }
@@ -263,7 +274,7 @@ private fun DetailsContent(
                     panelOpen = true
                 },
                 onOpenActions = { actionsOpen = true },
-                onTrailer = state.details.trailerKey?.let { first -> { onOpenTrailer(state.details.trailerKeys.ifEmpty { listOf(first) }) } },
+                onTrailer = state.details.trailerKey?.let { first -> { onOpenTrailer(state.details.trailerKeys.ifEmpty { listOf(first) }, state.details.foreignTrailerKeys) } },
                 // Al volver a los botones desde abajo, la página sube del todo: si no, la sinopsis quedaba cortada.
                 modifier = Modifier
                     .padding(start = 56.dp, end = 56.dp)
@@ -294,13 +305,30 @@ private fun DetailsContent(
                 PosterStrip(
                     items = saga.parts,
                     highlightId = item.id,
-                    onItem = { if (interactive && it.id != item.id) onOpenItem(it) },
+                    onItem = {
+                        if (interactive && it.id != item.id) {
+                            openedCard = "saga:${it.key}"
+                            onOpenItem(it)
+                        }
+                    },
+                    returnKey = openedCard?.takeIf { it.startsWith("saga:") }?.removePrefix("saga:"),
+                    returnRequester = openedRequester,
                 )
             }
             if (state.similar.isNotEmpty()) {
                 Spacer(Modifier.height(28.dp))
                 SectionTitle(localizedStringResource(StringsR.string.details_more_like_this))
-                PosterStrip(items = state.similar, onItem = { if (interactive) onOpenItem(it) })
+                PosterStrip(
+                    items = state.similar,
+                    onItem = {
+                        if (interactive) {
+                            openedCard = "similar:${it.key}"
+                            onOpenItem(it)
+                        }
+                    },
+                    returnKey = openedCard?.takeIf { it.startsWith("similar:") }?.removePrefix("similar:"),
+                    returnRequester = openedRequester,
+                )
             }
             val people = if (state.showCast) state.details.directors + state.details.cast else emptyList()
             if (people.isNotEmpty()) {
@@ -318,7 +346,12 @@ private fun DetailsContent(
                 PeopleRow(
                     people = shown,
                     enabled = interactive,
-                    onPerson = { onOpenPerson(it.id) },
+                    onPerson = {
+                        openedCard = "person:${it.id}"
+                        onOpenPerson(it.id)
+                    },
+                    returnId = openedCard?.takeIf { it.startsWith("person:") }?.removePrefix("person:")?.toIntOrNull(),
+                    returnRequester = openedRequester,
                     crewIds = state.details.directors.map { it.id }.toSet(),
                     crewLabel = localizedStringResource(
                         if (state.isSeries) StringsR.string.details_crew_creator else StringsR.string.details_crew_director,
@@ -326,6 +359,27 @@ private fun DetailsContent(
                 )
             }
         }
+        }
+
+        // Los avisos van junto a los botones; con la página bajada (capítulos, parecidos) no se verían.
+        var notice by remember { mutableStateOf("") }
+        LaunchedEffect(state.message) { state.message?.let { notice = it } }
+        AnimatedVisibility(
+            visible = state.message != null && notice.isNotEmpty() && pageScroll.value > 0 && !panelOpen && !actionsOpen,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp).zIndex(1f),
+        ) {
+            Text(
+                text = notice,
+                color = Color.White,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .background(AppColors.Dialog, AppShapes.Pill)
+                    .border(1.dp, Color.White.copy(alpha = 0.2f), AppShapes.Pill)
+                    .padding(horizontal = 22.dp, vertical = 10.dp),
+            )
         }
 
         val indicator = downloadIndicatorState(

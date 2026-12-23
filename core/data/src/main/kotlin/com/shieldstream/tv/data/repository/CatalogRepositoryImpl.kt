@@ -235,17 +235,17 @@ class CatalogRepositoryImpl @Inject constructor(
             .associate { it.id to (it.initialPages?.coerceAtMost(pages) ?: pages) }
     }
 
-    override suspend fun loadMoreRow(filter: HomeFilter, rowId: String, page: Int, maxItems: Int): List<CatalogItem> {
-        if (page > MAX_ENDLESS_PAGES) return emptyList()
+    override suspend fun loadMoreRow(filter: HomeFilter, rowId: String, page: Int, maxItems: Int): List<CatalogItem>? {
+        if (page > MAX_ENDLESS_PAGES) return null
         // Filas de una categoría (Por años, Aclamadas…): tanda page - 1, sin repetir las de las otras filas.
         parseCategoryRowId(rowId)?.let { (category, index) ->
-            if (kids && category !in Category.KIDS_SAFE) return emptyList()
-            val items = extras.categoryRowPage(category, filter, index, step = page - 1)
+            if (kids && category !in Category.KIDS_SAFE) return null
+            val items = extras.categoryRowPage(category, filter, index, step = page - 1).ifEmpty { return null }
             return if (settings.onlyReleasedEnabled) releasedItems(items) else items
         }
         val spec = specsFor(filter, homePages(maxItems)).firstOrNull { it.id == rowId && it.style == RowStyle.POSTER }
-            ?: return emptyList()
-        val items = spec.load(page).filter { it.posterUrl != null }
+            ?: return null
+        val items = spec.load(page).ifEmpty { return null }.filter { it.posterUrl != null }
         return if (settings.onlyReleasedEnabled) releasedItems(items) else items
     }
 
@@ -435,6 +435,7 @@ class CatalogRepositoryImpl @Inject constructor(
                 directors = d.created_by.map { Person(it.id, it.name, null, it.profile_path?.let(TmdbImages::profile)) },
                 trailerKey = d.videos.trailers().firstOrNull(),
                 trailerKeys = d.videos.trailers(),
+                foreignTrailerKeys = d.videos.foreignTrailers(),
             )
         } else {
             val d = tmdb.movieDetails(id, key, append = "images,translations,credits,videos,release_dates")
@@ -455,6 +456,7 @@ class CatalogRepositoryImpl @Inject constructor(
                     .map { Person(it.id, it.name, null, it.profile_path?.let(TmdbImages::profile)) },
                 trailerKey = d.videos.trailers().firstOrNull(),
                 trailerKeys = d.videos.trailers(),
+                foreignTrailerKeys = d.videos.foreignTrailers(),
                 collection = d.belongs_to_collection?.takeIf { it.id > 0 }?.let { CollectionRef(it.id, it.name) },
             )
         }
@@ -468,8 +470,13 @@ class CatalogRepositoryImpl @Inject constructor(
             Person(c.id, c.name, role, c.profile_path?.let(TmdbImages::profile))
         }
 
-    private fun TmdbVideosDto?.trailers(): List<String> = this?.results.orEmpty()
+    private fun TmdbVideosDto?.videoInfos(): List<VideoInfo> = this?.results.orEmpty()
         .map { VideoInfo(it.key, it.site, it.type, it.official, it.iso_639_1, it.iso_3166_1, it.name) }
+
+    private fun TmdbVideosDto?.foreignTrailers(): Set<String> =
+        Trailers.foreign(videoInfos(), trailers(), if (Lang.isEnglish) "en" else "es")
+
+    private fun TmdbVideosDto?.trailers(): List<String> = videoInfos()
         .let { Trailers.rank(it, if (Lang.isEnglish) "en" else "es") }
         .take(MAX_TRAILERS)
 

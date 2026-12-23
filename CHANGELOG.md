@@ -24,6 +24,24 @@
   del audio en pasos de 25 ms, unos segundos hacia atrás al reanudar y brillo aparte para los subtítulos en HDR.
 - **Reproductor:** los MP4 con el audio muy separado del vídeo ya no se paran cada pocos segundos.
 
+**Arreglos**
+
+- **Catálogo infinito (#41):** al cargar más títulos la fila volvía al principio; ahora sigue donde estaba. Tampoco se
+  queda parada si una página entera está sin estrenar o si falla la red un momento.
+- **Avanzar en el vídeo:** en cajas con poca memoria o un solo decodificador, mover la barra podía congelar y cerrar
+  Bambi. Se usa menos memoria, no se abren miniaturas si el aparato no puede y, si aun así se cierra, la próxima vez pasa
+  sola a saltos de 10 s. Al mantener la tecla se busca una sola vez, al soltar.
+- **Avanzar hasta el final** ya no da el vídeo por visto ni salta al siguiente capítulo.
+- **Siguiente episodio:** ya no pasa a capítulos sin estrenar.
+- **Visto (#34):** volver a ver algo ya no le quita el visto, y al marcar una temporada entera la serie sigue por el
+  capítulo que toca. «A continuación» funciona con series de numeración corrida.
+- **Al terminar** una película o el último capítulo se vuelve a la ficha; en pausa, la pantalla se puede apagar.
+- **Cortes de red:** el reproductor reintenta unos segundos antes de rendirse.
+- **Tráilers (#46):** los que no están en castellano se abren con subtítulos; sin WebView ya no se cierra la app.
+- **Ficha:** al volver de un título parecido o de un actor el foco sigue en esa tarjeta; los avisos se ven también con la
+  página bajada y la lista de fuentes no se queda sin foco mientras busca.
+- **Temas:** el color elegido llega al buscador, las categorías, la configuración y el aviso de actualización.
+
 ## [1.0.9] - Bambi
 
 - **Por años (#33):** nueva categoría con una fila por cada uno de los últimos años y luego por décadas.

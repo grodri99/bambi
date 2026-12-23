@@ -20,7 +20,10 @@ object ContinueWatching {
             .filter { it.type == MediaType.TV }
             .groupBy { it.id }
             .values
-            .map { episodes -> episodes.maxBy { it.progress.updatedAt } }
+            .map { episodes -> 
+                // Marcar una temporada entera pone la misma hora a todos: entonces cuenta el último capítulo.
+                episodes.maxWith(compareBy({ it.progress.updatedAt }, { it.season }, { it.episode }))
+            }
         return (movies + shows)
             .filter { it.progress.isResumable }
             .filter {

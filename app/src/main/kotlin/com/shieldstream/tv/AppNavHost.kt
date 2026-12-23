@@ -260,7 +260,7 @@ fun AppNavHost(
                 onBack = { if (entry.isVisible()) navController.popBackStack() },
                 onPlay = { if (entry.isVisible()) navController.navigate("player") },
                 onOpenPerson = { id -> if (entry.isVisible()) navController.navigate("person/$id") },
-                onOpenTrailer = { keys -> if (entry.isVisible()) com.shieldstream.tv.player.TrailerActivity.start(context, keys) },
+                onOpenTrailer = { keys, foreign -> if (entry.isVisible()) com.shieldstream.tv.player.TrailerActivity.start(context, keys, foreign) },
                 onOpenItem = { item ->
                     if (entry.isVisible()) {
                         holder.selectItem(item)

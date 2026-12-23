@@ -119,7 +119,7 @@ class DetailsViewModel @Inject constructor(
     private fun withProgress(c: DetailsUiState.Content, map: Map<String, WatchProgress>): DetailsUiState.Content {
         val updated = c.copy(progress = map)
         val current = updated.selectedEpisode?.takeIf { updated.isSeries } ?: return updated
-        if (updated.progressOf(current)?.isWatched != true) return updated
+        if (updated.progressOf(current)?.let { it.isWatched && !it.isResumable } != true) return updated
         val episodes = (updated.episodes as? EpisodesState.Ready)?.episodes ?: return updated
         val next = episodes.getOrNull(episodes.indexOf(current) + 1) ?: return updated
         return updated.copy(selectedEpisode = next, sources = SourcesState.Idle)
@@ -425,11 +425,18 @@ class DetailsViewModel @Inject constructor(
         val prefix = WatchProgress.showPrefix(details.item.id)
         val last = watchProgress.progress.value
             .filterKeys { it.startsWith(prefix) }
-            .maxByOrNull { it.value.updatedAt } ?: return null
+            // Con la misma hora (temporada marcada de golpe, historial de Trakt) manda el capítulo más avanzado.
+            .maxWithOrNull(
+                compareBy(
+                    { it.value.updatedAt },
+                    { it.key.removePrefix(prefix).substringBefore(':').toIntOrNull() ?: 0 },
+                    { it.key.substringAfterLast(':').toIntOrNull() ?: 0 },
+                ),
+            ) ?: return null
         val parts = last.key.removePrefix(prefix).split(':')
         val season = parts.getOrNull(0)?.toIntOrNull() ?: return null
         val episode = parts.getOrNull(1)?.toIntOrNull() ?: return null
-        if (!last.value.isWatched) return season to episode
+        if (!last.value.isWatched || last.value.isResumable) return season to episode
 
         val episodesInSeason = details.seasons.firstOrNull { it.number == season }?.episodeCount ?: Int.MAX_VALUE
         if (episode < episodesInSeason) return season to episode + 1
@@ -490,7 +497,7 @@ class DetailsViewModel @Inject constructor(
                 .onFailure { e ->
                     updateContent {
                         it.copy(
-                            episodes = EpisodesState.Error(e.message ?: "Error"),
+                            episodes = EpisodesState.Error(texts.get(StringsR.string.details_episodes_load_error)),
                             pendingPlay = false,
                         )
                     }
@@ -627,8 +634,15 @@ class DetailsViewModel @Inject constructor(
         val eps = (c.episodes as? EpisodesState.Ready)?.episodes.orEmpty()
         val index = eps.indexOfFirst { it.season == episode.season && it.number == episode.number }
         val show = c.details.item.id
-        eps.getOrNull(index + 1)?.takeIf { index >= 0 }?.let { return NextEpisode(show, it.season, it.number, "${texts.episodeCode(it)} · ${it.title}") }
+        val today = com.shieldstream.tv.domain.NewEpisodes.dateWindow(System.currentTimeMillis()).second
+        // Lo que aún no se ha emitido no es «siguiente»: se pasaba a él y acababa en «no hay fuentes».
+        fun unaired(date: String?) = upcomingEpisodeDate(date, today) != null
+        eps.getOrNull(index + 1)?.takeIf { index >= 0 }?.let {
+            if (unaired(it.airDate)) return null
+            return NextEpisode(show, it.season, it.number, "${texts.episodeCode(it)} · ${it.title}")
+        }
         val nextSeason = c.details.seasons.map { it.number }.filter { it > episode.season }.minOrNull() ?: return null
+        c.details.nextEpisode?.let { if (it.season == nextSeason && it.number <= 1 && unaired(it.airDate)) return null }
         return NextEpisode(show, nextSeason, 1, texts.get(StringsR.string.details_next_episode_label, nextSeason))
     }
 
@@ -695,6 +709,7 @@ class DetailsViewModel @Inject constructor(
                     updateContent {
                         it.copy(
                             sources = SourcesState.Error(texts.get(StringsR.string.details_sources_load_error, e.message ?: e.javaClass.simpleName)),
+                            message = if (it.pendingPlay) texts.get(StringsR.string.details_no_sources_available_for_this_right_now) else it.message,
                             pendingPlay = false,
                         )
                     }

@@ -92,7 +92,7 @@ private val Panel: Color get() = AppColors.Surface
 private val Muted = Color.White.copy(alpha = 0.62f)
 private val Green = Color(0xFF46D369)
 private val Red = Color(0xFFFF5A5F)
-private val Accent = Color(0xFFE50914)
+private val Accent: Color get() = com.shieldstream.tv.ui.theme.AppColors.Accent
 
 @Composable
 fun SetupScreen(

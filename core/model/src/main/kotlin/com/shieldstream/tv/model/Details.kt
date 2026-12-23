@@ -20,6 +20,8 @@ data class CatalogDetails(
     val trailerKey: String? = null,
     /** Todos los tráileres por orden de preferencia (el primero es [trailerKey]). */
     val trailerKeys: List<String> = emptyList(),
+    /** De [trailerKeys], los que no están en el idioma de la app. */
+    val foreignTrailerKeys: Set<String> = emptySet(),
     /** Saga a la que pertenece la película, si TMDB la agrupa en una colección. */
     val collection: CollectionRef? = null,
     /** Edad recomendada: "Todos", "7+", "18+"... */
@@ -103,6 +105,12 @@ object Trailers {
             .sortedWith(compareBy<Ranked> { it.language }.thenBy { it.type }.thenBy { it.official })
             .map { it.key }
             .distinct()
+    }
+
+    /** De [keys], los que no están en [language]: esos se abren con subtítulos (#46). */
+    fun foreign(videos: List<VideoInfo>, keys: List<String>, language: String): Set<String> {
+        val own = videos.filter { it.language.normalized() == language.normalized() }.map { it.key }.toSet()
+        return keys.filterNot { it in own }.toSet()
     }
 
     private enum class SpanishVariant { CASTILIAN, UNKNOWN, LATIN }

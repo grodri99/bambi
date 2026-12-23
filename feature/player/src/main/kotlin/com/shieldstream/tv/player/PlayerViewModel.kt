@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 sealed interface PlayerUiState {
@@ -296,6 +297,7 @@ class PlayerViewModel @Inject constructor(
         private set
 
     private var started = false
+    private var thumbnailsTurnedOff = false
     private var playbackVisible = true
     private var playerGeneration = 0L
     private var playerCreationJob: Job? = null
@@ -369,6 +371,11 @@ class PlayerViewModel @Inject constructor(
             _uiState.value = PlayerUiState.Error(texts.get(StringsR.string.player_no_source_selected))
             return
         }
+        if (ThumbnailGuard(media3Factory.context).consumeCrash()) {
+            Log.w("PlayerVM", "La app se cerró con las miniaturas abiertas: se pasa a saltos de 10 s")
+            thumbnailsTurnedOff = true
+            viewModelScope.launch { settings.setSeekThumbnails(false) }
+        }
         loadSegments()
         playFrom(0)
     }
@@ -422,6 +429,10 @@ class PlayerViewModel @Inject constructor(
         if (resumeAt > 0) _notice.value = texts.get(StringsR.string.player_resume_from, formatTime(resumeAt))
         // Si no es la primera de la cola es que alguna falló: se dice a cuál se ha pasado (calidad, HDR, idioma).
         if (event.index > 0) _notice.value = texts.get(StringsR.string.player_switched_source, describeSource(source))
+        if (thumbnailsTurnedOff) {
+            thumbnailsTurnedOff = false
+            _notice.value = texts.get(StringsR.string.player_thumbnails_turned_off)
+        }
         _uiState.value = PlayerUiState.Playing
         startProgressSaver()
         startSegmentsWatcher()
@@ -714,6 +725,15 @@ class PlayerViewModel @Inject constructor(
         _goNext.tryEmit(Unit)
     }
 
+    /** Terminado y sin nada detrás: se vuelve a la ficha en vez de quedarse en la última imagen, dejando puntuar antes. */
+    private fun leaveAtTheEnd(player: ExoPlayer) {
+        viewModelScope.launch {
+            withTimeoutOrNull(RATING_WAIT_MS) { _ratingPrompt.first { it is RatingPromptState.Hidden } }
+            // Si mientras tanto se ha vuelto atrás para ver algo otra vez, se queda.
+            if (_player.value === player && player.playbackState == Player.STATE_ENDED) _goNext.tryEmit(Unit)
+        }
+    }
+
     // --- Puntuar en Trakt al terminar -----------------------------------------------------------------------
     private val _ratingPrompt = MutableStateFlow<RatingPromptState>(RatingPromptState.Hidden)
     val ratingPrompt: StateFlow<RatingPromptState> = _ratingPrompt.asStateFlow()
@@ -996,8 +1016,10 @@ class PlayerViewModel @Inject constructor(
                         scrobble(ScrobbleAction.STOP, fraction = 1f)
                         if (sleepTimerControl.endsWithEpisode) {
                             sleepTimerControl.finish()
-                        } else if (!nextUpDismissed && autoNext.value) {
+                        } else if (!nextUpDismissed && autoNext.value && nextSnapshot != null) {
                             playNextNow()
+                        } else {
+                            leaveAtTheEnd(player)
                         }
                     }
                 }
@@ -1029,10 +1051,22 @@ class PlayerViewModel @Inject constructor(
                             return
                         }
                     }
-                    if (playbackRetries < 1) {
+                    // Un corte de red a mitad de vídeo: se insiste unos segundos antes de rendirse.
+                    val networkCut = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                        error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                    if (playbackRetries < if (networkCut) MAX_NETWORK_RETRIES else 1) {
+                        val wait = NETWORK_RETRY_MS * playbackRetries
                         playbackRetries++
-                        player.prepare()
-                        player.playWhenReady = !spanishOnly || sourceFailover.spanishChecked
+                        if (wait == 0L) {
+                            player.prepare()
+                            player.playWhenReady = !spanishOnly || sourceFailover.spanishChecked
+                        } else {
+                            _notice.value = texts.get(StringsR.string.player_reconnecting)
+                            viewModelScope.launch {
+                                delay(wait)
+                                if (_player.value === player && player.playerError != null) player.prepare()
+                            }
+                        }
                     } else {
                         sourceFailed(texts.get(StringsR.string.player_playback_stopped, error.errorCodeName))
                     }
@@ -1156,6 +1190,9 @@ class PlayerViewModel @Inject constructor(
         const val RATING_FALLBACK_MS = 4 * 60_000L
         const val DEFAULT_RATING = 8
         const val RATING_THANKS_MS = 2_500L
+        const val RATING_WAIT_MS = 60_000L
+        const val MAX_NETWORK_RETRIES = 4
+        const val NETWORK_RETRY_MS = 3_000L
         val PLAYBACK_SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
         const val CHAPTERS_DELAY_MS = 2_500L
         const val AUDIO_SWITCH_GAP_MS = 120L

@@ -38,4 +38,7 @@
     <string name="player_chapters">Capítulos</string>
     <string name="player_chapter_name">Capítulo %1$d</string>
     <string name="subtitle_hdr_brightness">Brillo en HDR</string>
+    <string name="details_episodes_load_error">No se han podido cargar los episodios. Revisa la conexión y vuelve a elegir la temporada.</string>
+    <string name="player_thumbnails_turned_off">Las miniaturas cerraron Bambi la última vez: ahora se avanza a saltos de 10 s. Se cambia en Ajustes.</string>
+    <string name="player_reconnecting">Reconectando…</string>
 </resources>

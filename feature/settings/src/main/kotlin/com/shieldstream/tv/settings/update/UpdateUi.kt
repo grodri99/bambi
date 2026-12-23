@@ -48,7 +48,7 @@ import kotlinx.coroutines.delay
 
 private val Panel: Color get() = AppColors.Surface
 private val Muted = Color.White.copy(alpha = 0.6f)
-private val Red = Color(0xFFE50914)
+private val Red: Color get() = com.shieldstream.tv.ui.theme.AppColors.Accent
 
 @Composable
 fun UpdatePrompt(

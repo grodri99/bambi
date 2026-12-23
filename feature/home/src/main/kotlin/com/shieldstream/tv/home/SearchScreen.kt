@@ -256,7 +256,7 @@ fun SearchScreen(
                     if (query.isEmpty()) {
                         Text(
                             text = localizedStringResource(if (listening) StringsR.string.home_listening else StringsR.string.home_search),
-                            color = if (listening) Color(0xFFE50914) else Color.White.copy(alpha = 0.45f),
+                            color = if (listening) AppColors.Accent else Color.White.copy(alpha = 0.45f),
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -269,7 +269,7 @@ fun SearchScreen(
                         Icon(
                             AppIcons.Mic,
                             contentDescription = localizedStringResource(StringsR.string.home_voice_search),
-                            tint = if (listening) Color(0xFFE50914) else it,
+                            tint = if (listening) AppColors.Accent else it,
                             modifier = Modifier.size(20.dp),
                         )
                     }
