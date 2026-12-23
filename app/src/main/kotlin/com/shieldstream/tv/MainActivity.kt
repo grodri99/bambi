@@ -63,7 +63,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         StartupTrace.mark("Activity.onCreate")
-        super.onCreate(savedInstanceState)
+        // Si Android cerró Bambi en segundo plano, lo que estaba abierto (la ficha, el vídeo) ya no está en memoria:
+        // restaurar la pantalla solo enseñaba «No hay ningún título elegido». Se empieza de nuevo.
+        val processRestarted = savedInstanceState != null && !processAlive
+        processAlive = true
+        super.onCreate(if (processRestarted) null else savedInstanceState)
         StartupTrace.mark("Activity inyectada")
         if (savedInstanceState == null) {
             watchNextRequest.value = parseWatchNextRequest(intent)
@@ -139,6 +143,9 @@ class MainActivity : ComponentActivity() {
         /** Lo que dura fresco el Inicio guardado: pasado esto, al volver se recarga. */
         const val RELOAD_AFTER_MS = 30 * 60_000L
         const val ALWAYS_MIN_AWAY_MS = 3_000L
+
+        /** false hasta la primera pantalla de este proceso: distingue un giro o cambio de idioma de un proceso nuevo. */
+        var processAlive = false
     }
 
     override fun onNewIntent(intent: Intent) {

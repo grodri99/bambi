@@ -97,6 +97,9 @@ class SettingsViewModel @Inject constructor(
     private val statuses = MutableStateFlow<Map<ApiService, ServiceStatus>>(emptyMap())
     private val editor = MutableStateFlow<KeyEditor?>(null)
 
+    /** La clave de cada servicio que ya se ha comprobado (o se está comprobando). */
+    private val checkedKeys = HashMap<ApiService, String?>()
+
     private val playback = combine(
         settings.maxBufferSeconds,
         settings.seekThumbnails,
@@ -145,14 +148,23 @@ class SettingsViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState.Loading)
 
     init {
-        apiKeys.keys.value.forEach { (service, key) ->
-            if (!key.isNullOrBlank()) {
-                viewModelScope.launch {
-                    val result = apiKeys.check(service, key).toStatus()
-                    statuses.update { it + (service to result) }
+        // También al cambiar una clave con Ajustes abiertos (desde el móvil o en Addons): si no, se quedaba en
+        // «Comprobando…» o con el resultado de la clave anterior.
+        viewModelScope.launch {
+            apiKeys.keys.collect { keys ->
+                keys.forEach { (service, key) ->
+                    if (checkedKeys[service] == key) return@forEach
+                    checkedKeys[service] = key
+                    statuses.update { it - service }
+                    if (!key.isNullOrBlank()) launch { checkKey(service, key) }
                 }
             }
         }
+    }
+
+    private suspend fun checkKey(service: ApiService, key: String) {
+        val result = apiKeys.check(service, key).toStatus()
+        if (apiKeys.keys.value[service] == key) statuses.update { it + (service to result) }
     }
 
     fun setLanguage(language: AppLanguage, onSaved: () -> Unit) {
@@ -333,6 +345,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = apiKeys.check(current.service, key)) {
                 is KeyCheck.Valid -> {
+                    checkedKeys[current.service] = key
                     apiKeys.set(current.service, key)
                     statuses.update { it + (current.service to ServiceStatus.Ok(result.detail, result.warning)) }
                     editor.value = null

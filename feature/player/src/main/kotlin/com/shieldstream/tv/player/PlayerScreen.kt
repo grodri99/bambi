@@ -307,6 +307,8 @@ fun PlayerScreen(
             if (event.nativeKeyEvent.repeatCount == 0) onBack()
             return true
         }
+        // Con OK mantenido (o si se entra al vídeo sin soltarlo) llegan muchas pulsaciones: pausaba y seguía sin parar.
+        if (event.nativeKeyEvent.repeatCount > 0 && !tracksOpen && event.key in NO_REPEAT_KEYS) return true
         val p = player ?: return false
 
         fun seekDirectly(stepMs: Long) {
@@ -708,6 +710,7 @@ internal fun seekTarget(from: Long, step: Long, durationMs: Long): Long {
 
 private const val SEEK_END_MARGIN_MS = 5_000L
 private const val SEEK_COMMIT_MS = 300L
+private val NO_REPEAT_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.MediaPlayPause, Key.Spacebar)
 private const val SEEK_SETTLE_MS = 450L
 private const val KEEP_AWAKE_PAUSED_MS = 5 * 60_000L
 

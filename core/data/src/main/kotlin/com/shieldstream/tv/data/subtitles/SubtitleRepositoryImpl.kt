@@ -2,8 +2,10 @@ package com.shieldstream.tv.data.subtitles
 
 import com.shieldstream.tv.strings.R as StringsR
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import com.shieldstream.tv.domain.SubtitleRepository
+import com.shieldstream.tv.model.EpisodeNames
 import com.shieldstream.tv.model.ExternalSubtitle
 import com.shieldstream.tv.model.SubtitleFile
 import com.shieldstream.tv.strings.Texts
@@ -128,12 +130,20 @@ class SubtitleRepositoryImpl @Inject constructor(
             )
         }
 
+    /**
+     * Muchos ZIP de webs españolas llevan los nombres en Latin-1 («Señor…»): leídos como UTF-8 fallaba el ZIP entero.
+     * Los que sí son UTF-8 lo indican y se leen igual.
+     */
+    private fun zipStream(raw: ByteArray): ZipInputStream =
+        if (Build.VERSION.SDK_INT >= 24) ZipInputStream(ByteArrayInputStream(raw), Charsets.ISO_8859_1)
+        else ZipInputStream(ByteArrayInputStream(raw))
+
     private fun unpack(raw: ByteArray, query: SubtitleQuery): Pair<ByteArray, String> {
         if (raw.size > 4 && raw[0] == 'P'.code.toByte() && raw[1] == 'K'.code.toByte()) {
             val candidates = mutableListOf<Pair<String, ByteArray>>()
             var entries = 0
             var totalBytes = 0
-            ZipInputStream(ByteArrayInputStream(raw)).use { zip ->
+            zipStream(raw).use { zip ->
                 generateSequence { zip.nextEntry }.forEach { entry ->
                     entries++
                     check(entries <= SubtitleLimits.ARCHIVE_ENTRIES) {
@@ -165,9 +175,8 @@ class SubtitleRepositoryImpl @Inject constructor(
             return chosen.second to chosen.first.substringAfterLast('.').lowercase()
         }
         if (raw.size > 2 && raw[0] == 0x1f.toByte() && raw[1] == 0x8b.toByte()) {
-            return GZIPInputStream(ByteArrayInputStream(raw)).use {
-                it.readBounded(SubtitleLimits.SUBTITLE_BYTES)
-            } to "srt"
+            val bytes = GZIPInputStream(ByteArrayInputStream(raw)).use { it.readBounded(SubtitleLimits.SUBTITLE_BYTES) }
+            return bytes to guessExtension(bytes)
         }
         check(raw.size <= SubtitleLimits.SUBTITLE_BYTES) {
             texts.get(StringsR.string.data_the_subtitle_is_too_large)
@@ -178,11 +187,7 @@ class SubtitleRepositoryImpl @Inject constructor(
     private fun episodeMatch(candidates: List<Pair<String, ByteArray>>, query: SubtitleQuery): Pair<String, ByteArray>? {
         val s = query.media.season ?: return null
         val e = query.media.episode ?: return null
-        val patterns = listOf(
-            Regex("s0*${s}e0*${e}(?!\\d)", RegexOption.IGNORE_CASE),
-            Regex("(?<!\\d)0*${s}x0*${e}(?!\\d)", RegexOption.IGNORE_CASE),
-        )
-        return candidates.firstOrNull { (name, _) -> patterns.any { it.containsMatchIn(name) } }
+        return EpisodeNames.pick(candidates.map { it.first }, s, e)?.let(candidates::get)
     }
 
     private fun guessExtension(bytes: ByteArray): String {

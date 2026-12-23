@@ -32,7 +32,12 @@ class ProfileRepositoryImpl @Inject constructor(
 ) : ProfileRepository {
 
     private val prefs = context.getSharedPreferences("profiles", Context.MODE_PRIVATE)
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        // Un tema o color que esta versión no conoce no puede tirar la lista de perfiles entera.
+        coerceInputValues = true
+    }
 
     private val _profiles = MutableStateFlow(load())
     override val profiles: StateFlow<List<Profile>> = _profiles.asStateFlow()

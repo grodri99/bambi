@@ -52,6 +52,18 @@
 - **Saltar intro:** si el dato de la intro llega sin final, se ignora en vez de saltar al final del capítulo.
 - **Perfiles infantiles:** al cambiar la edad máxima, Inicio se vuelve a cargar; al quitar «infantil» vuelve el idioma que
   había.
+- **Reproductor:** si el enlace del debrid caduca (horas en pausa o en segundo plano) se pide otro y se sigue en el mismo
+  punto; salir a Inicio mientras buscaba la fuente ya no hace empezar de cero; mantener OK ya no pausa y sigue sin parar;
+  al volver de VLC o MX Player ya no se abre otra vez; y pasa bien a la temporada siguiente cuando la numeración sigue.
+- **Subtítulos externos:** abrir el panel mientras se sincronizan ya no corta la sincronía ni lo deja en «espera…»; el
+  panel no se cierra solo al terminar; ya no se queda en «Buscando…»; y se abren los ZIP con eñes o tildes en el nombre.
+- **Subtítulos forzados:** si el vídeo solo trae los «forzados» y el audio está en otro idioma, se busca uno completo.
+- **Addons:** uno colgado ya no deja sin fuentes a los demás, y si no hay nada se dice por qué.
+- **Ajustes:** una clave cambiada desde el móvil se comprueba al momento (se quedaba en «Comprobando…»).
+- **Volver a Bambi** después de que Android lo cierre en segundo plano ya no enseña una ficha vacía.
+- **Almacén de claves estropeado:** Bambi se cerraba en cada arranque; ahora abre y vuelve a pedir las claves.
+- **Mi lista** sin conexión ya no dice que está vacía. **Peticiones** de un perfil borrado se van con él. **Foto de
+  perfil:** salir sin guardar ya no borra la anterior.
 - **Temas:** el color elegido llega al buscador, las categorías, la configuración y el aviso de actualización.
 
 ## [1.0.9] - Bambi

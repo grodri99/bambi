@@ -66,6 +66,20 @@ class SettingsViewModelTest {
         coVerify(exactly = 1) { settings.setBillboardTrailers(true) }
     }
 
+    @Test
+    fun `a key changed while settings are open is checked again`() = runTest {
+        coEvery { apiKeys.check(ApiService.TMDB, any()) } returns com.shieldstream.tv.domain.KeyCheck.Valid()
+        keys.value = mapOf(ApiService.TMDB to "vieja")
+        viewModel()
+        advanceUntilIdle()
+
+        keys.value = mapOf(ApiService.TMDB to "nueva")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { apiKeys.check(ApiService.TMDB, "vieja") }
+        coVerify(exactly = 1) { apiKeys.check(ApiService.TMDB, "nueva") }
+    }
+
     private val settings = mockk<SettingsRepository>(relaxed = true) {
         every { maxBufferSeconds } returns MutableStateFlow(30)
         every { seekThumbnails } returns MutableStateFlow(false)
@@ -108,8 +122,9 @@ class SettingsViewModelTest {
         every { notificationsEnabled } returns MutableStateFlow(false)
     }
 
+    private val keys = MutableStateFlow<Map<ApiService, String?>>(emptyMap())
     private val apiKeys = mockk<ApiKeysRepository> {
-        every { keys } returns MutableStateFlow<Map<ApiService, String?>>(emptyMap())
+        every { keys } returns this@SettingsViewModelTest.keys
     }
 
     private val profiles = mockk<ProfileRepository> {

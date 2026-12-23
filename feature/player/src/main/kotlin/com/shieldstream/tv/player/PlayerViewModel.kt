@@ -309,6 +309,11 @@ class PlayerViewModel @Inject constructor(
     private var resumePositionMs = 0L
 
     private var playbackRetries = 0
+
+    /** Por dónde seguir con un enlace del debrid recién renovado (null = no es una renovación). */
+    private var renewedLinkPositionMs: Long? = null
+    private var lastLinkRenewalMs = -LINK_RENEWAL_GAP_MS
+    private var openedExternally = false
     private var rememberedTracksApplied = false
     private var castilianAudioChecked = false
     /** Con velocidad != 1x se fuerza PCM (sin passthrough) para que ExoPlayer pueda aplicarla. */
@@ -434,8 +439,12 @@ class PlayerViewModel @Inject constructor(
         if (mediaSnapshot?.type == com.shieldstream.tv.model.MediaType.TV && !source.id.startsWith("LOCAL:")) {
             trackMemoryKey?.let { trackMemory.saveSource(it, com.shieldstream.tv.model.SourceMemory.signature(source)) }
         }
-        val resumeAt = savedResumePosition()
-        trackSelectionToRestore = null // Es otra fuente: las pistas de la anterior no aplican.
+        val renewedAt = renewedLinkPositionMs
+        renewedLinkPositionMs = null
+        val resumeAt = renewedAt ?: savedResumePosition()
+        // Por si se sale a Inicio antes de que arranque el vídeo: al volver empezaba desde el principio.
+        resumePositionMs = resumeAt
+        if (renewedAt == null) trackSelectionToRestore = null // Es otra fuente: las pistas de la anterior no aplican.
         launchPlayer(event.url, startPositionMs = resumeAt)
         loadChapters(event.url)
         if (resumeAt > 0) _notice.value = texts.get(StringsR.string.player_resume_from, formatTime(resumeAt))
@@ -722,6 +731,20 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    private fun renewLink(player: ExoPlayer) {
+        Log.i("PlayerVM", "Enlace caducado: se pide otro de la misma fuente")
+        lastLinkRenewalMs = android.os.SystemClock.elapsedRealtime()
+        renewedLinkPositionMs = player.currentPosition
+        trackSelectionToRestore = player.trackSelectionParameters
+        _notice.value = texts.get(StringsR.string.player_reconnecting)
+        viewModelScope.launch {
+            player.release()
+            if (_player.value === player) _player.value = null
+            resolvedUrl = null
+            playFrom(sourceFailover.queueIndex)
+        }
+    }
+
     fun playNextNow() {
         if (sleepTimerControl.endsWithEpisode) {
             sleepTimerControl.finish()
@@ -853,7 +876,10 @@ class PlayerViewModel @Inject constructor(
      */
     /** Ya se ha abierto: que no se vuelva a abrir si la pantalla se recrea. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    fun externalPlaybackLaunched() = _openExternally.resetReplayCache()
+    fun externalPlaybackLaunched() {
+        openedExternally = true
+        _openExternally.resetReplayCache()
+    }
 
     fun onExternalPlaybackResult(positionMs: Long?, durationMs: Long?, completed: Boolean) {
         val key = progressKey ?: return
@@ -909,6 +935,8 @@ class PlayerViewModel @Inject constructor(
     fun onStart() {
         playbackVisible = true
         if (_player.value != null || playerCreationJob?.isActive == true) return
+        // De vuelta de VLC o MX Player: se cierra y se guarda por dónde iba, no se abre otra vez.
+        if (openedExternally) return
         val url = resolvedUrl ?: return
         launchPlayer(url, resumePositionMs)
     }
@@ -1072,6 +1100,13 @@ class PlayerViewModel @Inject constructor(
                             return
                         }
                     }
+                    // Los enlaces del debrid caducan: tras horas en pausa o en segundo plano se pide otro y se sigue.
+                    if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && sourceFailover.everPlayed &&
+                        android.os.SystemClock.elapsedRealtime() - lastLinkRenewalMs > LINK_RENEWAL_GAP_MS
+                    ) {
+                        renewLink(player)
+                        return
+                    }
                     // Un corte de red a mitad de vídeo: se insiste unos segundos antes de rendirse.
                     val networkCut = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
                         error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
@@ -1214,6 +1249,7 @@ class PlayerViewModel @Inject constructor(
         const val RATING_WAIT_MS = 60_000L
         const val MAX_NETWORK_RETRIES = 4
         const val NETWORK_RETRY_MS = 3_000L
+        const val LINK_RENEWAL_GAP_MS = 5 * 60_000L
         val PLAYBACK_SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
         const val CHAPTERS_DELAY_MS = 2_500L
         const val CARRY_VALID_MS = 3 * 60_000L

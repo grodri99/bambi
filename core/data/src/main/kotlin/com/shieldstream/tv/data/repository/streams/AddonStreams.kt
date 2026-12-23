@@ -17,6 +17,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 
 /**
  * Addons de Stremio: los que añade el usuario (Ajustes → Addons) y Comet, que se configura solo con el debrid activo.
@@ -30,25 +32,36 @@ internal class AddonStreams(
     private val texts: Texts,
 ) {
     /** Todos los addons del usuario a la vez; si uno falla, el resto sigue. */
-    suspend fun userAddons(item: CatalogItem, type: String, streamId: String): List<StreamSource> = coroutineScope {
+    suspend fun userAddons(item: CatalogItem, type: String, streamId: String): List<StreamSource> {
+        val results = loadUserAddons(item, type, streamId)
+        val sources = results.flatMap { it.getOrDefault(emptyList()) }
+        // Sin nada que enseñar se dice por qué (clave caducada, addon caído…) en vez de «no hay fuentes».
+        if (sources.isEmpty()) results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
+        return sources
+    }
+
+    private suspend fun loadUserAddons(item: CatalogItem, type: String, streamId: String): List<Result<List<StreamSource>>> = coroutineScope {
         val bases = aioStreamBases(store.getSecret(TokenStore.keyNameFor(ApiService.AIOSTREAMS)).orEmpty())
         bases.map { base ->
             async {
                 // Cada addon en su propia sección de Fuentes, con el nombre de su manifiesto (AIOStreams, PeLis...).
-                val info = manifest(base)
+                val info = withTimeoutOrNull(MANIFEST_TIMEOUT_MS) { manifest(base) }
                 val label = info?.name ?: addonLabel(base, bases.size)
                 // Cada addon con el id que entiende: IMDb casi siempre; TMDB si solo acepta ese (como Nebula).
                 val id = addonStreamId(info, type, streamId, item.id.takeIf { it.all(Char::isDigit) })
                 if (id == null) {
                     Log.i("Catalog", "Addon $label: no da fuentes de $type")
-                    return@async emptyList()
+                    return@async Result.success(emptyList())
                 }
-                runCatching { streams(base, item, type, id, label = label).map { it.copy(provider = label) } }
+                // Cada uno con su propio límite: antes un addon colgado dejaba sin fuentes a todos los demás.
+                runCatching {
+                    withTimeoutOrNull(ADDON_TIMEOUT_MS) { streams(base, item, type, id, label = label).map { it.copy(provider = label) } }
+                        ?: throw IOException("$label: sin respuesta")
+                }
                     .onSuccess { Log.i("Catalog", "Addon $label: ${it.size} fuentes (id ${id.substringBefore(':')})") }
                     .onFailure { Log.w("Catalog", "Addon $label falló (${it.javaClass.simpleName})") }
-                    .getOrDefault(emptyList())
             }
-        }.awaitAll().flatten()
+        }.awaitAll()
     }
 
     suspend fun comet(item: CatalogItem, type: String, streamId: String): List<StreamSource> {
@@ -125,5 +138,11 @@ internal class AddonStreams(
             padded += " "
         }
         return android.util.Base64.encodeToString(json.toByteArray(), android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE)
+    }
+
+    private companion object {
+        /** Entre los dos, menos que el límite de la búsqueda entera ([StreamSearch]). */
+        const val MANIFEST_TIMEOUT_MS = 6_000L
+        const val ADDON_TIMEOUT_MS = 17_000L
     }
 }

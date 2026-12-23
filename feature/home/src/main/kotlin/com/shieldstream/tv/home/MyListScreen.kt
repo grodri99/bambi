@@ -136,7 +136,9 @@ fun MyListScreen(
         when (val s = state) {
             MyListUiState.Loading -> Text(localizedStringResource(StringsR.string.home_loading), color = Color.White.copy(alpha = 0.6f))
             is MyListUiState.Empty -> Text(
-                if (s.hideCompleted) {
+                if (s.unreachable) {
+                    localizedStringResource(StringsR.string.data_couldn_t_connect_check_your_connection)
+                } else if (s.hideCompleted) {
                     localizedStringResource(StringsR.string.home_no_unfinished_shows_match_these_filters)
                 } else if (s.filter == MyListFilter.ALL) {
                     localizedStringResource(StringsR.string.home_your_list_is_empty_add_movies_and)

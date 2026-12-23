@@ -492,12 +492,15 @@ class DetailsViewModel @Inject constructor(
                     }
                     pendingNext?.takeIf { it.season == season }?.let { next ->
                         pendingNext = null
-                        eps.firstOrNull { it.number == next.episode }?.let { playEpisode(it) }
+                        // Hay series que no empiezan cada temporada por el 1 (la numeración sigue).
+                        (eps.firstOrNull { it.number == next.episode } ?: eps.firstOrNull()?.takeIf { next.episode <= 1 })
+                            ?.let { playEpisode(it) }
                     }
                 }
                 .onFailure { e ->
                     // Se ha pasado a otra temporada antes de que cargara esta.
                     if (e is kotlinx.coroutines.CancellationException) throw e
+                    pendingNext = null
                     updateContent {
                         it.copy(
                             episodes = EpisodesState.Error(texts.get(StringsR.string.details_episodes_load_error)),

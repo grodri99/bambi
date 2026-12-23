@@ -11,6 +11,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.text.CuesWithTiming
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleParser
+import com.shieldstream.tv.domain.CastilianAudio
 import com.shieldstream.tv.domain.SubtitleRepository
 import com.shieldstream.tv.model.ExternalSubtitle
 import com.shieldstream.tv.model.ExternalSubtitleMemory
@@ -101,6 +102,9 @@ internal class SubtitleCoordinator(
     private var cachedReference: Pair<String, ReferenceReadResult>? = null
     private var operationGeneration = 0L
 
+    /** Aparte de [operationGeneration]: buscar otro subtítulo no interrumpe la sincronía del que ya se ve. */
+    private var searchGeneration = 0L
+
     private data class PendingCandidate(
         val item: ExternalSubtitle,
         val active: ActiveExternalSubtitle,
@@ -114,6 +118,7 @@ internal class SubtitleCoordinator(
 
     fun onNewSource() {
         operationGeneration++
+        searchGeneration++
         subtitleDefaultHandled = false
         subsJob?.cancel()
         syncJob?.cancel()
@@ -128,6 +133,7 @@ internal class SubtitleCoordinator(
 
     fun onPlaybackStopped() {
         operationGeneration++
+        searchGeneration++
         subsJob?.cancel()
         syncJob?.cancel()
         pendingCandidate = null
@@ -143,16 +149,16 @@ internal class SubtitleCoordinator(
             return
         }
         subsJob?.cancel()
-        val generation = ++operationGeneration
+        val generation = ++searchGeneration
         _externalSubs.value = ExternalSubsState.Searching(language)
         Log.i(TAG, "SUBTITLE_SEARCH_START automatic=$automatic language=$language ${queryContext(query)}")
         subsJob = scope.launch {
             val hash = hashFor(sourceUrl())
-            if (generation != operationGeneration) return@launch
+            if (generation != searchGeneration) return@launch
             val hashedQuery = hash?.let { query.copy(videoHash = it.hash, videoSize = it.size) } ?: query
             runCatching { subtitles.search(hashedQuery) }
                 .onSuccess { items ->
-                    if (generation != operationGeneration) return@onSuccess
+                    if (generation != searchGeneration) return@onSuccess
                     Log.i(
                         TAG,
                         "SUBTITLE_SEARCH_RESULT total=${items.size} providers=${items.groupingBy { it.provider }.eachCount()} " +
@@ -177,7 +183,7 @@ internal class SubtitleCoordinator(
                 }
                 .onFailure {
                     if (it is CancellationException) throw it
-                    if (generation != operationGeneration) return@onFailure
+                    if (generation != searchGeneration) return@onFailure
                     Log.w(TAG, "SUBTITLE_SEARCH_FAILURE language=$language error=${it.message}")
                     _externalSubs.value = ExternalSubsState.Error(language, it.message ?: texts.get(StringsR.string.player_error_searching_subtitles))
                     if (automatic) notify(texts.get(StringsR.string.player_couldn_t_search_for_external_subtitles))
@@ -253,6 +259,9 @@ internal class SubtitleCoordinator(
 
     fun disable() {
         operationGeneration++
+        searchGeneration++
+        // Sin esto el panel se quedaba en «Buscando…» para siempre si se cortaba una búsqueda a medias.
+        _externalSubs.value = ExternalSubsState.Idle
         subsJob?.cancel()
         syncJob?.cancel()
         pendingCandidate = null
@@ -418,8 +427,8 @@ internal class SubtitleCoordinator(
         currentExternal = candidate.item
         _activeExternal.value = candidate.active
         _subtitleTiming.value = timing
+        // El panel no se toca: el subtítulo ya se veía y el usuario puede estar cambiando otra cosa en él.
         _syncStatus.value = SyncStatus.Auto(timing)
-        _externalSubs.value = ExternalSubsState.Attached(candidate.active.label)
         notify(
             if (abs(timing.offsetMs) < 200 && timing.scale == 1.0) {
                 texts.get(StringsR.string.player_subtitles_checked_already_in_sync)
@@ -452,7 +461,6 @@ internal class SubtitleCoordinator(
         // El subtítulo ya se está viendo: se queda como está (recién puesto, sin desfase; en un reintento, con el
         // ajuste que tenía).
         _syncStatus.value = if (candidate.fresh) status else candidate.previousStatus
-        _activeExternal.value?.let { _externalSubs.value = ExternalSubsState.Attached(it.label) }
         notifyFailure(status)
     }
 
@@ -541,6 +549,18 @@ internal class SubtitleCoordinator(
         }
         val candidate = bestSubtitleTrack(tracks) { language -> subtitlePreference.matches(language) }
         subtitleDefaultHandled = true
+        // Los «forzados» solo traducen carteles y frases sueltas: con el audio en otro idioma no bastan. Se dejan
+        // puestos mientras se busca uno completo, por si no lo hay.
+        val onlyForced = candidate != null && isForced(candidate.first.getTrackFormat(candidate.second)) &&
+            audioLanguage(tracks)?.let { !subtitlePreference.matches(it) } == true
+        if (candidate != null && onlyForced) {
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setOverrideForType(TrackSelectionOverride(candidate.first.mediaTrackGroup, candidate.second))
+                .build()
+            search(subtitlePreference.code ?: return, automatic = true)
+            return
+        }
         if (candidate != null) {
             val (group, index) = candidate
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -583,9 +603,19 @@ internal class SubtitleCoordinator(
         .filter { (group, index) -> matches(group.getTrackFormat(index).language) }
         .minByOrNull { (group, index) ->
             val format = group.getTrackFormat(index)
-            (if (isForced(format)) 2 else 0) +
-                (if (format.sampleMimeType == androidx.media3.common.MimeTypes.APPLICATION_PGS) 1 else 0)
+            (if (isForced(format)) 4 else 0) +
+                (if (format.sampleMimeType == androidx.media3.common.MimeTypes.APPLICATION_PGS) 2 else 0) +
+                // Con castellano y latino a la vez, el castellano.
+                (if (CastilianAudio.isSpanish(format.asTrack()) && CastilianAudio.isLatin(format.asTrack())) 1 else 0)
         }
+
+    private fun Format.asTrack() = CastilianAudio.Track(language, label)
+
+    /** Idioma del audio que se oye; null si no se sabe. */
+    private fun audioLanguage(tracks: Tracks): String? = tracks.groups
+        .firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+        ?.let { group -> (0 until group.length).firstOrNull { group.isTrackSelected(it) }?.let { group.getTrackFormat(it).language } }
+        ?.takeIf { it.isNotBlank() && it != "und" && it != "mul" }
 
     private fun isForced(f: Format): Boolean {
         val label = f.label.orEmpty().lowercase()
