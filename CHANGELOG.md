@@ -1,6 +1,6 @@
 # Changelog
 
-## [Sin publicar] - Bambi
+## [1.0.10] - Bambi
 
 - **Temas de la app:** Bambi (el de siempre), OLED (negro puro) y Cristal (bordes de cristal, botones de píldora y menú
   flotante), en Ajustes → Apariencia o desde el móvil. Cambia al momento y respeta el color de cada perfil.
@@ -66,9 +66,11 @@
 - **Descargas:** Bambi podía quedarse congelada y cerrarse mientras descargaba (el disco no daba abasto y la interfaz
   esperaba por él).
 - **Trakt:** si sales con el botón de inicio durante los créditos, la película o el capítulo queda como visto.
+- **Próximos estrenos:** las series que sigues y las de Mi lista ya no se quedan fuera si tienes mucho historial en
+  Trakt (#40, gracias a @raulfdeztdo).
 - **Packs de temporada:** el tamaño que sale es el del capítulo (aproximado), no el del pack entero. Antes no dejaba
   descargar un capítulo de 1 GB porque «hacían falta 8,8», y la recomendada podía ocupar 300 GB: ahora se busca una que quepa.
-- **Varios addons:** las fuentes de cada uno salen en cuanto responde, sin esperar al más lento (hasta 17 s antes).
+- **Varios addons:** las fuentes de cada uno salen en cuanto responde, sin esperar al más lento.
 - **«Nuevos episodios»:** la etiqueta de cada póster ya no sale cortada.
 - **Lista de fuentes:** en la fila enfocada ya se leen las etiquetas («4K», «HDR10»…), que salían blancas sobre blanco.
 - **Top 10** vuelve a tener diez títulos: al quitar lo que solo está en cines salían ocho o menos.
