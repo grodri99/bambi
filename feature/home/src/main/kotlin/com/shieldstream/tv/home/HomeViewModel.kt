@@ -199,6 +199,8 @@ class HomeViewModel @Inject constructor(
         if (rows.isEmpty()) state else state.copy(rows = rows)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState.Loading)
 
+    suspend fun titleFacts(item: CatalogItem) = catalogRepository.titleFacts(item)
+
     /** Catálogo infinito: al acercarse al final de [rowId] se pide su página siguiente. */
     fun loadMore(rowId: String) {
         if (!infiniteCatalog.value) return

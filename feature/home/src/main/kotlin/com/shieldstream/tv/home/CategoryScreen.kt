@@ -55,6 +55,7 @@ fun CategoryScreen(
                 onBack = onBack,
                 header = category.localizedTitle(),
                 onNearEnd = viewModel::loadMore,
+                loadFacts = viewModel::titleFacts,
             )
         }
     }
@@ -94,6 +95,8 @@ class CategoryViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState.Loading)
     private var loaded: Pair<Category, HomeFilter>? = null
+
+    suspend fun titleFacts(item: CatalogItem) = catalogRepository.titleFacts(item)
 
     /** Catálogo infinito: al acercarse al final de [rowId] se pide su tanda siguiente. */
     fun loadMore(rowId: String) {

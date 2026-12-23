@@ -49,6 +49,8 @@ import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.Category
 import com.shieldstream.tv.model.FeaturedItem
 import com.shieldstream.tv.model.MediaType
+import com.shieldstream.tv.model.TitleFacts
+import com.shieldstream.tv.ui.component.AgeRatingBadge
 import com.shieldstream.tv.ui.component.onBackKey
 import com.shieldstream.tv.ui.component.SoftBackdropImage
 import com.shieldstream.tv.ui.component.requestFocusWithRetry
@@ -182,7 +184,7 @@ internal fun HeroBackdrop(item: CatalogItem) {
 }
 
 @Composable
-internal fun HeroInfo(item: CatalogItem) {
+internal fun HeroInfo(item: CatalogItem, facts: TitleFacts? = null) {
     Column {
         Text(
             text = item.title,
@@ -192,11 +194,29 @@ internal fun HeroInfo(item: CatalogItem) {
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = metaLine(item),
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = Color(0xFF46D369),
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = metaLine(item),
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = Color(0xFF46D369),
+                maxLines = 1,
+            )
+            // Detrás de lo que ya estaba: si llega un poco más tarde, nada se mueve de sitio.
+            facts?.ageRating?.let {
+                Spacer(Modifier.width(12.dp))
+                AgeRatingBadge(it)
+            }
+            listOfNotNull(facts?.duration).plus(facts?.genres.orEmpty().take(2)).joinToString("  ·  ").takeIf { it.isNotEmpty() }?.let {
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Text(
             text = item.overview,

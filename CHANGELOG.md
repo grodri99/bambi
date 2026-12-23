@@ -9,6 +9,7 @@
 - **Descargas, pantalla nueva:** tarjetas con velocidad, tiempo que falta y calidad, botones para pausar y más opciones,
   «Pausar todo», sitio libre y lo terminado aparte.
 - **Edad recomendada** en la ficha de películas y series (la española y, si no hay, la de EE. UU. equivalente).
+- **Inicio:** la carátula enfocada enseña también la edad, la duración o las temporadas y los géneros.
 - **Más como esto** en la ficha y filas **«Porque viste…»** en Inicio con lo parecido a lo último que has terminado.
 - **Notas de otros sitios** en la ficha: IMDb sin configurar nada; con una clave gratuita de MDBList, también Rotten
   Tomatoes, Metacritic y Letterboxd.

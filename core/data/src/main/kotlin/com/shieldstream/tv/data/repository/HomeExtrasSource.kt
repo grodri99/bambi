@@ -11,6 +11,7 @@ import com.shieldstream.tv.model.FeaturedBadge
 import com.shieldstream.tv.model.FeaturedItem
 import com.shieldstream.tv.model.HomeFilter
 import com.shieldstream.tv.model.MediaType
+import com.shieldstream.tv.model.TitleFacts
 import com.shieldstream.tv.network.api.TmdbApi
 import com.shieldstream.tv.data.security.TokenStore
 import com.shieldstream.tv.network.dto.TmdbImagesDto
@@ -20,6 +21,7 @@ import com.shieldstream.tv.network.dto.TmdbVideosDto
 import com.shieldstream.tv.model.Trailers
 import com.shieldstream.tv.model.VideoInfo
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -199,11 +201,55 @@ class HomeExtrasSource @Inject constructor(
             ),
             badge = pick.badge,
             logoUrl = pickLogo(d.images),
-            genre = d.genres.firstOrNull()?.name,
-            durationText = seasons.takeIf { it > 0 }?.let { if (it == 1) texts.get(StringsR.string.data_1_season) else texts.get(StringsR.string.data_season_count, it) },
+            genre = d.genres.firstOrNull()?.name?.let(::tvGenreName),
+            durationText = seasonsText(seasons),
             certification = ageRatings.tv(d.content_ratings),
             trailerKey = trailerKey(d.videos),
         )
+    }
+
+    private fun seasonsText(count: Int): String? = when {
+        count <= 0 -> null
+        count == 1 -> texts.get(StringsR.string.data_1_season)
+        else -> texts.get(StringsR.string.data_season_count, count)
+    }
+
+    // =====================================================================================
+    // Cabecera de las filas
+    // =====================================================================================
+
+    /** Los últimos vistos: al volver a una carátula sale al momento, sin otra petición. */
+    private val factsCache = object : LinkedHashMap<String, TitleFacts>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TitleFacts>?) = size > MAX_FACTS
+    }
+
+    suspend fun titleFacts(item: CatalogItem): TitleFacts? {
+        val id = item.id.toIntOrNull() ?: return null
+        val cacheKey = "${item.key}:${Lang.current.code}"
+        synchronized(factsCache) { factsCache[cacheKey] }?.let { return it }
+        val facts = try {
+            if (item.type == MediaType.TV) {
+                val d = tmdb.tvDetails(id, key, append = "content_ratings")
+                TitleFacts(
+                    ageRating = ageRatings.tv(d.content_ratings),
+                    duration = seasonsText(d.seasons.count { it.season_number > 0 && it.episode_count > 0 }.takeIf { it > 0 } ?: d.number_of_seasons),
+                    genres = d.genres.map { tvGenreName(it.name) },
+                )
+            } else {
+                val d = tmdb.movieDetails(id, key, append = "release_dates")
+                TitleFacts(
+                    ageRating = ageRatings.movie(d.release_dates),
+                    duration = d.runtime?.takeIf { it > 0 }?.let { formatRuntime(it) },
+                    genres = d.genres.map { it.name },
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return null // Sin red la cabecera se queda como estaba.
+        }
+        synchronized(factsCache) { factsCache[cacheKey] = facts }
+        return facts
     }
 
     private fun trailerKey(videos: TmdbVideosDto?): String? =
@@ -518,6 +564,7 @@ class HomeExtrasSource @Inject constructor(
     private fun isoDate(date: Date): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(date)
 
     private companion object {
+        const val MAX_FACTS = 400
         val POPULAR = mapOf("sort_by" to "popularity.desc", "vote_count.gte" to "30")
         val CLASSIC_MOVIES = mapOf(
             "sort_by" to "popularity.desc",

@@ -43,6 +43,9 @@ interface CatalogRepository {
 
     suspend fun getDetails(item: CatalogItem): CatalogDetails
 
+    /** Edad, duración o temporadas y géneros, sin cargar la ficha entera. Se recuerda; null si no se puede saber. */
+    suspend fun titleFacts(item: CatalogItem): com.shieldstream.tv.model.TitleFacts? = null
+
     /** Títulos parecidos («Más como esto» y «Porque viste…»). */
     suspend fun similar(item: CatalogItem): List<CatalogItem> = emptyList()
 

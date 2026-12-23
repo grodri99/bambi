@@ -28,6 +28,15 @@ data class CatalogDetails(
     val ageRating: String? = null,
 )
 
+/** Lo que enseña la cabecera de las filas de Inicio además de lo que ya trae el catálogo. */
+data class TitleFacts(
+    /** Edad recomendada: "Todos", "7+", "18+"... */
+    val ageRating: String? = null,
+    /** "2 h 15 min" o "7 temporadas". */
+    val duration: String? = null,
+    val genres: List<String> = emptyList(),
+)
+
 data class Person(
     val id: Int,
     val name: String,

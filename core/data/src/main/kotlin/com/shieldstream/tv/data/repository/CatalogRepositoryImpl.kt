@@ -411,6 +411,8 @@ class CatalogRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun titleFacts(item: CatalogItem) = extras.titleFacts(item)
+
     override suspend fun getDetails(item: CatalogItem): CatalogDetails {
         val id = item.id.toIntOrNull() ?: return CatalogDetails(item)
         return if (item.type == MediaType.TV) {
@@ -425,7 +427,7 @@ class CatalogRepositoryImpl @Inject constructor(
                 originalTitle = englishTitle(d.translations) ?: d.original_name,
                 runtimeMinutes = d.episode_run_time.firstOrNull(),
                 ageRating = ageRatings.tv(d.content_ratings),
-                genres = d.genres.map { it.name },
+                genres = d.genres.map { tvGenreName(it.name) },
                 tagline = d.tagline?.takeIf { it.isNotBlank() },
                 seasons = d.seasons
                     .filter { it.season_number > 0 && it.episode_count > 0 }

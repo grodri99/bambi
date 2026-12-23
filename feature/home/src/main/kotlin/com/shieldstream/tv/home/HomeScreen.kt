@@ -128,6 +128,7 @@ fun HomeScreen(
             onMarkUpNextWatched = viewModel::markUpNextWatched,
             onRemoveUpNext = viewModel::removeUpNext,
             onNearEnd = viewModel::loadMore,
+            loadFacts = viewModel::titleFacts,
             topBar = topBar,
             topBarRequester = topBarRequester,
             focusTopBar = focusTopBar,
@@ -164,6 +165,7 @@ private fun HomeContent(
     onMarkUpNextWatched: (CatalogItem, Episode) -> Unit,
     onRemoveUpNext: (CatalogItem, Episode) -> Unit,
     onNearEnd: (String) -> Unit = {},
+    loadFacts: suspend (CatalogItem) -> com.shieldstream.tv.model.TitleFacts? = { null },
     topBar: @Composable (Modifier) -> Unit,
     topBarRequester: FocusRequester,
     focusTopBar: () -> Unit,
@@ -207,6 +209,7 @@ private fun HomeContent(
                 onMarkUpNextWatched = onMarkUpNextWatched,
                 onRemoveUpNext = onRemoveUpNext,
                 onNearEnd = onNearEnd,
+                loadFacts = loadFacts,
                 onExitTop = {
                     topFocus = TopFocus.CHIPS
                     switchView { inRows = false }
