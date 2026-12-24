@@ -32,10 +32,12 @@ class RequestRepositoryImplTest {
         context.getSharedPreferences("title_requests", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
+    private val family = MutableStateFlow(listOf(Profile(id = "admin", name = "Admin", avatar = 0), kid))
+
     private fun repository(myList: MyListRepository = mockk(relaxed = true)): RequestRepositoryImpl {
         val profiles = mockk<ProfileRepository> {
             every { active } returns MutableStateFlow(kid)
-            every { profiles } returns MutableStateFlow(listOf(Profile(id = "admin", name = "Admin", avatar = 0), kid))
+            every { profiles } returns family
         }
         return RequestRepositoryImpl(context, profiles, myList)
     }
@@ -52,6 +54,17 @@ class RequestRepositoryImplTest {
         assertEquals("kid", request.profileId)
         assertEquals("Movie", request.title)
         assertEquals("poster", request.posterUrl)
+    }
+
+    @Test
+    fun `deleting the kids profile drops its requests`() {
+        val repository = repository()
+        repository.request(CatalogItem("42", null, MediaType.MOVIE, "Movie", "", "poster", null, 2020, 8f))
+
+        family.value = family.value.filterNot { it.id == "kid" }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+
+        assertEquals(0, repository.requests.value.size)
     }
 
     @Test

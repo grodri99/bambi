@@ -14,7 +14,6 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
@@ -78,17 +77,16 @@ class Media3Factory @Inject constructor(
             )
         }
 
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                /* minBufferMs */ policy.minBufferSeconds * 1000,
-                /* maxBufferMs */ policy.maxBufferSeconds * 1000,
-                /* bufferForPlaybackMs */ policy.bufferForPlaybackMs,
-                /* bufferForPlaybackAfterRebufferMs */ policy.bufferForPlaybackAfterRebufferMs,
-            )
-            .setBackBuffer(/* durationMs */ policy.backBufferMs, /* retainAfterEnd */ false)
-            .setTargetBufferBytes(policy.targetBufferBytes)
-            .setPrioritizeTimeOverSizeThresholds(false)
-            .build()
+        // MP4 con el audio muy separado del vídeo: margen extra de memoria en vez de pararse cada pocos segundos.
+        val loadControl = OverflowLoadControl(
+            minBufferMs = policy.minBufferSeconds * 1000,
+            maxBufferMs = policy.maxBufferSeconds * 1000,
+            bufferForPlaybackMs = policy.bufferForPlaybackMs,
+            bufferForPlaybackAfterRebufferMs = policy.bufferForPlaybackAfterRebufferMs,
+            targetBufferBytes = policy.targetBufferBytes,
+            backBufferMs = policy.backBufferMs,
+            hardCapBytes = OverflowLoadControl.hardCapFor(policy.targetBufferBytes),
+        )
 
         return ExoPlayer.Builder(context, renderersFactory)
             .setTrackSelector(trackSelector)
@@ -246,6 +244,10 @@ class AudioOutputSwitch(
 ) {
     @Volatile
     var pcmOnly: Boolean = pcmOnly
+
+    /** Retardo del audio respecto a la imagen; se puede cambiar en marcha. */
+    @Volatile
+    var delayMs: Int = 0
 }
 
 @OptIn(UnstableApi::class)
@@ -253,6 +255,15 @@ private class SwitchableAudioSink(
     sink: AudioSink,
     private val output: AudioOutputSwitch,
 ) : androidx.media3.exoplayer.audio.ForwardingAudioSink(sink) {
+
+    /**
+     * El vídeo sigue el reloj del audio: adelantar lo que dice el reloj hace que la imagen vaya por delante, o sea, que
+     * el audio suene más tarde. Vale también con Dolby/DTS directo, donde no se pueden tocar las muestras.
+     */
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        val position = super.getCurrentPositionUs(sourceEnded)
+        return if (position == AudioSink.CURRENT_POSITION_NOT_SET) position else position + output.delayMs * 1_000L
+    }
 
     override fun supportsFormat(format: Format): Boolean = getFormatSupport(format) != AudioSink.SINK_FORMAT_UNSUPPORTED
 

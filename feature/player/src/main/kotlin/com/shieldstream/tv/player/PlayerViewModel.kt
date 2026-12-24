@@ -56,9 +56,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 sealed interface PlayerUiState {
@@ -136,6 +138,45 @@ class PlayerViewModel @Inject constructor(
     private val progressKey: String? = playbackSnapshot?.progressKey
 
     private var segments: SkipSegments = SkipSegments.NONE
+    private var databaseSegments: SkipSegments = SkipSegments.NONE
+    private var chapterSegments: SkipSegments = SkipSegments.NONE
+    private var chaptersJob: Job? = null
+    private val _chapters = MutableStateFlow<List<com.shieldstream.tv.media.mkv.MediaChapter>>(emptyList())
+
+    /** Capítulos del propio archivo (vacío si no trae). */
+    val chapters: StateFlow<List<com.shieldstream.tv.media.mkv.MediaChapter>> = _chapters.asStateFlow()
+
+    private fun loadChapters(url: String) {
+        chaptersJob?.cancel()
+        _chapters.value = emptyList()
+        chapterSegments = SkipSegments.NONE
+        segments = databaseSegments
+        chaptersJob = viewModelScope.launch {
+            // Sin competir con el arranque del vídeo por la conexión.
+            delay(CHAPTERS_DELAY_MS)
+            val found = ChapterReader.read(media3Factory.dataSourceFactory, url)
+            _chapters.value = found
+            if (mediaSnapshot?.type == com.shieldstream.tv.model.MediaType.TV) {
+                chapterSegments = ChapterSegments.from(found)
+                segments = ChapterSegments.merge(databaseSegments, chapterSegments)
+            }
+            Log.i("PlayerVM", "Capítulos: ${found.size} intro=${chapterSegments.intro != null} créditos=${chapterSegments.outro != null}")
+        }
+    }
+
+    /** Retardo del audio (ms) respecto a la imagen: vale para todo lo que se vea, porque depende de la tele y el amplificador. */
+    val audioDelayMs: StateFlow<Int> = settings.extras.map { it.audioDelayMs }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, settings.currentExtras.audioDelayMs)
+
+    /** [steps] pasos de 25 ms; null lo pone a cero. */
+    fun shiftAudioDelay(steps: Int?) {
+        viewModelScope.launch {
+            settings.updateExtras {
+                it.copy(audioDelayMs = if (steps == null) 0 else it.audioDelayMs + steps * com.shieldstream.tv.model.ExtraPrefs.AUDIO_DELAY_STEP_MS)
+            }
+            audioOutput.delayMs = settings.currentExtras.audioDelayMs
+        }
+    }
     private var segmentsJob: Job? = null
     private val autoSkipped = mutableSetOf<String>()
     private var prefetched = false
@@ -256,6 +297,7 @@ class PlayerViewModel @Inject constructor(
         private set
 
     private var started = false
+    private var thumbnailsTurnedOff = false
     private var playbackVisible = true
     private var playerGeneration = 0L
     private var playerCreationJob: Job? = null
@@ -267,6 +309,11 @@ class PlayerViewModel @Inject constructor(
     private var resumePositionMs = 0L
 
     private var playbackRetries = 0
+
+    /** Por dónde seguir con un enlace del debrid recién renovado (null = no es una renovación). */
+    private var renewedLinkPositionMs: Long? = null
+    private var lastLinkRenewalMs = -LINK_RENEWAL_GAP_MS
+    private var openedExternally = false
     private var rememberedTracksApplied = false
     private var castilianAudioChecked = false
     /** Con velocidad != 1x se fuerza PCM (sin passthrough) para que ExoPlayer pueda aplicarla. */
@@ -329,8 +376,25 @@ class PlayerViewModel @Inject constructor(
             _uiState.value = PlayerUiState.Error(texts.get(StringsR.string.player_no_source_selected))
             return
         }
+        if (ThumbnailGuard(media3Factory.context).consumeCrash()) {
+            Log.w("PlayerVM", "La app se cerró con las miniaturas abiertas: se pasa a saltos de 10 s")
+            thumbnailsTurnedOff = true
+            viewModelScope.launch { settings.setSeekThumbnails(false) }
+        }
+        restoreFromPreviousEpisode()
         loadSegments()
         playFrom(0)
+    }
+
+    /** Al pasar solo de capítulo se mantienen la velocidad y el temporizador (antes se perdía justo al dormirse). */
+    private fun restoreFromPreviousEpisode() {
+        val carry = holder.consumeCarryOver() ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - carry.createdAtMs > CARRY_VALID_MS) return
+        if (carry.speed in PLAYBACK_SPEEDS) _playbackSpeed.value = carry.speed
+        val minutes = carry.sleepMinutes ?: return
+        val left = (carry.sleepAtMs ?: return) - now
+        sleepTimerControl.resume(minutes, left.coerceAtLeast(1_000L))
     }
 
     private fun loadSegments() {
@@ -339,7 +403,8 @@ class PlayerViewModel @Inject constructor(
         val season = m.season ?: return
         val episode = m.episode ?: return
         viewModelScope.launch {
-            segments = skipSegmentsRepository.episode(imdb, season, episode)
+            databaseSegments = skipSegmentsRepository.episode(imdb, season, episode)
+            segments = ChapterSegments.merge(databaseSegments, chapterSegments)
             autoSkipped.clear()
         }
     }
@@ -374,12 +439,21 @@ class PlayerViewModel @Inject constructor(
         if (mediaSnapshot?.type == com.shieldstream.tv.model.MediaType.TV && !source.id.startsWith("LOCAL:")) {
             trackMemoryKey?.let { trackMemory.saveSource(it, com.shieldstream.tv.model.SourceMemory.signature(source)) }
         }
-        val resumeAt = savedResumePosition()
-        trackSelectionToRestore = null // Es otra fuente: las pistas de la anterior no aplican.
+        val renewedAt = renewedLinkPositionMs
+        renewedLinkPositionMs = null
+        val resumeAt = renewedAt ?: savedResumePosition()
+        // Por si se sale a Inicio antes de que arranque el vídeo: al volver empezaba desde el principio.
+        resumePositionMs = resumeAt
+        if (renewedAt == null) trackSelectionToRestore = null // Es otra fuente: las pistas de la anterior no aplican.
         launchPlayer(event.url, startPositionMs = resumeAt)
+        loadChapters(event.url)
         if (resumeAt > 0) _notice.value = texts.get(StringsR.string.player_resume_from, formatTime(resumeAt))
         // Si no es la primera de la cola es que alguna falló: se dice a cuál se ha pasado (calidad, HDR, idioma).
         if (event.index > 0) _notice.value = texts.get(StringsR.string.player_switched_source, describeSource(source))
+        if (thumbnailsTurnedOff) {
+            thumbnailsTurnedOff = false
+            _notice.value = texts.get(StringsR.string.player_thumbnails_turned_off)
+        }
         _uiState.value = PlayerUiState.Playing
         startProgressSaver()
         startSegmentsWatcher()
@@ -521,7 +595,9 @@ class PlayerViewModel @Inject constructor(
     private fun savedResumePosition(): Long {
         if (playbackSnapshot?.fromStart == true) return 0L
         val key = progressKey ?: return 0L
-        return watchProgress.get(key)?.takeIf { it.isResumable }?.positionMs ?: 0L
+        val saved = watchProgress.get(key)?.takeIf { it.isResumable }?.positionMs ?: return 0L
+        // Unos segundos antes, para pillar el hilo (Ajustes → Retroceder al reanudar).
+        return (saved - settings.currentExtras.resumeRewindSeconds * 1_000L).coerceAtLeast(0L)
     }
 
     private fun startSegmentsWatcher() {
@@ -655,6 +731,20 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    private fun renewLink(player: ExoPlayer) {
+        Log.i("PlayerVM", "Enlace caducado: se pide otro de la misma fuente")
+        lastLinkRenewalMs = android.os.SystemClock.elapsedRealtime()
+        renewedLinkPositionMs = player.currentPosition
+        trackSelectionToRestore = player.trackSelectionParameters
+        _notice.value = texts.get(StringsR.string.player_reconnecting)
+        viewModelScope.launch {
+            player.release()
+            if (_player.value === player) _player.value = null
+            resolvedUrl = null
+            playFrom(sourceFailover.queueIndex)
+        }
+    }
+
     fun playNextNow() {
         if (sleepTimerControl.endsWithEpisode) {
             sleepTimerControl.finish()
@@ -663,11 +753,29 @@ class PlayerViewModel @Inject constructor(
         val next = nextSnapshot ?: return
         if (wentNext) return
         wentNext = true
+        val now = android.os.SystemClock.elapsedRealtime()
+        holder.carryToNext(
+            SelectedContentHolder.CarryOver(
+                speed = _playbackSpeed.value,
+                sleepMinutes = (sleepTimerControl.timer.value as? SleepTimer.Minutes)?.minutes,
+                sleepAtMs = sleepTimerControl.remainingMs?.let { now + it },
+                createdAtMs = now,
+            ),
+        )
         markCurrentFinished()
         scrobble(ScrobbleAction.STOP, fraction = 1f)
         holder.requestNext(next)
         _nextUp.value = NextUpUiState.Hidden
         _goNext.tryEmit(Unit)
+    }
+
+    /** Terminado y sin nada detrás: se vuelve a la ficha en vez de quedarse en la última imagen, dejando puntuar antes. */
+    private fun leaveAtTheEnd(player: ExoPlayer) {
+        viewModelScope.launch {
+            withTimeoutOrNull(RATING_WAIT_MS) { _ratingPrompt.first { it is RatingPromptState.Hidden } }
+            // Si mientras tanto se ha vuelto atrás para ver algo otra vez, se queda.
+            if (_player.value === player && player.playbackState == Player.STATE_ENDED) _goNext.tryEmit(Unit)
+        }
     }
 
     // --- Puntuar en Trakt al terminar -----------------------------------------------------------------------
@@ -688,7 +796,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun updateRatingPrompt(position: Long, duration: Long) {
-        if (ratingPromptChecked || duration <= MIN_EPISODE_MS) return
+        if (ratingPromptChecked || duration <= MIN_EPISODE_MS || !settings.currentExtras.askRating) return
         // Desde los créditos (si están marcados en la segunda mitad) o los últimos minutos.
         val outro = segments.outro?.startMs?.takeIf { it in (duration / 2) until duration }
         val from = outro ?: (duration - maxOf(duration * 4 / 100, RATING_FALLBACK_MS))
@@ -768,7 +876,10 @@ class PlayerViewModel @Inject constructor(
      */
     /** Ya se ha abierto: que no se vuelva a abrir si la pantalla se recrea. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    fun externalPlaybackLaunched() = _openExternally.resetReplayCache()
+    fun externalPlaybackLaunched() {
+        openedExternally = true
+        _openExternally.resetReplayCache()
+    }
 
     fun onExternalPlaybackResult(positionMs: Long?, durationMs: Long?, completed: Boolean) {
         val key = progressKey ?: return
@@ -811,7 +922,11 @@ class PlayerViewModel @Inject constructor(
         playerCreationJob = null
         earlyPreparationPending = null
         saveProgress()
-        scrobble(ScrobbleAction.PAUSE)
+        // Con Inicio en los créditos ya está vista: una pausa tan al final Trakt la rechaza y no se enteraba.
+        val finished = _player.value?.let {
+            it.duration > 0 && it.currentPosition.toFloat() / it.duration >= com.shieldstream.tv.model.WatchProgress.WATCHED_FRACTION
+        } == true
+        scrobble(if (finished) ScrobbleAction.STOP else ScrobbleAction.PAUSE)
         _player.value?.let { p ->
             resumePositionMs = p.currentPosition
             trackSelectionToRestore = p.trackSelectionParameters
@@ -824,6 +939,8 @@ class PlayerViewModel @Inject constructor(
     fun onStart() {
         playbackVisible = true
         if (_player.value != null || playerCreationJob?.isActive == true) return
+        // De vuelta de VLC o MX Player: se cierra y se guarda por dónde iba, no se abre otra vez.
+        if (openedExternally) return
         val url = resolvedUrl ?: return
         launchPlayer(url, resumePositionMs)
     }
@@ -868,7 +985,7 @@ class PlayerViewModel @Inject constructor(
             forcePcmAudio,
             preferSoftwareDecoder = softwareAudioDecoding.value || softwareAudioFallback,
             voiceGain = VoiceBoostAudioProcessor.gainFor(voiceBoost.value),
-        )
+        ).apply { delayMs = settings.currentExtras.audioDelayMs }
         val player = media3Factory.createPlayer(policy, audioOutput)
         // El reproductor ya nace con su sesión de audio: onAudioSessionIdChanged solo avisa si cambia después.
         applyEqualizer(player.audioSessionId)
@@ -952,8 +1069,10 @@ class PlayerViewModel @Inject constructor(
                         scrobble(ScrobbleAction.STOP, fraction = 1f)
                         if (sleepTimerControl.endsWithEpisode) {
                             sleepTimerControl.finish()
-                        } else if (!nextUpDismissed && autoNext.value) {
+                        } else if (!nextUpDismissed && autoNext.value && nextSnapshot != null) {
                             playNextNow()
+                        } else {
+                            leaveAtTheEnd(player)
                         }
                     }
                 }
@@ -985,10 +1104,29 @@ class PlayerViewModel @Inject constructor(
                             return
                         }
                     }
-                    if (playbackRetries < 1) {
+                    // Los enlaces del debrid caducan: tras horas en pausa o en segundo plano se pide otro y se sigue.
+                    if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && sourceFailover.everPlayed &&
+                        android.os.SystemClock.elapsedRealtime() - lastLinkRenewalMs > LINK_RENEWAL_GAP_MS
+                    ) {
+                        renewLink(player)
+                        return
+                    }
+                    // Un corte de red a mitad de vídeo: se insiste unos segundos antes de rendirse.
+                    val networkCut = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                        error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                    if (playbackRetries < if (networkCut) MAX_NETWORK_RETRIES else 1) {
+                        val wait = NETWORK_RETRY_MS * playbackRetries
                         playbackRetries++
-                        player.prepare()
-                        player.playWhenReady = !spanishOnly || sourceFailover.spanishChecked
+                        if (wait == 0L) {
+                            player.prepare()
+                            player.playWhenReady = !spanishOnly || sourceFailover.spanishChecked
+                        } else {
+                            _notice.value = texts.get(StringsR.string.player_reconnecting)
+                            viewModelScope.launch {
+                                delay(wait)
+                                if (_player.value === player && player.playerError != null) player.prepare()
+                            }
+                        }
                     } else {
                         sourceFailed(texts.get(StringsR.string.player_playback_stopped, error.errorCodeName))
                     }
@@ -1112,7 +1250,13 @@ class PlayerViewModel @Inject constructor(
         const val RATING_FALLBACK_MS = 4 * 60_000L
         const val DEFAULT_RATING = 8
         const val RATING_THANKS_MS = 2_500L
+        const val RATING_WAIT_MS = 60_000L
+        const val MAX_NETWORK_RETRIES = 4
+        const val NETWORK_RETRY_MS = 3_000L
+        const val LINK_RENEWAL_GAP_MS = 5 * 60_000L
         val PLAYBACK_SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
+        const val CHAPTERS_DELAY_MS = 2_500L
+        const val CARRY_VALID_MS = 3 * 60_000L
         const val AUDIO_SWITCH_GAP_MS = 120L
         const val STARTUP_TRACE_TAG = "StartupTrace"
         const val NEXT_UP_COUNTDOWN_MS = 10_000L

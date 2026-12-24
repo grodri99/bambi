@@ -1,5 +1,7 @@
 package com.shieldstream.tv.settings.profiles
 
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -144,7 +146,7 @@ internal fun ProfileIconPicker(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B0C10))
+            .background(AppColors.Background)
             .throttleVerticalRepeat(),
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -343,7 +345,7 @@ private fun PhotoUploadDialog(profileId: String, onUploaded: (String) -> Unit, o
             Box(
                 Modifier
                     .size(300.dp)
-                    .background(Color.White, RoundedCornerShape(18.dp))
+                    .background(Color.White, AppShapes.Card)
                     .padding(18.dp),
                 contentAlignment = Alignment.Center,
             ) {

@@ -43,19 +43,29 @@ internal class SleepTimerController(
         set(next)
     }
 
-    private fun set(timer: SleepTimer) {
+    /** Milisegundos que quedan de la cuenta atrás, para seguirla en el capítulo siguiente. */
+    var remainingMs: Long? = null
+        private set
+
+    /** Sigue una cuenta atrás empezada en el capítulo anterior. */
+    fun resume(minutes: Int, remainingMs: Long) = set(SleepTimer.Minutes(minutes), remainingMs)
+
+    private fun set(timer: SleepTimer, left: Long? = null) {
         cancel()
         _timer.value = timer
         when (timer) {
             SleepTimer.Off, SleepTimer.EndOfEpisode -> _remainingMinutes.value = null
             is SleepTimer.Minutes -> {
-                _remainingMinutes.value = timer.minutes
+                val total = left ?: (timer.minutes * 60_000L)
+                _remainingMinutes.value = ((total + 59_999L) / 60_000L).toInt()
+                remainingMs = total
                 job = scope.launch {
-                    var remaining = timer.minutes * 60_000L
+                    var remaining = total
                     while (isActive && remaining > 0) {
                         val step = minOf(remaining, 5_000L)
                         delay(step)
                         remaining -= step
+                        remainingMs = remaining
                         val minutesLeft = ((remaining + 59_999L) / 60_000L).toInt()
                         if (minutesLeft != _remainingMinutes.value) {
                             _remainingMinutes.value = minutesLeft
@@ -85,5 +95,6 @@ internal class SleepTimerController(
     fun cancel() {
         job?.cancel()
         job = null
+        remainingMs = null
     }
 }

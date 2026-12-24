@@ -67,10 +67,11 @@ internal class StreamSearch(
             "movie" to imdbId.orEmpty()
         }
         val done = LinkedHashMap<SourceProvider, Result<List<StreamSource>>>()
+        val partial = HashMap<SourceProvider, List<StreamSource>>() // Lo que ya ha dado un buscador que aún no ha acabado.
         val lock = Mutex()
         fun snapshot(): StreamResults {
             val sources = providers.flatMap { p ->
-                done[p]?.getOrNull().orEmpty().map {
+                (done[p]?.getOrNull() ?: partial[p].takeIf { p !in done }).orEmpty().map {
                     // Castellano (por sitio) y addons de Stremio (por addon) traen su propia sección.
                     val ownSection = (p == SourceProvider.CASTELLANO || p == SourceProvider.AIOSTREAMS) && it.provider.isNotBlank()
                     val section = if (ownSection) it.provider else texts.get(p.sectionResource)
@@ -96,7 +97,14 @@ internal class StreamSearch(
             providers.map { p ->
                 launch {
                     val r = try {
-                        Result.success(withTimeout(PROVIDER_TIMEOUT_MS) { providerStreams(p, item, type, streamId) })
+                        Result.success(withTimeout(PROVIDER_TIMEOUT_MS) {
+                            providerStreams(p, item, type, streamId) { list ->
+                                lock.withLock {
+                                    partial[p] = list
+                                    send(snapshot())
+                                }
+                            }
+                        })
                     } catch (e: TimeoutCancellationException) {
                         Result.failure(e)
                     } catch (e: CancellationException) {
@@ -125,12 +133,20 @@ internal class StreamSearch(
         }
     }
 
-    private suspend fun providerStreams(p: SourceProvider, item: CatalogItem, type: String, streamId: String): List<StreamSource> =
+    private suspend fun providerStreams(
+        p: SourceProvider,
+        item: CatalogItem,
+        type: String,
+        streamId: String,
+        onPartial: suspend (List<StreamSource>) -> Unit,
+    ): List<StreamSource> =
         when (p) {
             SourceProvider.CASTELLANO -> castellano.streams(item, type, streamId)
-            SourceProvider.AIOSTREAMS -> addons.userAddons(item, type, streamId).let { list ->
+            SourceProvider.AIOSTREAMS -> {
                 // Sin servicio debrid solo se pueden reproducir los enlaces directos; los torrents sueltos fallarían.
-                if (settings.addonsOnlySources.first() && !hasDebridKey()) list.filter { it.resolveUrl != null } else list
+                val onlyDirect = settings.addonsOnlySources.first() && !hasDebridKey()
+                fun usable(list: List<StreamSource>) = if (onlyDirect) list.filter { it.resolveUrl != null } else list
+                usable(addons.userAddons(item, type, streamId) { onPartial(usable(it)) })
             }
             SourceProvider.THEPIRATEBAY, SourceProvider.KNABEN, SourceProvider.NYAA -> scrapers.streams(p, item, streamId)
             SourceProvider.COMET -> addons.comet(item, type, streamId)

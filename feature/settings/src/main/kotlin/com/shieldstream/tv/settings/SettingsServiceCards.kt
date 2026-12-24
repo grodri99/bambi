@@ -1,5 +1,7 @@
 package com.shieldstream.tv.settings
 
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.strings.keyNameResource
@@ -122,6 +124,7 @@ private fun ServiceLogo(service: ApiService) {
         ApiService.TMDB -> "TM" to Color(0xFF01B4E4)
         ApiService.OPENSUBTITLES -> "OS" to Color(0xFF3A8DDE)
         ApiService.SUBDL -> "SD" to Color(0xFFF08A24)
+        ApiService.MDBLIST -> "MD" to Color(0xFF4C8DF6)
         ApiService.AIOSTREAMS -> "+" to Color(0xFF8E5CF7)
     }
     Box(
@@ -301,8 +304,8 @@ internal fun KeyEditorDialog(
         Column(
             Modifier
                 .width(if (editor.service == ApiService.ALLDEBRID) 1040.dp else 720.dp)
-                .background(Color(0xFF1B1D29), RoundedCornerShape(20.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(20.dp))
+                .background(AppColors.Surface, AppShapes.Dialog)
+                .border(1.dp, Color.White.copy(alpha = 0.1f), AppShapes.Dialog)
                 .padding(36.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -369,11 +372,11 @@ internal fun KeyEditorDialog(
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF101119), RoundedCornerShape(10.dp))
+                            .background(AppColors.Inset, AppShapes.Field)
                             .border(
                                 width = if (fieldFocused) 2.dp else 1.dp,
                                 color = if (fieldFocused) Color.White else Color.White.copy(alpha = 0.2f),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = AppShapes.Field,
                             )
                             .padding(horizontal = 18.dp, vertical = 16.dp),
                     ) {

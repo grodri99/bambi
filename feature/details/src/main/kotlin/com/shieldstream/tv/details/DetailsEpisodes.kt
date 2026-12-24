@@ -1,5 +1,8 @@
 package com.shieldstream.tv.details
 
+import com.shieldstream.tv.ui.theme.glassRim
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -186,6 +189,7 @@ internal fun SeasonsAndEpisodes(
                             progress = state.progressOf(ep),
                             selected = ep == state.selectedEpisode,
                             loading = ep == state.selectedEpisode && state.pendingPlay,
+                            hideSpoilers = state.hideSpoilers,
                             enabled = interactive,
                             onClick = { onEpisode(ep) },
                             onLongClick = { onEpisodeLongPress(ep) },
@@ -237,6 +241,7 @@ private fun EpisodeCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onFocused: () -> Unit = {},
+    hideSpoilers: Boolean = false,
     restoreFocus: Boolean = false,
     onFocusRestored: () -> Unit = {},
 ) {
@@ -251,7 +256,7 @@ private fun EpisodeCard(
         }
     }
     val scale by animateFloatAsState(if (focused) 1.06f else 1f, label = "episodeScale")
-    val shape = RoundedCornerShape(6.dp)
+    val shape = AppShapes.Image
     Column(
         Modifier
             .width(200.dp)
@@ -266,15 +271,25 @@ private fun EpisodeCard(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .clip(shape)
-                .background(Color(0xFF232327))
-                .then(if (focused) Modifier.border(2.dp, Color.White, shape) else Modifier)
+                .background(AppColors.Placeholder)
+                .then(if (focused) Modifier.border(2.dp, Color.White, shape) else Modifier.glassRim(shape))
                 .focusRequester(requester)
                 .onFocusChanged { focused = it.isFocused }
                 .then(if (enabled) Modifier.tvClickable(onLongClick = onLongClick, onClick = onClick) else Modifier.tvClickable(enabled = false) {}),
         ) {
             if (episode.stillUrl != null) {
+                val spoiler = hideSpoilers && progress?.isWatched != true && (progress?.fraction ?: 0f) < 0.01f
+                val context = androidx.compose.ui.platform.LocalContext.current
                 AsyncImage(
-                    model = episode.stillUrl,
+                    // Una miniatura diminuta ampliada: se ve borrosa en cualquier Android (Modifier.blur es de API 31).
+                    model = if (spoiler) {
+                        remember(episode.stillUrl) {
+                            coil.request.ImageRequest.Builder(context).data(episode.stillUrl).size(SPOILER_PIXELS).allowHardware(false)
+                                .precision(coil.size.Precision.EXACT).memoryCacheKey("spoiler:${episode.stillUrl}").build()
+                        }
+                    } else {
+                        episode.stillUrl
+                    },
                     contentDescription = episode.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -337,8 +352,26 @@ private fun EpisodeCard(
                 releaseDate.ifBlank { null },
             ).joinToString(" · ")
         }
-        if (metadata.isNotEmpty()) {
-            Text(metadata, color = Grey, style = MaterialTheme.typography.bodySmall)
+        if (metadata.isNotEmpty() || episode.rating != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (metadata.isNotEmpty()) {
+                    Text(metadata, color = Grey, style = MaterialTheme.typography.bodySmall, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                }
+                episode.rating?.let { rating ->
+                    if (metadata.isNotEmpty()) Spacer(Modifier.width(8.dp))
+                    // Los capítulos sobresalientes, en dorado.
+                    val great = rating >= GREAT_EPISODE
+                    Text(
+                        text = "★ " + String.format(Lang.locale, "%.1f", rating),
+                        color = if (great) Color(0xFFFFC94A) else Grey,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (great) FontWeight.Bold else FontWeight.Normal),
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }
+
+private const val SPOILER_PIXELS = 14
+private const val GREAT_EPISODE = 9f

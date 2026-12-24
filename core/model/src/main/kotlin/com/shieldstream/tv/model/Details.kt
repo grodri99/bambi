@@ -20,8 +20,21 @@ data class CatalogDetails(
     val trailerKey: String? = null,
     /** Todos los tráileres por orden de preferencia (el primero es [trailerKey]). */
     val trailerKeys: List<String> = emptyList(),
+    /** De [trailerKeys], los que no están en el idioma de la app. */
+    val foreignTrailerKeys: Set<String> = emptySet(),
     /** Saga a la que pertenece la película, si TMDB la agrupa en una colección. */
     val collection: CollectionRef? = null,
+    /** Edad recomendada: "Todos", "7+", "18+"... */
+    val ageRating: String? = null,
+)
+
+/** Lo que enseña la cabecera de las filas de Inicio además de lo que ya trae el catálogo. */
+data class TitleFacts(
+    /** Edad recomendada: "Todos", "7+", "18+"... */
+    val ageRating: String? = null,
+    /** "2 h 15 min" o "7 temporadas". */
+    val duration: String? = null,
+    val genres: List<String> = emptyList(),
 )
 
 data class Person(
@@ -103,6 +116,12 @@ object Trailers {
             .distinct()
     }
 
+    /** De [keys], los que no están en [language]: esos se abren con subtítulos (#46). */
+    fun foreign(videos: List<VideoInfo>, keys: List<String>, language: String): Set<String> {
+        val own = videos.filter { it.language.normalized() == language.normalized() }.map { it.key }.toSet()
+        return keys.filterNot { it in own }.toSet()
+    }
+
     private enum class SpanishVariant { CASTILIAN, UNKNOWN, LATIN }
 
     private val LATIN_WORDS = Regex("latino|latinoam|latam|subtitulado", RegexOption.IGNORE_CASE)
@@ -134,6 +153,8 @@ data class Episode(
     val stillUrl: String?,
     val runtimeMinutes: Int?,
     val airDate: String? = null,
+    /** Nota media en TMDB (0–10); null si aún no tiene votos. */
+    val rating: Float? = null,
 )
 
 enum class HomeFilter { ALL, MOVIES, TV }

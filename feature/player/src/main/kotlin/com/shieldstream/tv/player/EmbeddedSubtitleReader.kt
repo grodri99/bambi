@@ -18,12 +18,12 @@ import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.avi.AviExtractor
 import androidx.media3.extractor.TrackOutput
-import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.mp4.Mp4Extractor
 import androidx.media3.extractor.text.CueDecoder
 import androidx.media3.extractor.text.CuesWithTiming
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.ts.TsExtractor
+import com.shieldstream.tv.media.mkv.LenientMatroskaExtractor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
@@ -139,7 +139,8 @@ internal class Media3EmbeddedReferenceReader(
         val dataSource = CountingDataSource(dataSourceFactory.createDataSource())
         val parserFactory = DefaultSubtitleParserFactory()
         val extractors = listOf(
-            MatroskaExtractor(parserFactory),
+            // El mismo lector tolerante que el reproductor: con el estricto, los MKV raros se veían pero no se sincronizaban.
+            LenientMatroskaExtractor(parserFactory),
             Mp4Extractor(parserFactory),
             AviExtractor(0, parserFactory),
             TsExtractor(parserFactory),
@@ -170,6 +171,7 @@ internal class Media3EmbeddedReferenceReader(
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
+            Log.w(TAG, "DEMUX_IO ${e.javaClass.simpleName}: ${e.message?.take(120)}")
             failure(ReferenceFailureReason.NETWORK, retryable = true).also { logResult(it) }
         } catch (e: Exception) {
             Log.w(TAG, "Embedded subtitle demux failed: ${e.javaClass.simpleName}: ${e.message}")

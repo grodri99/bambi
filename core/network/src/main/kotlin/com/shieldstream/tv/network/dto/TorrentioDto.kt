@@ -23,6 +23,8 @@ data class TorrentioStreamDto(
 data class TorrentioBehaviorHintsDto(
     val filename: String? = null,
     val bingeGroup: String? = null,
+    /** Tamaño exacto del archivo, si el addon lo dice. */
+    val videoSize: Long? = null,
 )
 
 @Serializable

@@ -71,6 +71,15 @@ class SettingsRepositoryImpl @Inject constructor(
         introAlwaysFlow.value = enabled
     }
 
+    private val skinFlow = MutableStateFlow(com.shieldstream.tv.model.AppSkin.fromName(prefs.getString(KEY_SKIN, null)))
+    override val skin: Flow<com.shieldstream.tv.model.AppSkin> = skinFlow
+    override val currentSkin: com.shieldstream.tv.model.AppSkin get() = skinFlow.value
+
+    override suspend fun setSkin(skin: com.shieldstream.tv.model.AppSkin) {
+        prefs.edit().putString(KEY_SKIN, skin.name).apply()
+        skinFlow.value = skin
+    }
+
     private val softBackdropsFlow = MutableStateFlow(prefs.getBoolean(KEY_SOFT_BACKDROPS, false))
     override val softBackdrops: Flow<Boolean> = softBackdropsFlow
     override val softBackdropsEnabled: Boolean get() = softBackdropsFlow.value
@@ -378,6 +387,34 @@ class SettingsRepositoryImpl @Inject constructor(
         debridFlow.value = service
     }
 
+    private val extrasFlow = MutableStateFlow(
+        com.shieldstream.tv.model.ExtraPrefs().let { d ->
+            com.shieldstream.tv.model.ExtraPrefs(
+                resumeRewindSeconds = prefs.getInt(KEY_RESUME_REWIND, d.resumeRewindSeconds),
+                screensaverMinutes = prefs.getInt(KEY_SCREENSAVER, d.screensaverMinutes),
+                hideSpoilers = prefs.getBoolean(KEY_HIDE_SPOILERS, d.hideSpoilers),
+                backupDebrid = prefs.getString(KEY_BACKUP_DEBRID, null),
+                audioDelayMs = prefs.getInt(KEY_AUDIO_DELAY, d.audioDelayMs),
+                askRating = prefs.getBoolean(KEY_ASK_RATING, d.askRating),
+            ).normalized()
+        },
+    )
+    override val extras: Flow<com.shieldstream.tv.model.ExtraPrefs> = extrasFlow
+    override val currentExtras: com.shieldstream.tv.model.ExtraPrefs get() = extrasFlow.value
+
+    override suspend fun updateExtras(transform: (com.shieldstream.tv.model.ExtraPrefs) -> com.shieldstream.tv.model.ExtraPrefs) {
+        val next = transform(extrasFlow.value).normalized()
+        prefs.edit()
+            .putInt(KEY_RESUME_REWIND, next.resumeRewindSeconds)
+            .putInt(KEY_SCREENSAVER, next.screensaverMinutes)
+            .putBoolean(KEY_HIDE_SPOILERS, next.hideSpoilers)
+            .putString(KEY_BACKUP_DEBRID, next.backupDebrid)
+            .putInt(KEY_AUDIO_DELAY, next.audioDelayMs)
+            .putBoolean(KEY_ASK_RATING, next.askRating)
+            .apply()
+        extrasFlow.value = next
+    }
+
     override val language: AppLanguage get() = Lang.current
 
     override suspend fun setLanguage(language: AppLanguage) {
@@ -416,11 +453,18 @@ class SettingsRepositoryImpl @Inject constructor(
     }
 
     private companion object {
+        const val KEY_RESUME_REWIND = "resume_rewind_seconds"
+        const val KEY_SCREENSAVER = "screensaver_minutes"
+        const val KEY_HIDE_SPOILERS = "hide_spoilers"
+        const val KEY_BACKUP_DEBRID = "backup_debrid"
+        const val KEY_AUDIO_DELAY = "audio_delay_ms"
+        const val KEY_ASK_RATING = "ask_rating"
         const val KEY_PROVIDER = "catalog_provider"
         const val KEY_DEVICE_OPTIMIZATION = "device_optimization"
         const val KEY_BUFFER = "max_buffer_seconds"
         const val KEY_SEEK_THUMBNAILS = "seek_thumbnails"
         const val KEY_LIGHTWEIGHT_UI = "lightweight_ui"
+        const val KEY_SKIN = "app_skin"
         const val KEY_SOFT_BACKDROPS = "soft_backdrops"
         const val KEY_INTRO_ALWAYS = "intro_always"
         const val KEY_HIGH_RES_BACKDROPS = "high_res_backdrops"

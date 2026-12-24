@@ -22,7 +22,13 @@ data class StreamSource(
     val provider: String = "",
     val season: Int? = null,
     val episode: Int? = null,
+    /** Pack de temporada de un buscador que solo dice lo que ocupa entero: [sizeBytes] no es lo del capítulo. */
+    val seasonPack: Boolean = false,
 ) {
+    /** Lo que ocupa más o menos un capítulo de este pack, sabiendo cuántos tiene la temporada; lo demás, igual. */
+    fun withEpisodeSize(seasonEpisodes: Int?): StreamSource =
+        if (seasonPack && seasonEpisodes != null && seasonEpisodes > 1) copy(sizeBytes = sizeBytes / seasonEpisodes) else this
+
     val displayLabel: String
         get() = buildString {
             append(quality.label)

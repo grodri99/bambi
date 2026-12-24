@@ -76,6 +76,7 @@ class ApiKeysRepositoryImpl @Inject constructor(
                 }
                 ApiService.SUBDL -> checkSubDl(key)
                 ApiService.OPENSUBTITLES -> checkOpenSubtitles(key)
+                ApiService.MDBLIST -> checkMdbList(key)
                 ApiService.AIOSTREAMS -> checkAioStreams(key)
                 ApiService.ALLDEBRID -> checkAllDebrid(key)
                 // TorBox se comprueba con su propia API (Bambi ya resuelve con ella), no a través de Torrentio.
@@ -231,6 +232,18 @@ class ApiKeysRepositoryImpl @Inject constructor(
             if (response.code == 401 || response.code == 403) return KeyCheck.Invalid(texts.get(StringsR.string.data_invalid_key))
             if (!response.isSuccessful) return KeyCheck.Invalid(texts.get(StringsR.string.data_opensubtitles_http_error, response.code))
             return KeyCheck.Valid()
+        }
+    }
+
+    private fun checkMdbList(key: String): KeyCheck {
+        // Se prueba con una película de verdad: es justo la consulta que hace la ficha.
+        val item = com.shieldstream.tv.model.CatalogItem("550", "tt0137523", com.shieldstream.tv.model.MediaType.MOVIE, "", "", null, null, null, null)
+        val request = Request.Builder().url(ExternalRatingsParser.mdbListUrl(item, key)).header("User-Agent", "Bambi").build()
+        http.client.newCall(request).execute().use { response ->
+            if (response.code == 401 || response.code == 403) return KeyCheck.Invalid(texts.get(StringsR.string.data_invalid_key))
+            if (!response.isSuccessful) return KeyCheck.Invalid(texts.get(StringsR.string.data_service_http_error, response.code))
+            return if (ExternalRatingsParser.mdbList(response.body?.string().orEmpty()) != null) KeyCheck.Valid()
+            else KeyCheck.Invalid(texts.get(StringsR.string.data_invalid_key))
         }
     }
 

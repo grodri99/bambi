@@ -63,6 +63,19 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
 
+        <!-- Salvapantallas de Bambi para el sistema (Ajustes de la tele → Salvapantallas). -->
+        <service
+            android:name=".ambient.BambiDream"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher"
+            android:label="${appLabel}"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

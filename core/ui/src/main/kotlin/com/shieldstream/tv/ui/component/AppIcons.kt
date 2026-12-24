@@ -39,6 +39,7 @@ object AppIcons {
             "M12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z",
     )
     val Play = icon("play", "M8,5v14l11,-7z")
+    val More = icon("more", "M12,8a2,2 0,1 0,0 -4,2 2,0 0,0 0,4zM12,10a2,2 0,1 0,0 4,2 2,0 0,0 0,-4zM12,16a2,2 0,1 0,0 4,2 2,0 0,0 0,-4z")
     val Pause = icon("pause", "M6,19h4V5H6v14zM14,5v14h4V5h-4z")
     val List = icon(
         "list",

@@ -95,10 +95,6 @@
         <item quantity="one">NUEVO</item>
         <item quantity="other">%1$d NUEVOS</item>
     </plurals>
-    <plurals name="new_episode_count">
-        <item quantity="one">NUEVO EPISODIO</item>
-        <item quantity="other">%1$d EPISODIOS NUEVOS</item>
-    </plurals>
     <string name="featured_new">Recién llegada</string>
     <string name="featured_popular">La más popular</string>
     <string name="featured_series_now">La serie del momento</string>
@@ -143,6 +139,7 @@
     <string name="language_italian">Italiano</string>
     <string name="language_portuguese">Portugués</string>
     <string name="language_german">Alemán</string>
+    <string name="subtitle_appearance_short">Apariencia</string>
     <string name="subtitle_appearance">Apariencia de los subtítulos</string>
     <string name="subtitle_size">Tamaño</string>
     <string name="subtitle_position">Margen inferior</string>

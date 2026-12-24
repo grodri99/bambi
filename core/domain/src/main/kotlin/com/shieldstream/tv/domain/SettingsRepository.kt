@@ -30,6 +30,11 @@ interface SettingsRepository {
     val introAlwaysEnabled: Boolean
     suspend fun setIntroAlways(enabled: Boolean)
 
+    /** Tema visual de toda la app. */
+    val skin: Flow<com.shieldstream.tv.model.AppSkin> get() = kotlinx.coroutines.flow.flowOf(com.shieldstream.tv.model.AppSkin.BAMBI)
+    val currentSkin: com.shieldstream.tv.model.AppSkin get() = com.shieldstream.tv.model.AppSkin.BAMBI
+    suspend fun setSkin(skin: com.shieldstream.tv.model.AppSkin) = Unit
+
     val softBackdrops: Flow<Boolean>
     val softBackdropsEnabled: Boolean
     suspend fun setSoftBackdrops(enabled: Boolean)
@@ -156,6 +161,11 @@ interface SettingsRepository {
 
     /** Servicio debrid en uso (Real-Debrid por defecto). */
     val debridService: Flow<DebridService>
+
+    /** Ajustes sueltos que se guardan juntos. */
+    val extras: Flow<com.shieldstream.tv.model.ExtraPrefs> get() = kotlinx.coroutines.flow.flowOf(com.shieldstream.tv.model.ExtraPrefs())
+    val currentExtras: com.shieldstream.tv.model.ExtraPrefs get() = com.shieldstream.tv.model.ExtraPrefs()
+    suspend fun updateExtras(transform: (com.shieldstream.tv.model.ExtraPrefs) -> com.shieldstream.tv.model.ExtraPrefs) = Unit
     suspend fun setDebridService(service: DebridService)
 
     companion object {

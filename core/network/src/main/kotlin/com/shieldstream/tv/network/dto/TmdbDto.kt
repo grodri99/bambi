@@ -171,6 +171,8 @@ data class TmdbEpisodeDto(
     val name: String = "",
     val overview: String = "",
     val still_path: String? = null,
+    val vote_average: Double = 0.0,
+    val vote_count: Int = 0,
     val runtime: Int? = null,
     val air_date: String? = null,
 )

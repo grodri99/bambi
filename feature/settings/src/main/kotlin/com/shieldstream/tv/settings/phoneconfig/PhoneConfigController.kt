@@ -66,9 +66,11 @@ data class PhonePreferencesDto(
     val experimentalSubtitleSync: Boolean,
     val autoNextEpisode: Boolean,
     val infiniteCatalog: Boolean = false,
+    val skin: String = "BAMBI",
     val addonsOnlySources: Boolean = false,
     val onlyReleased: Boolean = true,
     val autoSoftwareAudio: Boolean = true,
+    val askRating: Boolean = false,
 )
 
 @Serializable
@@ -106,9 +108,11 @@ data class PhoneConfigUpdateDto(
     val autoNextEpisode: Boolean,
     // Null = página antigua que no los envía: se dejan como están.
     val infiniteCatalog: Boolean? = null,
+    val skin: String? = null,
     val addonsOnlySources: Boolean? = null,
     val onlyReleased: Boolean? = null,
     val autoSoftwareAudio: Boolean? = null,
+    val askRating: Boolean? = null,
     val keys: List<PhoneKeyUpdateDto> = emptyList(),
     val addons: List<PhoneAddonUpdateDto> = emptyList(),
     val language: String? = null,
@@ -182,9 +186,11 @@ class PhoneConfigController @Inject constructor(
                 experimentalSubtitleSync = settings.experimentalSubtitleSync.first(),
                 autoNextEpisode = settings.autoNextEpisode.first(),
                 infiniteCatalog = settings.infiniteCatalog.first(),
+                skin = settings.skin.first().name,
                 addonsOnlySources = settings.addonsOnlySources.first(),
                 onlyReleased = settings.onlyReleased.first(),
                 autoSoftwareAudio = settings.autoSoftwareAudio.first(),
+                askRating = settings.currentExtras.askRating,
             ),
             addons = addons.mapIndexed { index, addon ->
                 PhoneAddonDto(
@@ -318,9 +324,11 @@ class PhoneConfigController @Inject constructor(
         settings.setExperimentalSubtitleSync(request.experimentalSubtitleSync)
         settings.setAutoNextEpisode(request.autoNextEpisode)
         request.infiniteCatalog?.let { settings.setInfiniteCatalog(it) }
+        request.skin?.let { settings.setSkin(com.shieldstream.tv.model.AppSkin.fromName(it)) }
         request.addonsOnlySources?.let { settings.setAddonsOnlySources(it) }
         request.onlyReleased?.let { settings.setOnlyReleased(it) }
         request.autoSoftwareAudio?.let { settings.setAutoSoftwareAudio(it) }
+        request.askRating?.let { ask -> settings.updateExtras { it.copy(askRating = ask) } }
         if (setupChanges != null) {
             val (language, audio, subtitles) = setupChanges
             if (language != null) {

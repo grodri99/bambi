@@ -140,6 +140,12 @@
     <string name="settings_castellano_finder">Bambi own finder: Spanish sites (MejorTorrent, Wolfmax4k…) and searches with the Spanish title. Only sources for this title with Castilian Spanish audio. Real-Debrid or AllDebrid.</string>
     <string name="settings_intro_always">Bambi intro every time</string>
     <string name="settings_intro_always_summary">On: plays every time you open Bambi. Off: only when the app starts or when Home and its artwork need reloading (after more than 30 minutes away).</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_skin">App theme</string>
+    <string name="settings_skin_summary">◀ ▶ to change: the whole app updates right away. The accent colour is still your profile\'s.</string>
+    <string name="settings_skin_bambi">Bambi</string>
+    <string name="settings_skin_oled">OLED</string>
+    <string name="settings_skin_glass">Glass</string>
     <string name="settings_soft_backdrops">Soft backgrounds</string>
     <string name="settings_soft_backdrops_summary">Blurs the artwork behind the Home rows so titles stand out.</string>
     <string name="settings_high_res_backdrops">High-resolution backgrounds</string>

@@ -32,7 +32,12 @@ class ProfileRepositoryImpl @Inject constructor(
 ) : ProfileRepository {
 
     private val prefs = context.getSharedPreferences("profiles", Context.MODE_PRIVATE)
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        // Un tema o color que esta versión no conoce no puede tirar la lista de perfiles entera.
+        coerceInputValues = true
+    }
 
     private val _profiles = MutableStateFlow(load())
     override val profiles: StateFlow<List<Profile>> = _profiles.asStateFlow()
@@ -128,10 +133,14 @@ class ProfileRepositoryImpl @Inject constructor(
         val subtitleFont: com.shieldstream.tv.model.SubtitleFont? = null,
         val subtitleEdge: com.shieldstream.tv.model.SubtitleEdge? = null,
         val subtitleScreenEdge: Boolean? = null,
+        val subtitleHdrBrightness: Int? = null,
         val experimentalSubtitleSync: Boolean? = null,
         val matchContentFrameRate: Boolean? = null,
         val theme: ProfileTheme? = null,
         val avatarImage: String? = null,
+        val homeRowOrder: List<String>? = null,
+        val hiddenHomeRows: Set<String>? = null,
+        val kidsMaxAge: Int? = null,
     ) {
         fun toProfile(legacyFirst: Boolean, legacyOnly: Boolean, legacyHidden: Set<String>) = Profile(
             id, name, avatar, traktUser, pinHash, kids,
@@ -149,11 +158,15 @@ class ProfileRepositoryImpl @Inject constructor(
                 font = subtitleFont ?: com.shieldstream.tv.model.SubtitleFont.DEFAULT,
                 edge = subtitleEdge ?: com.shieldstream.tv.model.SubtitleEdge.OUTLINE,
                 screenEdge = subtitleScreenEdge ?: false,
+                hdrBrightnessPercent = subtitleHdrBrightness ?: 100,
             ).normalized(),
             experimentalSubtitleSync = experimentalSubtitleSync ?: true,
             matchContentFrameRate = matchContentFrameRate ?: true,
             theme = theme ?: ProfileTheme.BAMBI,
             avatarImage = avatarImage,
+            homeRowOrder = homeRowOrder.orEmpty(),
+            hiddenHomeRows = hiddenHomeRows.orEmpty(),
+            kidsMaxAge = kidsMaxAge ?: com.shieldstream.tv.model.KidsAge.DEFAULT,
         )
 
         companion object {
@@ -177,10 +190,14 @@ class ProfileRepositoryImpl @Inject constructor(
                 subtitleFont = p.subtitleAppearance.font,
                 subtitleEdge = p.subtitleAppearance.edge,
                 subtitleScreenEdge = p.subtitleAppearance.screenEdge,
+                subtitleHdrBrightness = p.subtitleAppearance.hdrBrightnessPercent,
                 experimentalSubtitleSync = p.experimentalSubtitleSync,
                 matchContentFrameRate = p.matchContentFrameRate,
                 theme = p.theme,
                 avatarImage = p.avatarImage,
+                homeRowOrder = p.homeRowOrder,
+                hiddenHomeRows = p.hiddenHomeRows,
+                kidsMaxAge = p.kidsMaxAge,
             )
         }
     }

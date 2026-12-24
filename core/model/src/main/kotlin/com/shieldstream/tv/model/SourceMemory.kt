@@ -27,10 +27,11 @@ object SourceMemory {
 
     /** 0 si no se parece; el grupo de la release pesa más que la calidad o el buscador. */
     fun score(source: StreamSource, signature: String): Int {
-        val parts = signature.split(SEPARATOR)
+        // Con límite: hay addons con el separador en el nombre («AIOStreams | ElfHosted») y nunca se recordaban.
+        val parts = signature.split(SEPARATOR, limit = 3)
         if (parts.size != 3) return 0
         val (group, quality, provider) = parts
-        val mine = signature(source).split(SEPARATOR)
+        val mine = signature(source).split(SEPARATOR, limit = 3)
         var score = 0
         if (group.isNotBlank() && mine[0] == group) score += 2
         if (mine[1] == quality) score += 1

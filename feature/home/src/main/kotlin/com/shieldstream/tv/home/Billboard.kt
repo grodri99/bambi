@@ -1,5 +1,6 @@
 package com.shieldstream.tv.home
 
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.model.Lang
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
@@ -29,7 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -74,6 +74,7 @@ import com.shieldstream.tv.model.Category
 import com.shieldstream.tv.model.FeaturedBadge
 import com.shieldstream.tv.model.FeaturedItem
 import com.shieldstream.tv.model.MediaType
+import com.shieldstream.tv.ui.component.AgeRatingBadge
 import com.shieldstream.tv.ui.component.AppIcons
 import com.shieldstream.tv.ui.component.ProvidePivotScroll
 import com.shieldstream.tv.ui.component.loopingItems
@@ -85,8 +86,7 @@ import kotlinx.coroutines.delay
 import java.util.Locale
 
 private val UiLocale: Locale get() = Lang.locale
-private val NetflixRed = Color(0xFFE50914)
-private val CardShape = RoundedCornerShape(18.dp)
+private val CardShape: androidx.compose.ui.graphics.Shape get() = AppShapes.Card
 
 /**
  * Portada grande del Inicio: los destacados de la semana. ◀ ▶ cambia de destacado (en bucle) y además
@@ -179,7 +179,7 @@ internal fun FeaturedCarousel(
 @Composable
 private fun FeaturedSlide(featured: FeaturedItem, trailerKey: String?) {
     val item = featured.item
-    Box(Modifier.fillMaxSize().background(Color(0xFF111114))) {
+    Box(Modifier.fillMaxSize().background(AppColors.Placeholder)) {
         AsyncImage(
             model = BackdropUrls.fullScreen(
                 url = item.backdropUrl,
@@ -260,14 +260,7 @@ private fun MetaLine(featured: FeaturedItem) {
         )
         featured.certification?.let { cert ->
             Spacer(Modifier.width(10.dp))
-            Text(
-                text = cert,
-                color = Color.White,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                modifier = Modifier
-                    .background(certificationColor(cert), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 6.dp, vertical = 1.dp),
-            )
+            AgeRatingBadge(cert)
         }
         item.rating?.takeIf { it > 0f }?.let { rating ->
             Spacer(Modifier.width(12.dp))
@@ -282,23 +275,14 @@ private fun MetaLine(featured: FeaturedItem) {
     }
 }
 
-/** Colores de la calificación por edades española: verde TP, amarillo 7/12/13, naranja 16, rojo 18. */
-private fun certificationColor(cert: String): Color = when (cert.removeSuffix("+").toIntOrNull()) {
-    null -> Color(0xFF2E9E4F)
-    in 0..6 -> Color(0xFF2E9E4F)
-    in 7..13 -> Color(0xFFD9A400)
-    in 14..16 -> Color(0xFFE66A00)
-    else -> NetflixRed
-}
-
 @Composable
 private fun BadgeChip(badge: FeaturedBadge, modifier: Modifier = Modifier) {
     val (icon, tint) = badgeIcon(badge)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
+            .background(Color.Black.copy(alpha = 0.65f), AppShapes.Field)
+            .border(1.dp, Color.White.copy(alpha = 0.15f), AppShapes.Field)
             .padding(horizontal = 12.dp, vertical = 7.dp),
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
@@ -417,7 +401,7 @@ private fun CategoryChip(
 ) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.07f else 1f, label = "chipScale")
-    val shape = RoundedCornerShape(10.dp)
+    val shape = AppShapes.Field
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -433,7 +417,7 @@ private fun CategoryChip(
                 brush = if (focused) {
                     Brush.verticalGradient(listOf(Color.White, Color.White))
                 } else {
-                    Brush.verticalGradient(listOf(Color(0xFF2A2C3C), Color(0xFF17181F)))
+                    AppColors.Chip
                 },
             )
             .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.12f), shape)

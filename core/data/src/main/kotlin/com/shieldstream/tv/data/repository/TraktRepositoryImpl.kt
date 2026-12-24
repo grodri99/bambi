@@ -282,7 +282,7 @@ class TraktRepositoryImpl @Inject constructor(
         val lastSync = syncPrefs.getLong("last_$profileId", 0L)
         val previousRemote = syncPrefs.getStringSet("remote_$profileId", null).orEmpty()
         val gone = local.filter { (key, p) ->
-            p.isResumable && key in previousRemote && key !in remotePlayback && key !in incoming && p.updatedAt < lastSync
+            p.isResumable && !p.finishedBefore && key in previousRemote && key !in remotePlayback && key !in incoming && p.updatedAt < lastSync
         }.keys
 
         val remoteList = ArrayList<MyListEntry>()

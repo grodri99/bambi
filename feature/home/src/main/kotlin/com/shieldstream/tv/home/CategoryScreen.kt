@@ -1,5 +1,6 @@
 package com.shieldstream.tv.home
 
+import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.strings.R as StringsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -8,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,7 +42,7 @@ fun CategoryScreen(
 ) {
     LaunchedEffect(category, filter) { viewModel.load(category, filter) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    Box(Modifier.fillMaxSize().background(Color.Black).onBackKey(enabled = true) { onBack() }) {
+    Box(Modifier.fillMaxSize().background(AppColors.Canvas).onBackKey(enabled = true) { onBack() }) {
         when (val s = state) {
             HomeUiState.Loading -> HomeSkeleton()
             is HomeUiState.Error -> HomeError(s.message, onRetry = { viewModel.load(category, filter, force = true) })
@@ -55,6 +55,7 @@ fun CategoryScreen(
                 onBack = onBack,
                 header = category.localizedTitle(),
                 onNearEnd = viewModel::loadMore,
+                loadFacts = viewModel::titleFacts,
             )
         }
     }
@@ -95,6 +96,8 @@ class CategoryViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState.Loading)
     private var loaded: Pair<Category, HomeFilter>? = null
 
+    suspend fun titleFacts(item: CatalogItem) = catalogRepository.titleFacts(item)
+
     /** Catálogo infinito: al acercarse al final de [rowId] se pide su tanda siguiente. */
     fun loadMore(rowId: String) {
         if (!infiniteCatalog.value) return
@@ -127,7 +130,13 @@ class CategoryViewModel @Inject constructor(
                         HomeUiState.Content(rows)
                     }
                 }
-                .onFailure { _uiState.value = HomeUiState.Error(it.message ?: texts.get(StringsR.string.home_category_load_error, texts.categoryTitle(category))) }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    _uiState.value = HomeUiState.Error(
+                        if (it is java.io.IOException) texts.get(StringsR.string.home_couldn_t_load_the_catalog_check_your)
+                        else texts.get(StringsR.string.home_category_load_error, texts.categoryTitle(category)),
+                    )
+                }
         }
     }
 }

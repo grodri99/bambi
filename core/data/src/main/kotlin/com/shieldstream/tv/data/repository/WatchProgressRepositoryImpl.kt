@@ -54,11 +54,13 @@ class WatchProgressRepositoryImpl @Inject constructor(
 
     override fun save(key: String, positionMs: Long, durationMs: Long, sourceId: String?) {
         if (durationMs <= 0) return
+        val previous = get(key)
         val entry = WatchProgress(
             positionMs = positionMs.coerceIn(0L, durationMs),
             durationMs = durationMs,
             updatedAt = System.currentTimeMillis(),
-            sourceId = sourceId ?: get(key)?.sourceId,
+            sourceId = sourceId ?: previous?.sourceId,
+            finishedBefore = previous?.isWatched == true,
         )
         store.prefs.edit().putString(key, encode(entry)).apply()
         _progress.update { it + (key to entry) }
@@ -66,8 +68,15 @@ class WatchProgressRepositoryImpl @Inject constructor(
 
     override fun clear(key: String) {
         val current = store
-        current.prefs.edit().remove(key).apply()
-        _progress.update { it - key }
+        // Quitar de Seguir viendo algo que se estaba viendo por segunda vez: vuelve a quedar como visto, sin más.
+        val finished = get(key)?.takeIf { it.finishedBefore }?.let { it.copy(positionMs = it.durationMs, finishedBefore = false) }
+        if (finished != null) {
+            current.prefs.edit().putString(key, encode(finished)).apply()
+            _progress.update { it + (key to finished) }
+        } else {
+            current.prefs.edit().remove(key).apply()
+            _progress.update { it - key }
+        }
         _cleared.tryEmit(WatchProgressClear(current.profileId, key))
     }
 
@@ -75,7 +84,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
         if (entries.isEmpty()) return
         val local = _progress.value
         val merged = entries.mapValues { (key, value) ->
-            value.copy(sourceId = local[key]?.sourceId)
+            value.copy(sourceId = local[key]?.sourceId, finishedBefore = local[key]?.isWatched == true)
         }
         val editor = store.prefs.edit()
         merged.forEach { (key, value) -> editor.putString(key, encode(value)) }
@@ -110,19 +119,23 @@ class WatchProgressRepositoryImpl @Inject constructor(
             }.toMap()
 
         private fun encode(p: WatchProgress) = buildString {
+            if (p.finishedBefore) append(FINISHED_MARK)
             append(p.positionMs).append('|').append(p.durationMs).append('|').append(p.updatedAt)
             p.sourceId?.let { append('|').append(it) }
         }
 
         private fun decode(raw: String): WatchProgress? {
-            val parts = raw.split('|', limit = 4)
+            val parts = raw.removePrefix(FINISHED_MARK).split('|', limit = 4)
             if (parts.size !in 3..4) return null
             return WatchProgress(
                 positionMs = parts[0].toLongOrNull() ?: return null,
                 durationMs = parts[1].toLongOrNull() ?: return null,
                 updatedAt = parts[2].toLongOrNull() ?: return null,
                 sourceId = parts.getOrNull(3)?.takeIf { it.isNotEmpty() },
+                finishedBefore = raw.startsWith(FINISHED_MARK),
             )
         }
+
+        private const val FINISHED_MARK = "w"
     }
 }

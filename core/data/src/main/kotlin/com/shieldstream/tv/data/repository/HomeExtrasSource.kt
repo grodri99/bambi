@@ -11,17 +11,17 @@ import com.shieldstream.tv.model.FeaturedBadge
 import com.shieldstream.tv.model.FeaturedItem
 import com.shieldstream.tv.model.HomeFilter
 import com.shieldstream.tv.model.MediaType
+import com.shieldstream.tv.model.TitleFacts
 import com.shieldstream.tv.network.api.TmdbApi
 import com.shieldstream.tv.data.security.TokenStore
-import com.shieldstream.tv.network.dto.TmdbContentRatingsDto
 import com.shieldstream.tv.network.dto.TmdbImagesDto
-import com.shieldstream.tv.network.dto.TmdbReleaseDatesDto
 import com.shieldstream.tv.network.dto.TmdbSearchResultDto
 import com.shieldstream.tv.network.dto.TmdbVideoDto
 import com.shieldstream.tv.network.dto.TmdbVideosDto
 import com.shieldstream.tv.model.Trailers
 import com.shieldstream.tv.model.VideoInfo
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -41,6 +41,7 @@ class HomeExtrasSource @Inject constructor(
     private val texts: Texts,
 ) {
     private val key: String get() = store.tmdbKey.orEmpty()
+    private val ageRatings = AgeRatings(texts)
     private val prefs = context.getSharedPreferences("featured", Context.MODE_PRIVATE)
     private val keywordIds = ConcurrentHashMap<String, Int>()
 
@@ -61,11 +62,11 @@ class HomeExtrasSource @Inject constructor(
         }
     }
 
-    suspend fun kidsFeatured(filter: HomeFilter): List<FeaturedItem> = coroutineScope {
+    suspend fun kidsFeatured(filter: HomeFilter, maxAge: Int = com.shieldstream.tv.model.KidsAge.DEFAULT): List<FeaturedItem> = coroutineScope {
         val movieParams = mapOf(
             "with_genres" to "16|10751",
             "certification_country" to "US",
-            "certification.lte" to "PG",
+            "certification.lte" to com.shieldstream.tv.model.KidsAge.usCertification(maxAge),
             "include_adult" to "false",
         )
         val tvParams = mapOf("with_genres" to "10762", "include_adult" to "false")
@@ -176,7 +177,7 @@ class HomeExtrasSource @Inject constructor(
             logoUrl = pickLogo(d.images),
             genre = d.genres.firstOrNull()?.name,
             durationText = d.runtime?.takeIf { it > 0 }?.let { formatRuntime(it) },
-            certification = movieCertification(d.release_dates),
+            certification = ageRatings.movie(d.release_dates),
             trailerKey = trailerKey(d.videos),
         )
     }
@@ -200,11 +201,55 @@ class HomeExtrasSource @Inject constructor(
             ),
             badge = pick.badge,
             logoUrl = pickLogo(d.images),
-            genre = d.genres.firstOrNull()?.name,
-            durationText = seasons.takeIf { it > 0 }?.let { if (it == 1) texts.get(StringsR.string.data_1_season) else texts.get(StringsR.string.data_season_count, it) },
-            certification = tvCertification(d.content_ratings),
+            genre = d.genres.firstOrNull()?.name?.let(::tvGenreName),
+            durationText = seasonsText(seasons),
+            certification = ageRatings.tv(d.content_ratings),
             trailerKey = trailerKey(d.videos),
         )
+    }
+
+    private fun seasonsText(count: Int): String? = when {
+        count <= 0 -> null
+        count == 1 -> texts.get(StringsR.string.data_1_season)
+        else -> texts.get(StringsR.string.data_season_count, count)
+    }
+
+    // =====================================================================================
+    // Cabecera de las filas
+    // =====================================================================================
+
+    /** Los últimos vistos: al volver a una carátula sale al momento, sin otra petición. */
+    private val factsCache = object : LinkedHashMap<String, TitleFacts>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TitleFacts>?) = size > MAX_FACTS
+    }
+
+    suspend fun titleFacts(item: CatalogItem): TitleFacts? {
+        val id = item.id.toIntOrNull() ?: return null
+        val cacheKey = "${item.key}:${Lang.current.code}"
+        synchronized(factsCache) { factsCache[cacheKey] }?.let { return it }
+        val facts = try {
+            if (item.type == MediaType.TV) {
+                val d = tmdb.tvDetails(id, key, append = "content_ratings")
+                TitleFacts(
+                    ageRating = ageRatings.tv(d.content_ratings),
+                    duration = seasonsText(d.seasons.count { it.season_number > 0 && it.episode_count > 0 }.takeIf { it > 0 } ?: d.number_of_seasons),
+                    genres = d.genres.map { tvGenreName(it.name) },
+                )
+            } else {
+                val d = tmdb.movieDetails(id, key, append = "release_dates")
+                TitleFacts(
+                    ageRating = ageRatings.movie(d.release_dates),
+                    duration = d.runtime?.takeIf { it > 0 }?.let { formatRuntime(it) },
+                    genres = d.genres.map { it.name },
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return null // Sin red la cabecera se queda como estaba.
+        }
+        synchronized(factsCache) { factsCache[cacheKey] = facts }
+        return facts
     }
 
     private fun trailerKey(videos: TmdbVideosDto?): String? =
@@ -506,32 +551,6 @@ class HomeExtrasSource @Inject constructor(
 
     private fun pickLogo(images: TmdbImagesDto?): String? = TmdbImages.logo(images, Lang.current.code)
 
-    private fun movieCertification(dates: TmdbReleaseDatesDto?): String? {
-        fun of(country: String) = dates?.results?.firstOrNull { it.iso_3166_1 == country }
-            ?.release_dates?.map { it.certification.trim() }?.firstOrNull { it.isNotEmpty() }
-        return certificationCountries().firstNotNullOfOrNull { normalizeCertification(of(it)) }
-    }
-
-    private fun tvCertification(ratings: TmdbContentRatingsDto?): String? {
-        fun of(country: String) = ratings?.results?.firstOrNull { it.iso_3166_1 == country }?.rating?.trim()
-        return certificationCountries().firstNotNullOfOrNull { normalizeCertification(of(it)) }
-    }
-
-    private fun certificationCountries() = if (Lang.isEnglish) listOf("US", "ES") else listOf("ES", "US")
-
-    private fun normalizeCertification(raw: String?): String? {
-        val c = raw?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
-        return when {
-            c == "A" || c == "TP" || c == "APTA" || c == "G" || c == "TV-G" || c == "TV-Y" || c == "ALL" -> texts.get(StringsR.string.data_all)
-            c.all { it.isDigit() } -> "$c+"
-            c == "PG" || c == "TV-Y7" || c == "TV-PG" -> "7+"
-            c == "PG-13" || c == "TV-14" -> "13+"
-            c == "R" -> "16+"
-            c == "NC-17" || c == "TV-MA" -> "18+"
-            else -> null
-        }
-    }
-
     private fun formatRuntime(minutes: Int): String {
         val h = minutes / 60
         val m = minutes % 60
@@ -545,6 +564,7 @@ class HomeExtrasSource @Inject constructor(
     private fun isoDate(date: Date): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(date)
 
     private companion object {
+        const val MAX_FACTS = 400
         val POPULAR = mapOf("sort_by" to "popularity.desc", "vote_count.gte" to "30")
         val CLASSIC_MOVIES = mapOf(
             "sort_by" to "popularity.desc",

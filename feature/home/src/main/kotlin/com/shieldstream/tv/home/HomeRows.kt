@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +49,7 @@ import com.shieldstream.tv.model.ContinueInfo
 import com.shieldstream.tv.model.Episode
 import com.shieldstream.tv.strings.localizedCode
 import com.shieldstream.tv.model.RowStyle
+import com.shieldstream.tv.model.TitleFacts
 import com.shieldstream.tv.ui.component.ActionMenuDialog
 import com.shieldstream.tv.ui.component.ActionMenuItem
 import com.shieldstream.tv.ui.component.AppIcons
@@ -66,7 +68,10 @@ import com.shieldstream.tv.ui.component.rememberLoopingRowState
 import com.shieldstream.tv.ui.component.requestFocusWithRetry
 import com.shieldstream.tv.ui.component.shouldLoop
 import com.shieldstream.tv.ui.theme.LocalLightweightUi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
@@ -85,10 +90,13 @@ internal fun RowsBrowser(
     onUpNextClick: ((CatalogItem, Episode) -> Unit)? = null,
     onMarkUpNextWatched: ((CatalogItem, Episode) -> Unit)? = null,
     onRemoveUpNext: ((CatalogItem, Episode) -> Unit)? = null,
+    onMarkContinueWatched: ((CatalogItem, ContinueInfo) -> Unit)? = null,
     onBack: () -> Unit,
     header: String? = null,
     /** Catálogo infinito: se llama al acercarse al final de una fila [CatalogRow.endless]. */
     onNearEnd: ((String) -> Unit)? = null,
+    /** Edad, duración y géneros de la carátula enfocada. */
+    loadFacts: suspend (CatalogItem) -> TitleFacts? = { null },
 ) {
     val savedFocus = rememberSaveable { mutableStateOf(firstKey(rows.first())) }
     fun validKey(key: String) = if (findByKey(rows, key) != null) key else firstKey(rows.first())
@@ -102,10 +110,24 @@ internal fun RowsBrowser(
     var menuFocusReturn by remember { mutableStateOf<String?>(null) }
 
     var hero by remember { mutableStateOf(Snapshot.withoutReadObservation { findByKey(rows, restoreKey) ?: rows.first().items.first() }) }
+    var facts by remember { mutableStateOf<Pair<String, TitleFacts>?>(null) }
+    val currentLoadFacts by rememberUpdatedState(loadFacts)
     LaunchedEffect(rows) {
         snapshotFlow { savedFocus.value }.collectLatest { key ->
-            delay(300)
-            hero = findByKey(rows, validKey(key)) ?: rows.first().items.first()
+            val focusKey = validKey(key)
+            val item = findByKey(rows, focusKey) ?: rows.first().items.first()
+            coroutineScope {
+                // Mientras se pasa deprisa por la fila no se pide nada.
+                delay(120)
+                val loading = async { currentLoadFacts(item) }
+                delay(180)
+                // Se espera un poco para que salga todo a la vez; si tarda más, los datos aparecen al llegar.
+                withTimeoutOrNull(FACTS_WAIT_MS) { loading.await() }?.let { facts = item.key to it }
+                hero = item
+                loading.await()?.let { facts = item.key to it }
+            }
+            // Las de al lado, para que al moverse ya estén.
+            nearbyItems(rows, focusKey).forEach { currentLoadFacts(it) }
         }
     }
 
@@ -159,7 +181,7 @@ internal fun RowsBrowser(
                         color = AppColors.Accent,
                     )
                 }
-                HeroInfo(item = hero)
+                HeroInfo(item = hero, facts = facts?.takeIf { it.first == hero.key }?.second)
             }
             ProvidePivotScroll(leading = 51.dp) {
                 // Tablets: tirar hacia abajo estando arriba del todo vuelve a la portada, como ▲ con el mando.
@@ -231,6 +253,13 @@ internal fun RowsBrowser(
                     onRemoveContinue(menu.item)
                     continueMenu = null
                 },
+                onMarkWatched = menu.row.progress[menu.item.key]?.takeIf { onMarkContinueWatched != null }?.let { info ->
+                    {
+                        pendingFocus = PendingFocus(menu.row.id, itemKey = null, fallbackKey = neighbourKey(rows, menu.row, menu.virtual))
+                        onMarkContinueWatched?.invoke(menu.item, info)
+                        continueMenu = null
+                    }
+                },
                 onCancel = {
                     menuFocusReturn = keyOf(menu.row, menu.virtual)
                     continueMenu = null
@@ -290,14 +319,16 @@ private fun ContinueActions(
     item: CatalogItem,
     onDetails: () -> Unit,
     onRemove: () -> Unit,
+    onMarkWatched: (() -> Unit)?,
     onCancel: () -> Unit,
 ) = ActionMenuDialog(
     title = item.title,
     onDismiss = onCancel,
     consumeOpeningKeyRelease = true,
-    actions = listOf(
+    actions = listOfNotNull(
         ActionMenuItem(localizedStringResource(StringsR.string.home_cancel), LineIcons.Close, onCancel),
         ActionMenuItem(localizedStringResource(StringsR.string.home_view_details), AppIcons.List, onDetails),
+        onMarkWatched?.let { ActionMenuItem(localizedStringResource(StringsR.string.home_mark_as_watched), LineIcons.Eye, it) },
         ActionMenuItem(localizedStringResource(StringsR.string.home_remove), LineIcons.Delete, onRemove),
     ),
 )
@@ -493,6 +524,21 @@ private fun findByKey(rows: List<CatalogRow>, key: String?): CatalogItem? {
     if (!row.loops() && virtual >= row.items.size) return null
     return row.items[virtual % row.items.size]
 }
+
+/** Lo que probablemente se enfoque después: las dos de la derecha, la de la izquierda y la primera de la fila de abajo. */
+internal fun nearbyItems(rows: List<CatalogRow>, key: String): List<CatalogItem> {
+    val rowId = key.substringBeforeLast('/')
+    val virtual = key.substringAfterLast('/').toIntOrNull() ?: return emptyList()
+    val below = rows.getOrNull(rows.indexOfFirst { it.id == rowId } + 1)
+    return listOfNotNull(
+        findByKey(rows, "$rowId/${virtual + 1}"),
+        findByKey(rows, "$rowId/${virtual + 2}"),
+        if (virtual > 0) findByKey(rows, "$rowId/${virtual - 1}") else null,
+        below?.items?.firstOrNull(),
+    ).distinctBy { it.key }
+}
+
+private const val FACTS_WAIT_MS = 250L
 
 internal fun focusKeyForItem(rows: List<CatalogRow>, rowId: String, itemKey: String): String? {
     val row = rows.firstOrNull { it.id == rowId } ?: return null

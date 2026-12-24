@@ -25,6 +25,11 @@ enum class ApiService(
         url = "https://www.opensubtitles.com/consumers",
         required = false,
     ),
+    /** Notas de IMDb, Rotten Tomatoes, Metacritic y Letterboxd; sin clave solo sale la de IMDb. */
+    MDBLIST(
+        url = "https://mdblist.com/preferences/",
+        required = false,
+    ),
     AIOSTREAMS(
         url = "https://aiostreams.elfhosted.com/stremio/configure",
         required = false,

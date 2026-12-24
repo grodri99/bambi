@@ -61,6 +61,9 @@ class DetailsViewModel @Inject constructor(
     private val debridCache: com.shieldstream.tv.domain.DebridCacheRepository,
     /** Para empezar cada capítulo con la misma fuente que el anterior. */
     private val trackMemory: com.shieldstream.tv.domain.TrackMemoryRepository? = null,
+    private val externalRatings: com.shieldstream.tv.domain.ExternalRatingsRepository? = null,
+    private val profiles: com.shieldstream.tv.domain.ProfileRepository? = null,
+    private val requests: com.shieldstream.tv.domain.RequestRepository? = null,
 ) : ViewModel() {
 
     /** Descargas (para enseñar el estado en la ficha y reproducir lo descargado). */
@@ -116,7 +119,7 @@ class DetailsViewModel @Inject constructor(
     private fun withProgress(c: DetailsUiState.Content, map: Map<String, WatchProgress>): DetailsUiState.Content {
         val updated = c.copy(progress = map)
         val current = updated.selectedEpisode?.takeIf { updated.isSeries } ?: return updated
-        if (updated.progressOf(current)?.isWatched != true) return updated
+        if (updated.progressOf(current)?.let { it.isWatched && !it.isResumable } != true) return updated
         val episodes = (updated.episodes as? EpisodesState.Ready)?.episodes ?: return updated
         val next = episodes.getOrNull(episodes.indexOf(current) + 1) ?: return updated
         return updated.copy(selectedEpisode = next, sources = SourcesState.Idle)
@@ -215,6 +218,7 @@ class DetailsViewModel @Inject constructor(
                     episodeRating = episodeRating,
                 )
             }
+            result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
             updateContent {
                 it.copy(
                     ratings = result.getOrElse {
@@ -321,6 +325,11 @@ class DetailsViewModel @Inject constructor(
             }
             val details = runCatching { catalogRepository.getDetails(item) }.getOrElse { CatalogDetails(item) }
             trace("details_ready")
+            kidsAgeBlock(details)?.let { message ->
+                sourcesJob?.cancel()
+                _uiState.value = DetailsUiState.Error(message)
+                return@launch
+            }
             val spanishFirst = settings.spanishFirst.first()
             val spanishOnly = settings.spanishOnlySources.first()
             val sourceExclusions = settings.sourceExclusions.first()
@@ -352,6 +361,7 @@ class DetailsViewModel @Inject constructor(
                 )
             }
             detailsLoaded = true
+            loadExtras(details)
             details.collection?.let { ref -> loadCollection(ref.id, details.item.id) }
             if (prefetchAutoplay) {
                 if (item.type == MediaType.MOVIE) {
@@ -389,15 +399,45 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
+    /** En un perfil infantil, el motivo por el que no puede ver este título (por edad); null si puede. */
+    private fun kidsAgeBlock(details: CatalogDetails): String? {
+        val profile = profiles?.active?.value?.takeIf { it.kids } ?: return null
+        if (com.shieldstream.tv.model.KidsAge.allows(details.ageRating, profile.kidsMaxAge)) return null
+        if (requests?.isApproved(details.item) == true) return null
+        val limit = if (profile.kidsMaxAge > 0) "${profile.kidsMaxAge}+" else texts.get(StringsR.string.settings_kids_all_ages)
+        return texts.get(StringsR.string.details_not_for_this_profile, details.ageRating.orEmpty(), limit)
+    }
+
+    /** Lo que no hace falta para enseñar la ficha: parecidos y notas de otros sitios. */
+    private fun loadExtras(details: CatalogDetails) {
+        updateContent { it.copy(hideSpoilers = settings.currentExtras.hideSpoilers) }
+        viewModelScope.launch {
+            val similar = runCatching { catalogRepository.similar(details.item) }.getOrDefault(emptyList())
+            if (similar.isNotEmpty()) updateContent { it.copy(similar = similar) }
+        }
+        val repository = externalRatings ?: return
+        viewModelScope.launch {
+            val ratings = runCatching { repository.ratings(details.item) }.getOrNull() ?: return@launch
+            updateContent { it.copy(externalRatings = ratings) }
+        }
+    }
+
     private fun continueTarget(details: CatalogDetails): Pair<Int, Int>? {
         val prefix = WatchProgress.showPrefix(details.item.id)
         val last = watchProgress.progress.value
             .filterKeys { it.startsWith(prefix) }
-            .maxByOrNull { it.value.updatedAt } ?: return null
+            // Con la misma hora (temporada marcada de golpe, historial de Trakt) manda el capítulo más avanzado.
+            .maxWithOrNull(
+                compareBy(
+                    { it.value.updatedAt },
+                    { it.key.removePrefix(prefix).substringBefore(':').toIntOrNull() ?: 0 },
+                    { it.key.substringAfterLast(':').toIntOrNull() ?: 0 },
+                ),
+            ) ?: return null
         val parts = last.key.removePrefix(prefix).split(':')
         val season = parts.getOrNull(0)?.toIntOrNull() ?: return null
         val episode = parts.getOrNull(1)?.toIntOrNull() ?: return null
-        if (!last.value.isWatched) return season to episode
+        if (!last.value.isWatched || last.value.isResumable) return season to episode
 
         val episodesInSeason = details.seasons.firstOrNull { it.number == season }?.episodeCount ?: Int.MAX_VALUE
         if (episode < episodesInSeason) return season to episode + 1
@@ -452,13 +492,18 @@ class DetailsViewModel @Inject constructor(
                     }
                     pendingNext?.takeIf { it.season == season }?.let { next ->
                         pendingNext = null
-                        eps.firstOrNull { it.number == next.episode }?.let { playEpisode(it) }
+                        // Hay series que no empiezan cada temporada por el 1 (la numeración sigue).
+                        (eps.firstOrNull { it.number == next.episode } ?: eps.firstOrNull()?.takeIf { next.episode <= 1 })
+                            ?.let { playEpisode(it) }
                     }
                 }
                 .onFailure { e ->
+                    // Se ha pasado a otra temporada antes de que cargara esta.
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    pendingNext = null
                     updateContent {
                         it.copy(
-                            episodes = EpisodesState.Error(e.message ?: "Error"),
+                            episodes = EpisodesState.Error(texts.get(StringsR.string.details_episodes_load_error)),
                             pendingPlay = false,
                         )
                     }
@@ -595,8 +640,15 @@ class DetailsViewModel @Inject constructor(
         val eps = (c.episodes as? EpisodesState.Ready)?.episodes.orEmpty()
         val index = eps.indexOfFirst { it.season == episode.season && it.number == episode.number }
         val show = c.details.item.id
-        eps.getOrNull(index + 1)?.takeIf { index >= 0 }?.let { return NextEpisode(show, it.season, it.number, "${texts.episodeCode(it)} · ${it.title}") }
+        val today = com.shieldstream.tv.domain.NewEpisodes.dateWindow(System.currentTimeMillis()).second
+        // Lo que aún no se ha emitido no es «siguiente»: se pasaba a él y acababa en «no hay fuentes».
+        fun unaired(date: String?) = upcomingEpisodeDate(date, today) != null
+        eps.getOrNull(index + 1)?.takeIf { index >= 0 }?.let {
+            if (unaired(it.airDate)) return null
+            return NextEpisode(show, it.season, it.number, "${texts.episodeCode(it)} · ${it.title}")
+        }
         val nextSeason = c.details.seasons.map { it.number }.filter { it > episode.season }.minOrNull() ?: return null
+        c.details.nextEpisode?.let { if (it.season == nextSeason && it.number <= 1 && unaired(it.airDate)) return null }
         return NextEpisode(show, nextSeason, 1, texts.get(StringsR.string.details_next_episode_label, nextSeason))
     }
 
@@ -633,6 +685,7 @@ class DetailsViewModel @Inject constructor(
             // buscadores van llegando poco a poco: se pregunta solo por los torrents nuevos de cada tanda.
             val checkedHashes = HashSet<String>()
             val debridCached = HashSet<String>()
+            val seasonEpisodes = c.details.seasons.firstOrNull { it.number == episode?.season }?.episodeCount
             catalogRepository.getStreams(c.details.item, episode)
                 .map { result ->
                     val unchecked = result.sources.filter { it.resolveUrl == null }.map { it.infoHash.lowercase() }
@@ -647,7 +700,8 @@ class DetailsViewModel @Inject constructor(
                     }
                     val knownCached = debridCached + result.sources.filter { it.isCached }.map { it.infoHash.lowercase() }
                     val enriched = result.sources.map {
-                        if (it.resolveUrl == null) it.copy(isCached = it.infoHash.lowercase() in knownCached) else it
+                        val source = it.withEpisodeSize(seasonEpisodes)
+                        if (it.resolveUrl == null) source.copy(isCached = it.infoHash.lowercase() in knownCached) else source
                     }
                     result to prioritizeSourcesUseCase(
                         enriched,
@@ -663,6 +717,7 @@ class DetailsViewModel @Inject constructor(
                     updateContent {
                         it.copy(
                             sources = SourcesState.Error(texts.get(StringsR.string.details_sources_load_error, e.message ?: e.javaClass.simpleName)),
+                            message = if (it.pendingPlay) texts.get(StringsR.string.details_no_sources_available_for_this_right_now) else it.message,
                             pendingPlay = false,
                         )
                     }
@@ -776,7 +831,22 @@ class DetailsViewModel @Inject constructor(
         val c = content() ?: return
         if (c.isSeries && episodes.isEmpty()) return
         message(StringsR.string.downloads_preparing)
-        planner.plan(c.details.item, c.details.originalTitle, episodes, quality)
+        planner.plan(c.details.item, c.details.originalTitle, episodes, quality, c.details.seasons.associate { it.number to it.episodeCount })
+    }
+
+    /** Descarga la película o el episodio de la ficha con la fuente elegida a mano. */
+    fun downloadFrom(source: StreamSource) {
+        val c = content() ?: return
+        val episode = c.selectedEpisode?.takeIf { c.isSeries }
+        if (c.isSeries && episode == null) return
+        planner.planPicked(c.details.item, c.details.originalTitle, episode, source)
+    }
+
+    /** La que se descargaría sola: la primera que respeta tus filtros, ya está lista y cabe. */
+    fun recommendedDownload(): StreamSource? {
+        val c = content() ?: return null
+        val ready = c.sources as? SourcesState.Ready ?: return null
+        return c.eligibleSources(ready.sources).filter { it.isDownloadable }.firstThatFits(downloads.availableBytes())
     }
 
     fun pauseDownload(id: String) = downloads.pause(id)

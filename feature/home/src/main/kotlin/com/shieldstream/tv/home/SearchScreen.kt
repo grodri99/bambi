@@ -1,5 +1,7 @@
 package com.shieldstream.tv.home
 
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -103,6 +105,7 @@ fun SearchScreen(
             viewModel.consumeNotice()
         }
     }
+    val recent by viewModel.recentSearches.collectAsStateWithLifecycle()
     lockedPick?.let { item ->
         ActionMenuDialog(
             title = item.title,
@@ -207,7 +210,7 @@ fun SearchScreen(
         if (granted) launchRecognizer() else runCatching { micPermission.launch(android.Manifest.permission.RECORD_AUDIO) }
     }
 
-    Row(Modifier.fillMaxSize().background(Color.Black)) {
+    Row(Modifier.fillMaxSize().background(AppColors.Canvas)) {
         Column(
             Modifier
                 .width(if (qwerty) 452.dp else 330.dp)
@@ -218,9 +221,9 @@ fun SearchScreen(
                 Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xFF1C1C1F))
-                    .then(if (systemKeyboard) Modifier.border(2.dp, Color.White, RoundedCornerShape(4.dp)) else Modifier)
+                    .clip(AppShapes.Key)
+                    .background(AppColors.Key)
+                    .then(if (systemKeyboard) Modifier.border(2.dp, Color.White, AppShapes.Key) else Modifier)
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -253,7 +256,7 @@ fun SearchScreen(
                     if (query.isEmpty()) {
                         Text(
                             text = localizedStringResource(if (listening) StringsR.string.home_listening else StringsR.string.home_search),
-                            color = if (listening) Color(0xFFE50914) else Color.White.copy(alpha = 0.45f),
+                            color = if (listening) AppColors.Accent else Color.White.copy(alpha = 0.45f),
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -266,7 +269,7 @@ fun SearchScreen(
                         Icon(
                             AppIcons.Mic,
                             contentDescription = localizedStringResource(StringsR.string.home_voice_search),
-                            tint = if (listening) Color(0xFFE50914) else it,
+                            tint = if (listening) AppColors.Accent else it,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -293,6 +296,21 @@ fun SearchScreen(
                 is SearchUiState.Results -> localizedStringResource(StringsR.string.home_search_results_for, s.query)
                 is SearchUiState.Empty -> localizedStringResource(StringsR.string.home_no_results_for, s.query)
                 is SearchUiState.Error -> s.message
+            }
+            if (state is SearchUiState.Suggestions && recent.isNotEmpty()) {
+                Text(
+                    text = localizedStringResource(StringsR.string.home_recent_searches),
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(start = 12.dp, bottom = 8.dp),
+                )
+                androidx.compose.foundation.lazy.LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.padding(bottom = 18.dp),
+                ) {
+                    items(recent.size, key = { recent[it] }) { index -> RecentChip(recent[index]) { viewModel.setQuery(recent[index]) } }
+                }
             }
             Text(
                 text = header,
@@ -330,7 +348,10 @@ fun SearchScreen(
                 items(items, key = { it.key }) { item ->
                     PosterCard(
                         item = item,
-                        onClick = { onItemClick(item) },
+                        onClick = {
+                            viewModel.onResultOpened()
+                            onItemClick(item)
+                        },
                         onFocused = { lastCardKey = item.key },
                         width = 118.dp,
                         modifier = if (item.key == lastCardKey) Modifier.focusRequester(cardRequester) else Modifier,
@@ -451,9 +472,9 @@ private fun KeyButton(
             .width(width)
             .height(40.dp)
             .onFocusChanged { focused = it.isFocused }
-            .clip(RoundedCornerShape(4.dp))
-            .background(if (focused) Color.White else Color(0xFF1C1C1F))
-            .then(if (focused) Modifier else Modifier.border(1.dp, Color(0xFF2C2C30), RoundedCornerShape(4.dp)))
+            .clip(AppShapes.Key)
+            .background(if (focused) Color.White else AppColors.Key)
+            .then(if (focused) Modifier else Modifier.border(1.dp, AppColors.KeyOutline, AppShapes.Key))
             .tvClickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -547,4 +568,21 @@ fun spokenQuery(resultCode: Int, data: Intent?): String? {
     return data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
         ?.firstOrNull { it.isNotBlank() }
         ?.trim()
+}
+
+@Composable
+private fun RecentChip(text: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Text(
+        text = text,
+        color = if (focused) Color.Black else Color.White,
+        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+        maxLines = 1,
+        modifier = Modifier
+            .onFocusChanged { focused = it.isFocused }
+            .clip(AppShapes.Pill)
+            .background(if (focused) Color.White else Color.White.copy(alpha = 0.12f))
+            .tvClickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    )
 }

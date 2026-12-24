@@ -162,6 +162,15 @@ interface TmdbApi {
         @Query("append_to_response") append: String = "combined_credits",
     ): TmdbPersonDto
 
+    /** «Más como esto»: [kind] es `movie` o `tv`; [list], `recommendations` o `similar`. */
+    @GET("3/{kind}/{id}/{list}")
+    suspend fun related(
+        @Path("kind") kind: String,
+        @Path("id") id: Int,
+        @Path("list") list: String,
+        @Query("api_key") key: String,
+    ): TmdbSearchResponse
+
     @GET("3/movie/{id}/external_ids")
     suspend fun movieExternalIds(
         @Path("id") id: Int,

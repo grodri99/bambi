@@ -133,6 +133,24 @@ class ResolveStreamUseCaseTest {
     }
 
     @Test
+    fun `a pack without the requested episode fails instead of playing another one`() = runTest {
+        val fixture = Fixture()
+        fixture.selectedDebrid.value = DebridService.ALLDEBRID
+        fixture.allDebridTorrents.currentInfo = info(
+            status = RdTorrentInfo.STATUS_DOWNLOADED,
+            files = listOf(
+                file(id = 1, name = "Show.S01E01.mkv", selected = true).copy(link = "ad-e1"),
+                file(id = 2, name = "Show.S01E02.mkv", selected = true).copy(link = "ad-e2"),
+            ),
+            links = listOf("ad-e1", "ad-e2"),
+        )
+
+        val states = fixture.useCase(source(season = 3, episode = 5)).toList()
+
+        assertTrue(states.last() is ResolveState.Failed)
+    }
+
+    @Test
     fun `uncached AllDebrid magnet is deleted after the cache timeout`() = runTest {
         val fixture = Fixture()
         fixture.selectedDebrid.value = DebridService.ALLDEBRID
@@ -238,6 +256,38 @@ class ResolveStreamUseCaseTest {
         assertEquals(listOf("torrent"), fixture.realDebrid.deleted)
     }
 
+    @Test
+    fun `backup debrid takes over when the main one fails`() = runTest {
+        val fixture = Fixture()
+        fixture.backupDebrid.value = DebridService.ALLDEBRID
+        fixture.torrentio.result = DebridLink.Problem("service down", notCached = false)
+        fixture.allDebridTorrents.currentInfo = info(
+            status = RdTorrentInfo.STATUS_DOWNLOADED,
+            files = listOf(file(id = 1, name = "movie.mkv", selected = true)),
+            links = listOf("backup-link"),
+        )
+
+        val states = fixture.useCase(source(resolveUrl = "https://resolve.test", infoHash = "a".repeat(40))).toList()
+
+        assertEquals(ResolveState.Ready("unrestricted:backup-link"), states.last())
+        assertTrue(states.none { it is ResolveState.Failed })
+    }
+
+    @Test
+    fun `without a real torrent hash or when merely not cached the backup is not asked`() = runTest {
+        val fixture = Fixture()
+        fixture.backupDebrid.value = DebridService.ALLDEBRID
+        fixture.torrentio.result = DebridLink.Problem("not available", notCached = true)
+
+        val states = fixture.useCase(source(resolveUrl = "https://resolve.test", infoHash = "a".repeat(40))).toList()
+        fixture.torrentio.result = DebridLink.Problem("down", notCached = false)
+        val addon = fixture.useCase(source(resolveUrl = "https://resolve.test", infoHash = "aio123")).toList()
+
+        assertEquals(ResolveState.Failed("not available", notCached = true), states.last())
+        assertEquals(ResolveState.Failed("down"), addon.last())
+        assertEquals(0, fixture.allDebridTorrents.addMagnetCalls)
+    }
+
     private class Fixture {
         val realDebrid = FakeRealDebridRepository()
         val allDebridTorrents = FakeAllDebridRepository()
@@ -245,6 +295,7 @@ class ResolveStreamUseCaseTest {
         val torrentio = FakeTorrentioLinkResolver()
         val allDebrid = FakeAllDebridLinkResolver()
         val selectedDebrid = MutableStateFlow(DebridService.REAL_DEBRID)
+        val backupDebrid = MutableStateFlow<DebridService?>(null)
         val useCase = ResolveStreamUseCase(
             realDebrid,
             allDebridTorrents,
@@ -253,6 +304,7 @@ class ResolveStreamUseCaseTest {
             allDebrid,
             selectedDebrid,
             TestResolveTexts,
+            backupDebrid,
         )
     }
 
@@ -351,10 +403,11 @@ class ResolveStreamUseCaseTest {
         fileIdx: Int? = null,
         season: Int? = null,
         episode: Int? = null,
+        infoHash: String = "hash",
     ) = StreamSource(
         id = "source",
         title = "Source",
-        infoHash = "hash",
+        infoHash = infoHash,
         fileIdx = fileIdx,
         magnet = "magnet",
         quality = Quality.FHD_1080,

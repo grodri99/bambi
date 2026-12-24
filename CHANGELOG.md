@@ -1,5 +1,93 @@
 # Changelog
 
+## [1.0.10] - Bambi
+
+- **Temas de la app:** Bambi (el de siempre), OLED (negro puro) y Cristal (bordes de cristal, botones de píldora y menú
+  flotante), en Ajustes → Apariencia o desde el móvil. Cambia al momento y respeta el color de cada perfil.
+- **Descargas, elegir la fuente:** al descargar un episodio o una película sale la lista de fuentes para elegir cuál.
+  Para varios episodios de golpe se sigue eligiendo sola.
+- **Descargas, pantalla nueva:** tarjetas con velocidad, tiempo que falta y calidad, botones para pausar y más opciones,
+  «Pausar todo», sitio libre y lo terminado aparte.
+- **Edad recomendada** en la ficha de películas y series (la española y, si no hay, la de EE. UU. equivalente).
+- **Inicio:** la carátula enfocada enseña también la edad, la duración o las temporadas y los géneros.
+- **Más como esto** en la ficha y filas **«Porque viste…»** en Inicio con lo parecido a lo último que has terminado.
+- **Notas de otros sitios** en la ficha: IMDb sin configurar nada; con una clave gratuita de MDBList, también Rotten
+  Tomatoes, Metacritic y Letterboxd.
+- **Capítulos:** nota de cada episodio, y «Ocultar spoilers» (Ajustes → Apariencia) difumina los que no has visto.
+- **A qué hora termina:** en la ficha y en el reproductor.
+- **Filas de Inicio a tu gusto:** Ajustes → Filas de Inicio las ordena y oculta, en cada perfil.
+- **Seguir viendo:** «Marcar como visto» al mantener OK. **Buscar:** búsquedas recientes.
+- **Edad máxima en perfiles infantiles** (todos los públicos, 7, 12 o 16), al editar el perfil.
+- **Salvapantallas de Bambi** con fondos, logo y hora; también se puede elegir en los ajustes de la tele.
+- **Móvil como mando** (Ajustes → Acerca de): cruceta, reproducción y búsquedas desde el móvil con un QR.
+- **Servicio debrid de reserva:** si el principal falla con una fuente, se pide la misma al otro.
+- **Reproductor:** capítulos del propio archivo (lista, marcas en la barra y omitir intro si vienen con nombre), retardo
+  del audio en pasos de 25 ms, unos segundos hacia atrás al reanudar y brillo aparte para los subtítulos en HDR.
+- **Reproductor:** los MP4 con el audio muy separado del vídeo ya no se paran cada pocos segundos.
+
+**Arreglos**
+
+- **Catálogo infinito (#41):** al cargar más títulos la fila volvía al principio; ahora sigue donde estaba. Tampoco se
+  queda parada si una página entera está sin estrenar o si falla la red un momento.
+- **Avanzar en el vídeo:** en cajas con poca memoria o un solo decodificador, mover la barra podía congelar y cerrar
+  Bambi. Se usa menos memoria, no se abren miniaturas si el aparato no puede y, si aun así se cierra, la próxima vez pasa
+  sola a saltos de 10 s. Al mantener la tecla se busca una sola vez, al soltar.
+- **Avanzar hasta el final** ya no da el vídeo por visto ni salta al siguiente capítulo.
+- **Siguiente episodio:** ya no pasa a capítulos sin estrenar.
+- **Visto (#34):** volver a ver algo ya no le quita el visto, y al marcar una temporada entera la serie sigue por el
+  capítulo que toca. «A continuación» funciona con series de numeración corrida.
+- **Al terminar** una película o el último capítulo se vuelve a la ficha; en pausa, la pantalla se puede apagar.
+- **Cortes de red:** el reproductor reintenta unos segundos antes de rendirse.
+- **Tráilers (#46):** los que no están en castellano se abren con subtítulos; sin WebView ya no se cierra la app.
+- **Ficha:** al volver de un título parecido o de un actor el foco sigue en esa tarjeta; los avisos se ven también con la
+  página bajada y la lista de fuentes no se queda sin foco mientras busca.
+- **Puntuar en Trakt al terminar** ahora es opcional y viene apagado (Ajustes → Reproducción, o desde el móvil).
+- **Capítulo equivocado:** en packs de temporada, «DDP5.1» se tomaba por «temporada 5, capítulo 1», no se entendía
+  «Cap.305» y, si no se sabía cuál era, se ponía el archivo más grande. Ahora se prueba otra fuente.
+- **Temporizador de apagado y velocidad** se mantienen al pasar solo al siguiente capítulo.
+- **Descargas:** una cola larga ya no se queda esperando horas; aguanta cortes de red y del debrid, y cuenta lo que falta
+  por bajar antes de decir que hay sitio.
+- **Buscar y temporadas:** seguir escribiendo o cambiar deprisa de temporada ya no enseña un error.
+- **Episodios y actores:** al volver o cerrar el menú, el foco sigue donde estaba. **Avisos:** llega también el primero.
+- **Pasar la configuración a otro dispositivo** ya no copia la lista de descargas, que allí no existen.
+- **Saltar intro:** si el dato de la intro llega sin final, se ignora en vez de saltar al final del capítulo.
+- **Perfiles infantiles:** al cambiar la edad máxima, Inicio se vuelve a cargar; al quitar «infantil» vuelve el idioma que
+  había.
+- **Reproductor:** si el enlace del debrid caduca (horas en pausa o en segundo plano) se pide otro y se sigue en el mismo
+  punto; salir a Inicio mientras buscaba la fuente ya no hace empezar de cero; mantener OK ya no pausa y sigue sin parar;
+  al volver de VLC o MX Player ya no se abre otra vez; y pasa bien a la temporada siguiente cuando la numeración sigue.
+- **Calidad de las fuentes:** el audio «Dolby Atmos» ya no se marca como Dolby Vision, ni los «HDRip» como HDR, ni un
+  «1080p UHD BluRay» como 4K (se ponían los primeros sin serlo); y el tamaño sale bien aunque el addon dé la tasa de bits.
+- **Etiqueta del reproductor:** las películas panorámicas en 1080p salían como 720p.
+- **Recordar la fuente de una serie** funciona también con addons como «AIOStreams | ElfHosted».
+- **Packs:** «S02 Complete» ya no se cuela al buscar la temporada 1, y «S01-S05» vale para todas las que incluye.
+- **Lista de fuentes:** el foco vuelve a su sitio al cerrar el menú de «fuente rota»; en tablets, atrás cierra la lista en
+  vez de salir de la ficha. **Capítulo con la descarga en pausa:** su menú permite seguirla.
+- **Sincronizar subtítulos** funciona también con MKV algo defectuosos: se veían bien, pero la sincronía fallaba siempre.
+- **Descargas:** Bambi podía quedarse congelada y cerrarse mientras descargaba (el disco no daba abasto y la interfaz
+  esperaba por él).
+- **Trakt:** si sales con el botón de inicio durante los créditos, la película o el capítulo queda como visto.
+- **Próximos estrenos:** las series que sigues y las de Mi lista ya no se quedan fuera si tienes mucho historial en
+  Trakt (#40, gracias a @raulfdeztdo).
+- **Packs de temporada:** el tamaño que sale es el del capítulo (aproximado), no el del pack entero. Antes no dejaba
+  descargar un capítulo de 1 GB porque «hacían falta 8,8», y la recomendada podía ocupar 300 GB: ahora se busca una que quepa.
+- **Varios addons:** las fuentes de cada uno salen en cuanto responde, sin esperar al más lento.
+- **«Nuevos episodios»:** la etiqueta de cada póster ya no sale cortada.
+- **Lista de fuentes:** en la fila enfocada ya se leen las etiquetas («4K», «HDR10»…), que salían blancas sobre blanco.
+- **Top 10** vuelve a tener diez títulos: al quitar lo que solo está en cines salían ocho o menos.
+- **Buscar subtítulos** ya no se queda hasta medio minuto en «Buscando…» cuando el servidor va lento, y distingue «no hay»
+  de «no responde». En el panel del reproductor ya no se cortan los nombres de las opciones.
+- **Subtítulos externos:** abrir el panel mientras se sincronizan ya no corta la sincronía ni lo deja en «espera…»; el
+  panel no se cierra solo al terminar; ya no se queda en «Buscando…»; y se abren los ZIP con eñes o tildes en el nombre.
+- **Subtítulos forzados:** si el vídeo solo trae los «forzados» y el audio está en otro idioma, se busca uno completo.
+- **Addons:** uno colgado ya no deja sin fuentes a los demás, y si no hay nada se dice por qué.
+- **Ajustes:** una clave cambiada desde el móvil se comprueba al momento (se quedaba en «Comprobando…»).
+- **Volver a Bambi** después de que Android lo cierre en segundo plano ya no enseña una ficha vacía.
+- **Almacén de claves estropeado:** Bambi se cerraba en cada arranque; ahora abre y vuelve a pedir las claves.
+- **Mi lista** sin conexión ya no dice que está vacía. **Peticiones** de un perfil borrado se van con él. **Foto de
+  perfil:** salir sin guardar ya no borra la anterior.
+- **Temas:** el color elegido llega al buscador, las categorías, la configuración y el aviso de actualización.
+
 ## [1.0.9] - Bambi
 
 - **Por años (#33):** nueva categoría con una fila por cada uno de los últimos años y luego por décadas.

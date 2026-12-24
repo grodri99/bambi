@@ -68,6 +68,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import com.shieldstream.tv.model.CatalogDetails
 import com.shieldstream.tv.model.Episode
+import com.shieldstream.tv.model.Lang
+import com.shieldstream.tv.ui.component.requestFocusWithRetry
+import com.shieldstream.tv.ui.theme.AppShapes
+import com.shieldstream.tv.ui.component.AgeRatingBadge
+import com.shieldstream.tv.ui.component.rememberEndsAt
 import com.shieldstream.tv.ui.component.downloadIndicatorState
 import com.shieldstream.tv.ui.component.busy
 import com.shieldstream.tv.ui.component.DownloadIndicator
@@ -110,7 +115,7 @@ fun DetailsScreen(
     onPlay: () -> Unit,
     onOpenPerson: (Int) -> Unit = {},
     onOpenItem: (com.shieldstream.tv.model.CatalogItem) -> Unit = {},
-    onOpenTrailer: (List<String>) -> Unit = {},
+    onOpenTrailer: (List<String>, Set<String>) -> Unit = { _, _ -> },
     viewModel: DetailsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -128,7 +133,7 @@ fun DetailsScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onScreenHidden() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onScreenResumed() }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(AppColors.Canvas)) {
         when (val s = state) {
             DetailsUiState.Loading -> CircularProgressIndicator(
                 color = Color.White,
@@ -151,7 +156,7 @@ private fun DetailsContent(
     onBack: () -> Unit,
     onOpenPerson: (Int) -> Unit,
     onOpenItem: (com.shieldstream.tv.model.CatalogItem) -> Unit,
-    onOpenTrailer: (List<String>) -> Unit,
+    onOpenTrailer: (List<String>, Set<String>) -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val downloadList by viewModel.downloadList.collectAsStateWithLifecycle()
@@ -163,10 +168,13 @@ private fun DetailsContent(
         if (focused != null) state.copy(selectedEpisode = focused) else state
     }
     var panelOpen by remember { mutableStateOf(false) }
+    // La misma lista de fuentes, pero para elegir cuál se descarga.
+    var pickingDownload by remember { mutableStateOf(false) }
     // La fuente elegida a mano falló (sin cambio automático): se vuelve con la lista abierta para elegir otra.
     val reopenSources by viewModel.reopenSources.collectAsStateWithLifecycle()
     LaunchedEffect(reopenSources) {
         if (reopenSources) {
+            pickingDownload = false
             panelOpen = true
             viewModel.sourcesReopened()
         }
@@ -176,7 +184,8 @@ private fun DetailsContent(
     var episodeMenu by remember { mutableStateOf<Episode?>(null) }
     // Capítulo al que vuelve el foco cuando se cierra su menú (#12); si no, saltaba a «Reproducir».
     var episodeFocusReturn by remember { mutableStateOf<Episode?>(null) }
-    BackHandler(enabled = actionsOpen || episodeMenu != null || !panelOpen) {
+    // También con la lista de fuentes abierta: en tablets el gesto de atrás salía de la ficha en vez de cerrarla.
+    BackHandler {
         when {
             ratingTarget != null -> ratingTarget = null
             episodeMenu != null -> episodeMenu = null
@@ -189,18 +198,34 @@ private fun DetailsContent(
     }
 
     val playRequester = remember { FocusRequester() }
+    // Al abrir un parecido (o una persona) y volver, el foco sigue en esa tarjeta en vez de saltar a Reproducir.
+    var openedCard by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val openedRequester = remember { FocusRequester() }
+    val returning = remember { openedCard != null }
+    var returned by remember { mutableStateOf(!returning) }
     LaunchedEffect(Unit) {
-        withFrameNanos { }
-        runCatching { playRequester.requestFocus() }
+        if (returning) {
+            openedRequester.requestFocusWithRetry()
+            returned = true
+        } else {
+            withFrameNanos { }
+            runCatching { playRequester.requestFocus() }
+        }
     }
     LaunchedEffect(panelOpen, actionsOpen, episodeMenu) {
-        if (!panelOpen && !actionsOpen && episodeMenu == null && episodeFocusReturn == null) {
+        if (returned && !panelOpen && !actionsOpen && episodeMenu == null && episodeFocusReturn == null) {
             withFrameNanos { }
             runCatching { playRequester.requestFocus() }
         }
     }
 
     val item = state.details.item
+    val pickDownload = { episode: Episode? ->
+        episode?.let { viewModel.selectEpisode(it) }
+        viewModel.ensureSources()
+        pickingDownload = true
+        panelOpen = true
+    }
 
     Box(Modifier.fillMaxSize().onBackKey(enabled = panelOpen && !actionsOpen) { panelOpen = false }) {
         AsyncImage(
@@ -212,15 +237,15 @@ private fun DetailsContent(
         Box(
             Modifier.fillMaxSize().background(
                 Brush.horizontalGradient(
-                    0f to Color.Black,
-                    0.40f to Color.Black.copy(alpha = 0.85f),
+                    0f to AppColors.Canvas,
+                    0.40f to AppColors.Canvas.copy(alpha = 0.85f),
                     0.75f to Color.Transparent,
                 ),
             ),
         )
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0.40f to Color.Transparent, 1f to Color.Black),
+                Brush.verticalGradient(0.40f to Color.Transparent, 1f to AppColors.Canvas),
             ),
         )
 
@@ -246,10 +271,11 @@ private fun DetailsContent(
                 onOpenSources = {
                     focusedTarget?.let { viewModel.selectEpisode(it) }
                     viewModel.ensureSources()
+                    pickingDownload = false
                     panelOpen = true
                 },
                 onOpenActions = { actionsOpen = true },
-                onTrailer = state.details.trailerKey?.let { first -> { onOpenTrailer(state.details.trailerKeys.ifEmpty { listOf(first) }) } },
+                onTrailer = state.details.trailerKey?.let { first -> { onOpenTrailer(state.details.trailerKeys.ifEmpty { listOf(first) }, state.details.foreignTrailerKeys) } },
                 // Al volver a los botones desde abajo, la página sube del todo: si no, la sinopsis quedaba cortada.
                 modifier = Modifier
                     .padding(start = 56.dp, end = 56.dp)
@@ -280,7 +306,29 @@ private fun DetailsContent(
                 PosterStrip(
                     items = saga.parts,
                     highlightId = item.id,
-                    onItem = { if (interactive && it.id != item.id) onOpenItem(it) },
+                    onItem = {
+                        if (interactive && it.id != item.id) {
+                            openedCard = "saga:${it.key}"
+                            onOpenItem(it)
+                        }
+                    },
+                    returnKey = openedCard?.takeIf { it.startsWith("saga:") }?.removePrefix("saga:"),
+                    returnRequester = openedRequester,
+                )
+            }
+            if (state.similar.isNotEmpty()) {
+                Spacer(Modifier.height(28.dp))
+                SectionTitle(localizedStringResource(StringsR.string.details_more_like_this))
+                PosterStrip(
+                    items = state.similar,
+                    onItem = {
+                        if (interactive) {
+                            openedCard = "similar:${it.key}"
+                            onOpenItem(it)
+                        }
+                    },
+                    returnKey = openedCard?.takeIf { it.startsWith("similar:") }?.removePrefix("similar:"),
+                    returnRequester = openedRequester,
                 )
             }
             val people = if (state.showCast) state.details.directors + state.details.cast else emptyList()
@@ -299,7 +347,12 @@ private fun DetailsContent(
                 PeopleRow(
                     people = shown,
                     enabled = interactive,
-                    onPerson = { onOpenPerson(it.id) },
+                    onPerson = {
+                        openedCard = "person:${it.id}"
+                        onOpenPerson(it.id)
+                    },
+                    returnId = openedCard?.takeIf { it.startsWith("person:") }?.removePrefix("person:")?.toIntOrNull(),
+                    returnRequester = openedRequester,
                     crewIds = state.details.directors.map { it.id }.toSet(),
                     crewLabel = localizedStringResource(
                         if (state.isSeries) StringsR.string.details_crew_creator else StringsR.string.details_crew_director,
@@ -307,6 +360,27 @@ private fun DetailsContent(
                 )
             }
         }
+        }
+
+        // Los avisos van junto a los botones; con la página bajada (capítulos, parecidos) no se verían.
+        var notice by remember { mutableStateOf("") }
+        LaunchedEffect(state.message) { state.message?.let { notice = it } }
+        AnimatedVisibility(
+            visible = state.message != null && notice.isNotEmpty() && pageScroll.value > 0 && !panelOpen && !actionsOpen,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp).zIndex(1f),
+        ) {
+            Text(
+                text = notice,
+                color = Color.White,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .background(AppColors.Dialog, AppShapes.Pill)
+                    .border(1.dp, Color.White.copy(alpha = 0.2f), AppShapes.Pill)
+                    .padding(horizontal = 22.dp, vertical = 10.dp),
+            )
         }
 
         val indicator = downloadIndicatorState(
@@ -331,14 +405,15 @@ private fun DetailsContent(
                 state = state,
                 onPick = { source ->
                     panelOpen = false
-                    viewModel.playSource(source)
+                    if (pickingDownload) viewModel.downloadFrom(source) else viewModel.playSource(source)
                 },
                 isBlocked = viewModel::isBlocked,
                 onToggleSpanishOnly = viewModel::toggleSpanishOnly,
                 onMarkBroken = viewModel::markSourceBroken,
-                autoPick = remember(state.sources, state.selectedEpisode, state.sourceExclusions, state.brokenSources, state.spanishOnly) {
-                    viewModel.autoPlaySource()
+                autoPick = remember(state.sources, state.selectedEpisode, state.sourceExclusions, state.brokenSources, state.spanishOnly, pickingDownload) {
+                    if (pickingDownload) viewModel.recommendedDownload() else viewModel.autoPlaySource()
                 },
+                forDownload = pickingDownload,
             )
         }
         if (actionsOpen) {
@@ -387,6 +462,10 @@ private fun DetailsContent(
                         actionsOpen = false
                         viewModel.download(episodes, quality)
                     },
+                    onPickDownload = { episode ->
+                        actionsOpen = false
+                        pickDownload(episode)
+                    },
                     onDownloadAction = { d ->
                         actionsOpen = false
                         when {
@@ -410,7 +489,12 @@ private fun DetailsContent(
                 download = episodeDownload,
                 onDownload = {
                     episodeMenu = null
-                    if (episodeDownload?.isDone == true) viewModel.deleteDownload(episodeDownload.id) else viewModel.download(listOf(episode))
+                    when {
+                        episodeDownload?.isDone == true -> viewModel.deleteDownload(episodeDownload.id)
+                        episodeDownload?.isActive == true -> viewModel.download(listOf(episode))
+                        episodeDownload?.status == com.shieldstream.tv.model.DownloadStatus.PAUSED -> viewModel.resumeDownload(episodeDownload.id)
+                        else -> pickDownload(episode)
+                    }
                 },
                 onPlay = {
                     episodeMenu = null
@@ -468,6 +552,7 @@ private fun InfoBlock(
         Spacer(Modifier.height(14.dp))
 
         MetaRow(details, state)
+        RatingsAndEndRow(details, state)
         if (details.genres.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             Text(details.genres.take(4).joinToString("  ·  "), color = Grey, style = MaterialTheme.typography.bodyMedium)
@@ -600,6 +685,10 @@ private fun MetaRow(details: CatalogDetails, state: DetailsUiState.Content) {
             Text(it, color = Color.White, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.width(14.dp))
         }
+        details.ageRating?.let {
+            AgeRatingBadge(it)
+            Spacer(Modifier.width(14.dp))
+        }
         (state.sources as? SourcesState.Ready)?.sources?.firstOrNull {
             !state.sourceExclusions.excludes(it) && (!state.spanishOnly || it.advertisesSpanishAudio)
         }?.let { best ->
@@ -610,6 +699,39 @@ private fun MetaRow(details: CatalogDetails, state: DetailsUiState.Content) {
             }
         }
     }
+}
+
+/** Notas de otros sitios y a qué hora acabaría si se le da a Reproducir ahora. */
+@Composable
+private fun RatingsAndEndRow(details: CatalogDetails, state: DetailsUiState.Content) {
+    val episode = state.selectedEpisode?.takeIf { state.isSeries }
+    val runtime = if (state.isSeries) episode?.runtimeMinutes ?: details.runtimeMinutes else details.runtimeMinutes
+    val remainingMs = state.mainProgress?.takeIf { it.isResumable }?.remainingMs ?: runtime?.times(60_000L)
+    val endsAt = rememberEndsAt(remainingMs)
+    val ratings = state.externalRatings
+    if (ratings == null && endsAt == null) return
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+        ratings?.imdb?.let { RatingTag("IMDb", String.format(Lang.locale, "%.1f", it), Color(0xFFF5C518), Color.Black) }
+        ratings?.rottenTomatoes?.let { RatingTag("RT", "$it%", Color(0xFFD93A20), Color.White) }
+        ratings?.metacritic?.let { RatingTag("MC", it.toString(), Color(0xFF2E7D6B), Color.White) }
+        ratings?.letterboxd?.let { RatingTag("LB", String.format(Lang.locale, "%.1f", it), Color(0xFF3D6FA8), Color.White) }
+        endsAt?.let {
+            Text(localizedStringResource(StringsR.string.details_ends_at, it), color = Grey, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun RatingTag(source: String, value: String, background: Color, foreground: Color) {
+    Text(
+        text = source,
+        color = foreground,
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+        modifier = Modifier.background(background, AppShapes.Badge).padding(horizontal = 5.dp, vertical = 1.dp),
+    )
+    Spacer(Modifier.width(6.dp))
+    Text(value, color = Color.White, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold))
+    Spacer(Modifier.width(14.dp))
 }
 
 @Composable
