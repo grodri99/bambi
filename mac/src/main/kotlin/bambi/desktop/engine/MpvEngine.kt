@@ -93,7 +93,7 @@ class MpvEngine(
         post { loadNow(id, url, startMs, audioLanguages) }
     }
 
-    private companion object { const val HIGH_FPS_MAX_WIDTH = 1920 }
+    private companion object { const val HIGH_FPS_MAX_WIDTH = 1920; const val MAX_CHAPTERS = 300 }
 
     private fun loadNow(id: Int, url: String, startMs: Long, audioLanguages: List<String>) {
         fileLoaded = false
@@ -139,6 +139,7 @@ class MpvEngine(
         set("sub-ass-force-margins", if (a.screenEdge) "yes" else "no")
     }
     override fun setAudioFilter(filter: String) = post { set("af", filter) }
+    override fun setAudioDelay(ms: Int) = post { set("audio-delay", sec(ms.toLong())) }
 
     override fun resize(widthPx: Int, heightPx: Int) {
         width = widthPx.coerceAtLeast(2)
@@ -262,13 +263,15 @@ class MpvEngine(
         val cache = prop("paused-for-cache") == "yes"
         val eof = prop("eof-reached") == "yes"
         var tracks: List<MediaTrack>? = null
-        if (fileLoaded && now - lastTracks > 1_000_000_000L) { lastTracks = now; tracks = readTracks() }
+        var chapters: List<Chapter>? = null
+        if (fileLoaded && now - lastTracks > 1_000_000_000L) { lastTracks = now; tracks = readTracks(); chapters = readChapters() }
         _state.update {
             it.copy(
                 positionMs = pos?.let { p -> (p * 1000).toLong() } ?: it.positionMs,
                 durationMs = dur?.let { d -> (d * 1000).toLong() } ?: it.durationMs,
                 paused = paused, buffering = cache, ended = eof,
                 tracks = tracks ?: it.tracks,
+                chapters = chapters ?: it.chapters,
             )
         }
     }
@@ -289,6 +292,16 @@ class MpvEngine(
                 codec = prop("track-list/$i/codec"),
                 selected = prop("track-list/$i/selected") == "yes",
             )
+        }
+    }
+
+    /** Los capítulos no cambian mientras suena el archivo: se leen una vez por carga. */
+    private fun readChapters(): List<Chapter>? {
+        if (_state.value.chapters.isNotEmpty()) return null
+        val count = prop("chapter-list/count")?.toIntOrNull()?.coerceAtMost(MAX_CHAPTERS) ?: return null
+        return (0 until count).mapNotNull { i ->
+            val start = prop("chapter-list/$i/time")?.toDoubleOrNull() ?: return@mapNotNull null
+            Chapter((start * 1000).toLong().coerceAtLeast(0), prop("chapter-list/$i/title").orEmpty())
         }
     }
 

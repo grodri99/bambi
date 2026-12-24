@@ -47,6 +47,8 @@ class FakeEngine : VideoEngine {
     override fun setSubtitleStyle(appearance: SubtitleAppearance) { styles += appearance }
     override fun resize(widthPx: Int, heightPx: Int) {}
     override fun setAudioFilter(filter: String) { audioFilters += filter }
+    val audioDelays = mutableListOf<Int>()
+    override fun setAudioDelay(ms: Int) { audioDelays += ms }
     override fun close() { closed = true }
 }
 

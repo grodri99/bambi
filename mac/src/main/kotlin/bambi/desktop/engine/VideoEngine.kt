@@ -18,6 +18,9 @@ data class MediaTrack(
     val selected: Boolean,
 )
 
+/** Capítulo del propio archivo; [title] vacío si no tiene nombre. */
+data class Chapter(val startMs: Long, val title: String)
+
 data class EngineState(
     val positionMs: Long = 0,
     val durationMs: Long = 0,
@@ -27,6 +30,7 @@ data class EngineState(
     val ended: Boolean = false,
     val error: String? = null,
     val tracks: List<MediaTrack> = emptyList(),
+    val chapters: List<Chapter> = emptyList(),
     /** Nº de la carga a la que pertenece este estado: la sesión descarta los de cargas anteriores. */
     val loadId: Int = 0,
 )
@@ -47,6 +51,8 @@ interface VideoEngine : AutoCloseable {
     fun resize(widthPx: Int, heightPx: Int)
     /** Filtros de audio de mpv (`af`); vacío los quita. */
     fun setAudioFilter(filter: String) {}
+    /** Retardo del audio respecto a la imagen (positivo = el audio suena después). */
+    fun setAudioDelay(ms: Int) {}
 }
 
 /** Motores que saben encajar la imagen por sí mismos (mpv dibuja ya con las bandas). */

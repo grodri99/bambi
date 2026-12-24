@@ -85,6 +85,15 @@ abstract class ViewModelsModule {
     @Binds @IntoMap @ClassKey(UpdateViewModel::class)
     abstract fun updateViewModel(vm: UpdateViewModel): ViewModel
 
+    @Binds @IntoMap @ClassKey(com.shieldstream.tv.settings.ExtrasViewModel::class)
+    abstract fun extrasViewModel(vm: com.shieldstream.tv.settings.ExtrasViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(com.shieldstream.tv.home.AmbientViewModel::class)
+    abstract fun ambientViewModel(vm: com.shieldstream.tv.home.AmbientViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(com.shieldstream.tv.settings.remote.PhoneRemoteViewModel::class)
+    abstract fun phoneRemoteViewModel(vm: com.shieldstream.tv.settings.remote.PhoneRemoteViewModel): ViewModel
+
     @Binds @IntoMap @ClassKey(MaintenanceViewModel::class)
     abstract fun maintenanceViewModel(vm: MaintenanceViewModel): ViewModel
 

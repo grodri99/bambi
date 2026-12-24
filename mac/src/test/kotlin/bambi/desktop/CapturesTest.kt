@@ -74,6 +74,8 @@ class CapturesTest {
         snap("08-ajustes", 2000)
         runOnUiThread { nav.navigate("phone_config") }
         snap("09-movil", 2500)
+        runOnUiThread { nav.navigate("phone_remote") }
+        snap("09b-mando", 2000)
         runOnUiThread { nav.navigate("player") }
         snap("10-reproductor-marcador")
     }
