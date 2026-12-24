@@ -321,6 +321,7 @@
     <string name="settings_transfer_receiving">Copying the setup from %1$s…</string>
     <string name="settings_transfer_received">Setup received ✓ Bambi is restarting…</string>
     <string name="settings_transfer_failed">It didn\'t work: %1$s</string>
+    <string name="settings_transfer_incompatible">Update Bambi on both TVs to transfer the setup securely.</string>
     <string name="settings_external_player">Play in another app</string>
     <string name="settings_external_player_summary">Bambi finds and prepares the source and opens it in the player you choose (VLC, MX Player, Kodi…). No intro skip, next episode or Bambi progress there.</string>
     <string name="settings_voice_boost">Boost voices</string>
