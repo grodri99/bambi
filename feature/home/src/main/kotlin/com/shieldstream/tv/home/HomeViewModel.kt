@@ -10,6 +10,8 @@ import com.shieldstream.tv.domain.EpisodeReleaseRepository
 import com.shieldstream.tv.domain.EpisodeTrackingRepository
 import com.shieldstream.tv.domain.SettingsRepository
 import com.shieldstream.tv.domain.MyListRepository
+import com.shieldstream.tv.domain.TraktListsRepository
+import com.shieldstream.tv.domain.TraktPersonalList
 import com.shieldstream.tv.domain.ProfileRepository
 import com.shieldstream.tv.domain.TraktRepository
 import com.shieldstream.tv.domain.NewEpisodes
@@ -25,6 +27,7 @@ import com.shieldstream.tv.model.ContinueInfo
 import com.shieldstream.tv.model.Episode
 import com.shieldstream.tv.model.FeaturedItem
 import com.shieldstream.tv.model.HomeFilter
+import com.shieldstream.tv.model.HomeRowOrder
 import com.shieldstream.tv.model.MediaType
 import com.shieldstream.tv.model.RowStyle
 import com.shieldstream.tv.model.UpNextInfo
@@ -44,6 +47,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -99,6 +103,7 @@ class HomeViewModel @Inject constructor(
     private val trakt: TraktRepository,
     private val texts: Texts,
     private val preloader: HomePreloader,
+    private val traktLists: TraktListsRepository,
 ) : ViewModel() {
 
     val kidsProfile: Boolean = profiles.active.value.kids
@@ -126,9 +131,22 @@ class HomeViewModel @Inject constructor(
 
     private val recommendationRows = MutableStateFlow<List<CatalogRow>>(emptyList())
 
-    private val trailingRows = combine(myListRows, recommendationRows) { listRow, recommendationRow ->
-        listRow?.plus(recommendationRow)
+    /** «Porque viste X»: parecidos a lo último que se ha terminado. */
+    private val becauseRows = MutableStateFlow<List<CatalogRow>>(emptyList())
+
+    /** Listas personales de Trakt, una fila por lista, justo debajo de «Mi lista». */
+    private val traktListRows = MutableStateFlow<List<CatalogRow>>(emptyList())
+
+    private val trailingRows = combine(myListRows, traktListRows, recommendationRows, becauseRows) { listRow, traktRows, recommendationRow, because ->
+        listRow?.plus(traktRows)?.plus(recommendationRow)?.plus(because)
     }
+
+    /** Catálogo infinito (Ajustes): títulos de las páginas siguientes de cada fila, por id de fila. */
+    val infiniteCatalog: StateFlow<Boolean> = settings.infiniteCatalog
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    private val extraRowItems = MutableStateFlow<Map<String, List<CatalogItem>>>(emptyMap())
+    private val nextRowPage = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val loadingMoreRows = java.util.Collections.synchronizedSet(HashSet<String>())
 
     val uiState: StateFlow<HomeUiState> = combine(
         _uiState,
@@ -159,14 +177,50 @@ class HomeViewModel @Inject constructor(
                 )
             }
         }
-    }.combine(settings.homeRowItemLimit) { state, maxItems ->
+    }.combine(combine(settings.homeRowItemLimit, infiniteCatalog, extraRowItems, ::Triple)) { state, (maxItems, infinite, extra) ->
         if (state !is HomeUiState.Content) return@combine state
+        val endless = if (infinite) catalogRepository.pageableRows(filterFlow.value ?: HomeFilter.ALL, maxItems) else emptyMap()
         state.copy(
             rows = state.rows.map { row ->
-                if (row.style == RowStyle.CONTINUE) row else row.withItemLimit(maxItems)
+                when {
+                    row.style == RowStyle.CONTINUE -> row
+                    row.id in endless -> {
+                        val known = row.items.mapTo(HashSet()) { it.key }
+                        row.copy(items = row.items + extra[row.id].orEmpty().filter { it.key !in known }, endless = true)
+                    }
+                    else -> row.withItemLimit(maxItems)
+                }
             },
         )
+    }.combine(profiles.active) { state, profile ->
+        // Orden y filas ocultas de este perfil (Ajustes → Filas de Inicio).
+        if (state !is HomeUiState.Content) return@combine state
+        val rows = HomeRowOrder.apply(state.rows, profile.homeRowOrder, profile.hiddenHomeRows) { it.id }
+        if (rows.isEmpty()) state else state.copy(rows = rows)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState.Loading)
+
+    suspend fun titleFacts(item: CatalogItem) = catalogRepository.titleFacts(item)
+
+    /** Catálogo infinito: al acercarse al final de [rowId] se pide su página siguiente. */
+    fun loadMore(rowId: String) {
+        if (!infiniteCatalog.value) return
+        val filter = loadedFilter ?: return
+        val limit = rowItemLimit.value
+        val page = nextRowPage[rowId] ?: catalogRepository.pageableRows(filter, limit)[rowId]?.plus(1) ?: run {
+            android.util.Log.i("Catalog", "MORE_ROW_SKIPPED row=$rowId (no es paginable)")
+            return
+        }
+        if (!loadingMoreRows.add(rowId)) return
+        viewModelScope.launch {
+            try {
+                val known = (uiState.value as? HomeUiState.Content)?.rows?.firstOrNull { it.id == rowId }?.items
+                    ?.mapTo(HashSet()) { it.key }.orEmpty()
+                loadMoreRowPages(rowId, page, known, nextRowPage, extraRowItems) { p -> catalogRepository.loadMoreRow(filter, rowId, p, limit) }
+            } finally {
+                loadingMoreRows.remove(rowId)
+            }
+        }
+    }
 
     private var loadedFilter: HomeFilter? = null
     /** Máximo de títulos por fila (Ajustes): decide cuántas páginas se piden a TMDB. */
@@ -239,6 +293,25 @@ class HomeViewModel @Inject constructor(
                 .collect { myListRows.value = it }
         }
         viewModelScope.launch {
+            combine(homeRowQuery, traktLists.lists) { rowQuery, lists ->
+                if (kidsProfile) return@combine emptyList()
+                lists.map { list ->
+                    list.copy(
+                        entries = list.entries.filter {
+                            when (rowQuery.filter) {
+                                HomeFilter.ALL -> true
+                                HomeFilter.MOVIES -> it.type == MediaType.MOVIE
+                                HomeFilter.TV -> it.type == MediaType.TV
+                            }
+                        }.take(rowQuery.maxItems),
+                    )
+                }.filter { it.entries.isNotEmpty() }
+            }
+                .distinctUntilChanged()
+                .mapLatest { lists -> lists.mapNotNull { buildTraktListRow(it) } }
+                .collect { traktListRows.value = it }
+        }
+        viewModelScope.launch {
             combine(
                 homeRowQuery,
                 watchProgress.progress,
@@ -257,6 +330,14 @@ class HomeViewModel @Inject constructor(
                 }
                 .mapLatest { query -> listOfNotNull(buildUpNextRow(query)) }
                 .collect { upNextRows.value = it }
+        }
+        viewModelScope.launch {
+            combine(homeRowQuery, watchProgress.progress) { rowQuery, progress ->
+                BecauseYouWatched.seeds(progress, rowQuery.filter) to progress.keys.mapNotNull(BecauseYouWatched::titleKey).toSet()
+            }
+                .distinctUntilChangedBy { it.first }
+                .mapLatest { (seeds, seen) -> seeds.mapNotNull { buildBecauseRow(it, seen) } }
+                .collect { becauseRows.value = it }
         }
         viewModelScope.launch {
             combine(homeRowQuery, profiles.active) { rowQuery, profile ->
@@ -291,6 +372,32 @@ class HomeViewModel @Inject constructor(
     fun removeFromContinue(item: CatalogItem) {
         ContinueWatching.keysToRemove(watchProgress.progress.value, item.type, item.id)
             .forEach(watchProgress::clear)
+    }
+
+    /** «Marcar como visto» desde Seguir viendo: el capítulo a medias, o la película. */
+    fun markContinueWatched(item: CatalogItem, info: ContinueInfo) {
+        val season = info.season
+        val episode = info.episode
+        val key = if (season != null && episode != null) {
+            com.shieldstream.tv.model.WatchProgress.episodeKey(item.id, season, episode)
+        } else {
+            com.shieldstream.tv.model.WatchProgress.movieKey(item.id)
+        }
+        trakt.setWatched(listOf(key), watched = true)
+        val duration = watchProgress.get(key)?.durationMs?.takeIf { it > 1 } ?: 1L
+        watchProgress.save(key, duration, duration)
+    }
+
+    private suspend fun buildBecauseRow(seed: Pair<MediaType, String>, seen: Set<String>): CatalogRow? {
+        val (type, id) = seed
+        return withTimeoutOrNull(8_000) {
+            runCatching {
+                val item = catalogRepository.getItem(type, id) ?: return@runCatching null
+                val similar = catalogRepository.similar(item).filter { "${it.type}:${it.id}" !in seen }
+                if (similar.size < BecauseYouWatched.MIN_ITEMS) return@runCatching null
+                CatalogRow(id = "because_${type.name}_$id", title = texts.get(StringsR.string.home_because_you_watched, item.title), items = similar)
+            }.getOrNull()
+        }
     }
 
     fun removeFromMyList(item: CatalogItem) = myList.remove(item.type, item.id)
@@ -434,6 +541,14 @@ class HomeViewModel @Inject constructor(
         )
     }
 
+    private suspend fun buildTraktListRow(list: TraktPersonalList): CatalogRow? {
+        val items = list.entries.mapConcurrent(concurrency = 4) { e ->
+            withTimeoutOrNull(5_000) { runCatching { catalogRepository.getItem(e.type, e.id) }.getOrNull() }
+        }.filterNotNull()
+        if (items.isEmpty()) return null
+        return CatalogRow(id = "$TRAKT_LIST_ROW_PREFIX${list.id}", title = list.name, items = items)
+    }
+
     private suspend fun buildRecommendationsRow(query: RecommendationQuery): CatalogRow? {
         Log.d(
             TAG,
@@ -539,6 +654,7 @@ class HomeViewModel @Inject constructor(
         const val NEW_EPISODES_ROW_ID = "new_episodes"
         const val UP_NEXT_ROW_ID = "up_next"
         const val MY_LIST_ROW_ID = "my_list"
+        const val TRAKT_LIST_ROW_PREFIX = "trakt_list_"
         const val RECOMMENDATIONS_ROW_ID = "recommended_for_you"
     }
 
@@ -567,6 +683,12 @@ class HomeViewModel @Inject constructor(
         prefetchJob?.cancel()
         loadedFilter = filter
         loadedLimit = limit
+        if (force && !silent) {
+            // Filas nuevas: el catálogo infinito empieza otra vez desde las páginas del Inicio. En silencio no: se
+            // acortarían las filas con el foco puesto en un título del final.
+            extraRowItems.value = emptyMap()
+            nextRowPage.clear()
+        }
         viewModelScope.launch {
             // En silencio se mantiene lo que hay en pantalla hasta que llega lo nuevo.
             if (!(silent && _uiState.value is HomeUiState.Content)) _uiState.value = HomeUiState.Loading
@@ -589,3 +711,48 @@ class HomeViewModel @Inject constructor(
         }
     }
 }
+
+/**
+ * Catálogo infinito: pide la página [firstPage] de una fila y sigue con las siguientes hasta juntar [ENOUGH_NEW_ITEMS]
+ * títulos nuevos o llegar a [MAX_PAGES_AT_ONCE] (muchos pueden venir repetidos o quitados por no estar estrenados).
+ * Si falla la red, se reintenta: parado en la última carátula ya no llega ningún otro aviso que lo vuelva a pedir.
+ */
+internal suspend fun loadMoreRowPages(
+    rowId: String,
+    firstPage: Int,
+    known: Set<String>,
+    nextRowPage: MutableMap<String, Int>,
+    extraRowItems: MutableStateFlow<Map<String, List<CatalogItem>>>,
+    load: suspend (page: Int) -> List<CatalogItem>?,
+) {
+    var page = firstPage
+    var failures = 0
+    var added = 0
+    while (page < firstPage + MAX_PAGES_AT_ONCE && added < ENOUGH_NEW_ITEMS) {
+        val result = runCatching { load(page) }
+        result.exceptionOrNull()?.let { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            Log.w("Catalog", "MORE_ROW_FAILED row=$rowId page=$page ${error.message}")
+        }
+        if (result.isFailure) {
+            if (++failures > MAX_ROW_RETRIES) return
+            delay(ROW_RETRY_MS * failures)
+            continue
+        }
+        val items = result.getOrNull() ?: return // no hay más páginas
+        page++
+        nextRowPage[rowId] = page
+        val seen = known + extraRowItems.value[rowId].orEmpty().map { it.key }
+        val fresh = items.filter { it.key !in seen }.distinctBy { it.key }
+        Log.i("Catalog", "MORE_ROW row=$rowId page=${page - 1} items=${items.size} new=${fresh.size}")
+        if (fresh.isNotEmpty()) {
+            added += fresh.size
+            extraRowItems.update { all -> all + (rowId to (all[rowId].orEmpty() + fresh).distinctBy { it.key }) }
+        }
+    }
+}
+
+private const val MAX_PAGES_AT_ONCE = 6
+private const val ENOUGH_NEW_ITEMS = 10
+private const val MAX_ROW_RETRIES = 3
+private const val ROW_RETRY_MS = 1_500L

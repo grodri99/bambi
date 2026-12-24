@@ -70,6 +70,10 @@ fun DesktopNavHost(graph: DesktopGraph, onExit: () -> Unit, navController: NavHo
     val current by navController.currentBackStackEntryAsState()
     BackHandler(enabled = current != null && navController.previousBackStackEntry != null) { navController.popBackStack() }
 
+    // Búsqueda escrita en el móvil (hace de mando): se vuelve a Inicio, que abre el buscador con ella.
+    val remoteSearch by graph.remoteBridge().search.collectAsState()
+    LaunchedEffect(remoteSearch?.id) { if (remoteSearch != null) navController.popBackStack("main", inclusive = false) }
+
     NavHost(navController = navController, startDestination = start) {
         composable("setup") {
             val toProfiles = { navController.navigate("profiles") { popUpTo("setup") { inclusive = true } } }
@@ -121,6 +125,7 @@ fun DesktopNavHost(graph: DesktopGraph, onExit: () -> Unit, navController: NavHo
                 onUpNext = { item, episode -> openDetails { holder.selectItem(item, EpisodeTarget(episode.season, episode.number)) } },
                 onPlaySomething = { item, target -> openDetails { holder.selectItem(item, target, playImmediately = true) } },
                 onOpenSettings = { navController.navigate("settings") },
+                remoteSearchId = remoteSearch?.id,
             )
             UpdatePrompt()
         }
@@ -129,9 +134,9 @@ fun DesktopNavHost(graph: DesktopGraph, onExit: () -> Unit, navController: NavHo
                 onBack = { if (entry.isVisible()) navController.popBackStack() },
                 onPlay = { if (entry.isVisible()) navController.navigate("player") },
                 onOpenPerson = { id -> if (entry.isVisible()) navController.navigate("person/$id") },
-                onOpenTrailer = { keys ->
+                onOpenTrailer = { keys, foreign ->
                     val key = keys.firstOrNull { it.isNotBlank() }
-                    if (entry.isVisible() && key != null) openInBrowser("https://www.youtube.com/watch?v=$key")
+                    if (entry.isVisible() && key != null) openInBrowser(trailerUrl(key, key in foreign))
                 },
                 onOpenItem = { item -> openDetails(entry) { holder.selectItem(item); navController.navigate("details") } },
             )
@@ -158,12 +163,16 @@ fun DesktopNavHost(graph: DesktopGraph, onExit: () -> Unit, navController: NavHo
                 onOpenSetup = { navController.navigate("setup_again") },
                 onOpenPhoneConfig = { navController.navigate("phone_config") },
                 onOpenAddons = { navController.navigate("addons") },
+                onOpenPhoneRemote = { navController.navigate("phone_remote") },
                 onOpenRequests = { navController.navigate("requests") },
             )
         }
         composable("addons") { entry -> AddonsScreen(onBack = { if (entry.isVisible()) navController.popBackStack() }) }
         composable("requests") { entry -> RequestsScreen(onBack = { if (entry.isVisible()) navController.popBackStack() }) }
         composable("phone_config") { entry -> PhoneConfigScreen(onDone = { if (entry.isVisible()) navController.popBackStack() }) }
+        composable("phone_remote") { entry ->
+            com.shieldstream.tv.settings.remote.PhoneRemoteScreen(onDone = { if (entry.isVisible()) navController.popBackStack() })
+        }
         composable("phone_setup") { entry ->
             PhoneConfigScreen(
                 mode = PhoneConfigMode.SETUP,
@@ -185,6 +194,12 @@ fun DesktopNavHost(graph: DesktopGraph, onExit: () -> Unit, navController: NavHo
             )
         }
     }
+}
+
+/** Los tráilers que no están en el idioma de la app se abren con subtítulos. */
+internal fun trailerUrl(key: String, foreign: Boolean): String {
+    val subtitles = if (foreign) "&cc_load_policy=1&cc_lang_pref=${if (Lang.isEnglish) "en" else "es"}" else ""
+    return "https://www.youtube.com/watch?v=$key$subtitles"
 }
 
 private fun openDetails(entry: NavBackStackEntry, block: () -> Unit) { if (entry.isVisible()) block() }

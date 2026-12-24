@@ -40,7 +40,17 @@ class SearchViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val texts: Texts,
     private val requests: com.shieldstream.tv.domain.RequestRepository,
+    private val history: SearchHistory? = null,
+    private val remote: com.shieldstream.tv.domain.RemoteBridge? = null,
 ) : ViewModel() {
+
+    /** Últimas búsquedas de este perfil que acabaron en algo. */
+    val recentSearches: StateFlow<List<String>> = history?.recent ?: MutableStateFlow(emptyList())
+
+    /** Se ha abierto un resultado: la búsqueda ha servido y se recuerda. */
+    fun onResultOpened() {
+        if (_uiState.value is SearchUiState.Results) history?.add(_query.value)
+    }
 
     private val _notice = MutableStateFlow<String?>(null)
     val notice: StateFlow<String?> = _notice.asStateFlow()
@@ -76,6 +86,12 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch {
             suggestions = runCatching { catalogRepository.trending() }.getOrDefault(emptyList())
             if (_query.value.isBlank()) _uiState.value = SearchUiState.Suggestions(suggestions)
+        }
+        // Lo que se escribe en el móvil cuando hace de mando.
+        viewModelScope.launch {
+            remote?.search?.collect { search ->
+                if (search != null && remote.take(search)) setQuery(search.text)
+            }
         }
     }
 
@@ -113,7 +129,13 @@ class SearchViewModel @Inject constructor(
                         SearchUiState.Results(q, items, locked, locked.filter(requests::isPending).map { it.key }.toSet())
                     }
                 }
-                .onFailure { e -> _uiState.value = SearchUiState.Error(e.message ?: texts.get(StringsR.string.home_search_error)) }
+                .onFailure { e ->
+                    // Se ha seguido escribiendo: la búsqueda cancelada no es un error.
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    _uiState.value = SearchUiState.Error(
+                        texts.get(if (e is java.io.IOException) StringsR.string.home_couldn_t_load_the_catalog_check_your else StringsR.string.home_search_error),
+                    )
+                }
         }
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 
@@ -49,6 +50,10 @@ fun Modifier.inputRoot(): Modifier = this
                 if (change.position != last) {
                     last = change.position
                     InputMode.usingMouse = true
+                    bambi.desktop.AmbientGate.onPointer()
+                } else if (event.type == PointerEventType.Press && bambi.desktop.AmbientGate.onPointer()) {
+                    // El clic que quita el salvapantallas no pulsa lo que hay debajo.
+                    event.changes.forEach { it.consume() }
                 }
             }
         }

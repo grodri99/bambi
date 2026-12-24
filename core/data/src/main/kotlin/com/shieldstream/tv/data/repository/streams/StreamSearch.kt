@@ -51,10 +51,13 @@ internal class StreamSearch(
     fun streams(item: CatalogItem, episode: Episode?): Flow<StreamResults> = channelFlow {
         val aioConfigured = !store.getSecret(TokenStore.keyNameFor(ApiService.AIOSTREAMS)).isNullOrBlank()
         val enabled = settings.sourceProviders.first()
+        val addonsOnly = settings.addonsOnlySources.first()
+        if (addonsOnly && !aioConfigured) error(texts.get(StringsR.string.data_addons_only_without_addons))
         // Los buscadores propios (castellano, The Pirate Bay, Knaben, Nyaa) dan torrents sueltos: se resuelven con el
         // servicio activo, sea cual sea (por su API o, si la app no la tiene, a través de Torrentio).
         val providers = SourceProvider.entries.filter {
-            it in enabled && (it != SourceProvider.AIOSTREAMS || aioConfigured)
+            if (addonsOnly) it == SourceProvider.AIOSTREAMS
+            else it in enabled && (it != SourceProvider.AIOSTREAMS || aioConfigured)
         }
         val imdbId = item.imdbId ?: resolveImdb(item) ?: error(texts.get(StringsR.string.data_imdb_id_missing, item.title))
         val (type, streamId) = if (item.type == MediaType.TV) {
@@ -64,11 +67,14 @@ internal class StreamSearch(
             "movie" to imdbId.orEmpty()
         }
         val done = LinkedHashMap<SourceProvider, Result<List<StreamSource>>>()
+        val partial = HashMap<SourceProvider, List<StreamSource>>() // Lo que ya ha dado un buscador que aún no ha acabado.
         val lock = Mutex()
         fun snapshot(): StreamResults {
             val sources = providers.flatMap { p ->
-                done[p]?.getOrNull().orEmpty().map {
-                    val section = if (p == SourceProvider.CASTELLANO && it.provider.isNotBlank()) it.provider else texts.get(p.sectionResource)
+                (done[p]?.getOrNull() ?: partial[p].takeIf { p !in done }).orEmpty().map {
+                    // Castellano (por sitio) y addons de Stremio (por addon) traen su propia sección.
+                    val ownSection = (p == SourceProvider.CASTELLANO || p == SourceProvider.AIOSTREAMS) && it.provider.isNotBlank()
+                    val section = if (ownSection) it.provider else texts.get(p.sectionResource)
                     it.copy(id = "${p.name}:${it.id}", provider = section)
                 }
             }.distinctBy { it.provider + ":" + if (it.resolveUrl == null) it.infoHash.lowercase() else it.id }
@@ -77,7 +83,9 @@ internal class StreamSearch(
             val pending = sections.filter { (_, ps) -> ps.any { it !in done } }.keys
             val unavailable = sections.mapNotNull { (section, ps) ->
                 when {
-                    section in pending || section in withSources -> null
+                    // Los addons se reparten en secciones con su nombre: la genérica no está vacía si alguno dio fuentes.
+                    section in pending || section in withSources ||
+                        ps.any { done[it]?.getOrNull()?.isNotEmpty() == true } -> null
                     ps.all { done[it]?.isFailure == true } -> section to texts.get(StringsR.string.data_not_responding_right_now)
                     else -> section to texts.get(StringsR.string.data_no_sources_for_this)
                 }
@@ -89,7 +97,14 @@ internal class StreamSearch(
             providers.map { p ->
                 launch {
                     val r = try {
-                        Result.success(withTimeout(PROVIDER_TIMEOUT_MS) { providerStreams(p, item, type, streamId) })
+                        Result.success(withTimeout(PROVIDER_TIMEOUT_MS) {
+                            providerStreams(p, item, type, streamId) { list ->
+                                lock.withLock {
+                                    partial[p] = list
+                                    send(snapshot())
+                                }
+                            }
+                        })
                     } catch (e: TimeoutCancellationException) {
                         Result.failure(e)
                     } catch (e: CancellationException) {
@@ -118,10 +133,21 @@ internal class StreamSearch(
         }
     }
 
-    private suspend fun providerStreams(p: SourceProvider, item: CatalogItem, type: String, streamId: String): List<StreamSource> =
+    private suspend fun providerStreams(
+        p: SourceProvider,
+        item: CatalogItem,
+        type: String,
+        streamId: String,
+        onPartial: suspend (List<StreamSource>) -> Unit,
+    ): List<StreamSource> =
         when (p) {
             SourceProvider.CASTELLANO -> castellano.streams(item, type, streamId)
-            SourceProvider.AIOSTREAMS -> addons.userAddons(item, type, streamId)
+            SourceProvider.AIOSTREAMS -> {
+                // Sin servicio debrid solo se pueden reproducir los enlaces directos; los torrents sueltos fallarían.
+                val onlyDirect = settings.addonsOnlySources.first() && !hasDebridKey()
+                fun usable(list: List<StreamSource>) = if (onlyDirect) list.filter { it.resolveUrl != null } else list
+                usable(addons.userAddons(item, type, streamId) { onPartial(usable(it)) })
+            }
             SourceProvider.THEPIRATEBAY, SourceProvider.KNABEN, SourceProvider.NYAA -> scrapers.streams(p, item, streamId)
             SourceProvider.COMET -> addons.comet(item, type, streamId)
             SourceProvider.TORRENTIO, SourceProvider.PEERFLIX -> torrentioSearch.streams(p, item, type, streamId)
@@ -131,6 +157,9 @@ internal class StreamSearch(
      * Con resolución propia la app elige el capítulo dentro de un pack de temporada; a través de Torrentio, sin saber
      * el número de archivo, saldría el vídeo más grande del pack (otro capítulo): ahí solo valen los sueltos.
      */
+    private suspend fun hasDebridKey(): Boolean =
+        !store.getSecret(TokenStore.keyNameFor(settings.debridService.first().apiService)).isNullOrBlank()
+
     private suspend fun canPickFile(): Boolean = settings.debridService.first().supportsDirectMagnetResolution
 
     private suspend fun resolveImdb(item: CatalogItem): String? {

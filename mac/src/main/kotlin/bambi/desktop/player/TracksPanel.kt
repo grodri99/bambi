@@ -101,7 +101,10 @@ fun PlaybackPanel(session: PlayerSession) {
     val fit by session.videoFit.collectAsState()
     val sleep by session.sleepTimer.collectAsState()
     val left by session.sleepRemainingMinutes.collectAsState()
+    val delayMs by session.audioDelayMs.collectAsState()
+    val state by session.engine.state.collectAsState()
     SidePanel(localizedStringResource(StringsR.string.player_playback), "playback_panel") {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
         PanelHeader(localizedStringResource(StringsR.string.player_speed))
         PanelRow("${fmtSpeed(speed)}×", true, { session.cycleSpeed() }, Modifier.focusRequester(first))
         PanelHeader(localizedStringResource(StringsR.string.player_video_fit))
@@ -117,7 +120,24 @@ fun PlaybackPanel(session: PlayerSession) {
             },
             sleep != SleepTimer.Off, { session.cycleSleepTimer() },
         )
+        PanelHeader(localizedStringResource(StringsR.string.player_audio_delay) + ": " + (if (delayMs > 0) "+" else "") + "$delayMs ms")
+        PanelRow("−25 ms", false, { session.shiftAudioDelay(-1) }, Modifier.testTag("audio_delay_minus"))
+        PanelRow("+25 ms", false, { session.shiftAudioDelay(1) }, Modifier.testTag("audio_delay_plus"))
+        PanelRow("0 ms", delayMs == 0, { session.shiftAudioDelay(null) })
+        if (state.chapters.isNotEmpty()) {
+            PanelHeader(localizedStringResource(StringsR.string.player_chapters))
+            val current = Chapters.indexAt(state.chapters, state.positionMs)
+            state.chapters.forEachIndexed { i, chapter ->
+                PanelRow(chapterLabel(state.chapters, i), i == current, { session.seekTo(chapter.startMs) }, Modifier.testTag("chapter_$i"), formatClock(chapter.startMs))
+            }
+        }
+        }
     }
 }
+
+/** Su nombre, o «Capítulo 3» si no tiene. */
+@Composable
+fun chapterLabel(chapters: List<bambi.desktop.engine.Chapter>, index: Int): String =
+    chapters.getOrNull(index)?.let { Chapters.nameOf(it) ?: localizedStringResource(StringsR.string.player_chapter_name, index + 1) }.orEmpty()
 
 fun fmtSpeed(v: Float) = if (v == v.toInt().toFloat()) v.toInt().toString() else v.toString().replace('.', ',')

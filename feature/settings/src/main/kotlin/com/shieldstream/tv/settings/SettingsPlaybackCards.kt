@@ -160,6 +160,100 @@ internal fun TracksPanelStyleCard(viewModel: SettingsViewModel = hiltViewModel()
 }
 
 @Composable
+internal fun VoiceBoostCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val level by viewModel.voiceBoost.collectAsStateWithLifecycle()
+    CyclingSettingCard(
+        title = localizedStringResource(StringsR.string.settings_voice_boost),
+        hint = localizedStringResource(StringsR.string.settings_voice_boost_hint),
+        value = when (level) {
+            1 -> localizedStringResource(StringsR.string.settings_voice_boost_soft)
+            2 -> localizedStringResource(StringsR.string.settings_voice_boost_strong)
+            else -> localizedStringResource(StringsR.string.settings_off_9847b4)
+        },
+        onShift = viewModel::shiftVoiceBoost,
+    )
+}
+
+@Composable
+internal fun EqualizerCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val preset by viewModel.equalizerPreset.collectAsStateWithLifecycle()
+    CyclingSettingCard(
+        title = localizedStringResource(StringsR.string.settings_equalizer),
+        hint = localizedStringResource(StringsR.string.settings_equalizer_hint),
+        value = when (preset) {
+            com.shieldstream.tv.model.EqualizerPreset.OFF -> localizedStringResource(StringsR.string.settings_off_9847b4)
+            com.shieldstream.tv.model.EqualizerPreset.VOICES -> localizedStringResource(StringsR.string.settings_eq_voices)
+            com.shieldstream.tv.model.EqualizerPreset.NIGHT -> localizedStringResource(StringsR.string.settings_eq_night)
+            com.shieldstream.tv.model.EqualizerPreset.BASS -> localizedStringResource(StringsR.string.settings_eq_bass)
+            com.shieldstream.tv.model.EqualizerPreset.TREBLE -> localizedStringResource(StringsR.string.settings_eq_treble)
+        },
+        onShift = viewModel::shiftEqualizer,
+    )
+}
+
+@Composable
+internal fun AutoSoftwareAudioCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val enabled by viewModel.autoSoftwareAudio.collectAsStateWithLifecycle()
+    OnOffCard(
+        title = localizedStringResource(StringsR.string.settings_auto_software_audio),
+        summary = localizedStringResource(StringsR.string.settings_auto_software_audio_summary),
+        enabled = enabled,
+        onChange = viewModel::setAutoSoftwareAudio,
+    )
+}
+
+@Composable
+internal fun ExternalPlayerCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val enabled by viewModel.externalPlayer.collectAsStateWithLifecycle()
+    OnOffCard(
+        title = localizedStringResource(StringsR.string.settings_external_player),
+        summary = localizedStringResource(StringsR.string.settings_external_player_summary),
+        enabled = enabled,
+        onChange = viewModel::setExternalPlayer,
+    )
+}
+
+@Composable
+internal fun SoftwareAudioDecodingCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val enabled by viewModel.softwareAudioDecoding.collectAsStateWithLifecycle()
+    FocusCard(
+        onClick = { viewModel.setSoftwareAudioDecoding(!enabled) },
+        modifier = Modifier.onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (event.key) {
+                Key.DirectionLeft -> { viewModel.setSoftwareAudioDecoding(true); true }
+                Key.DirectionRight -> { viewModel.setSoftwareAudioDecoding(false); true }
+                else -> false
+            }
+        },
+    ) { _ ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    localizedStringResource(StringsR.string.settings_software_audio_decoding),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                )
+                Text(
+                    localizedStringResource(StringsR.string.settings_software_audio_decoding_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SettingsMuted,
+                )
+            }
+            Spacer(Modifier.width(24.dp))
+            Row(
+                Modifier
+                    .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
+                    .padding(4.dp),
+            ) {
+                SegmentOption(localizedStringResource(StringsR.string.settings_on), selected = enabled)
+                SegmentOption(localizedStringResource(StringsR.string.settings_off_9847b4), selected = !enabled)
+            }
+        }
+    }
+}
+
+@Composable
 internal fun AutoSkipIntroCard(viewModel: SettingsViewModel = hiltViewModel()) {
     val enabled by viewModel.autoSkipIntro.collectAsStateWithLifecycle()
     FocusCard(

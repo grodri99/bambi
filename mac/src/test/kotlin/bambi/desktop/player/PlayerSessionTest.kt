@@ -56,6 +56,88 @@ class PlayerSessionTest {
         assertEquals(PlayerUi.Playing, r.session.ui.value)
     }
 
+    @Test fun resuming_goes_back_a_few_seconds() = runTest {
+        val p = FakeProgress().also { it.map["key1"] = WatchProgress(600_000, 3_600_000, 0) }
+        val r = Rig(backgroundScope, listOf(source("a")), progress = p, options = PlayerOptions(resumeRewindMs = 5_000))
+        r.session.start(); runCurrent()
+        assertEquals(595_000, r.engine.loads.single().startMs)
+    }
+
+    @Test fun audio_delay_moves_in_steps_is_saved_and_can_be_reset() = runTest {
+        val saved = mutableListOf<Int>()
+        val r = Rig(backgroundScope, listOf(source("a")), options = PlayerOptions(audioDelayMs = 50, saveAudioDelay = { saved += it }))
+        r.session.start(); runCurrent()
+        r.session.shiftAudioDelay(1); r.session.shiftAudioDelay(-1); r.session.shiftAudioDelay(null)
+        assertEquals(listOf(50, 75, 50, 0), r.engine.audioDelays)
+        assertEquals(listOf(75, 50, 0), saved)
+        r.session.shiftAudioDelay(1_000)
+        assertEquals(ExtraPrefs.MAX_AUDIO_DELAY_MS, r.session.audioDelayMs.value)
+    }
+
+    private val chapterList = listOf(
+        bambi.desktop.engine.Chapter(0, "Prólogo"), bambi.desktop.engine.Chapter(60_000, "Opening"),
+        bambi.desktop.engine.Chapter(150_000, "00:02:30.000"), bambi.desktop.engine.Chapter(2_300_000, "Ending"),
+    )
+
+    @Test fun file_chapters_offer_skip_intro_when_the_database_has_nothing() = runTest {
+        val r = rig("a"); r.session.start(); runCurrent()
+        r.engine.playing(70_000, 40 * min); r.engine.set { copy(chapters = chapterList) }; runCurrent()
+        assertEquals(150_000, (r.session.skipPrompt.value as SkipPromptUi.Showing).targetMs)
+        assertEquals(null, Chapters.nameOf(chapterList[2])) // solo repite la hora
+        assertEquals(1, Chapters.indexAt(chapterList, 70_000))
+    }
+
+    @Test fun database_segments_win_over_file_chapters() = runTest {
+        val r = Rig(backgroundScope, listOf(source("a")), segments = SkipSegments(intro = TimeRange(65_000, 100_000)))
+        r.session.start(); runCurrent()
+        r.engine.playing(70_000, 40 * min); r.engine.set { copy(chapters = chapterList) }; runCurrent()
+        assertEquals(100_000, (r.session.skipPrompt.value as SkipPromptUi.Showing).targetMs)
+    }
+
+    @Test fun seeking_forward_stops_before_the_end() = runTest {
+        val r = rig("a"); r.session.start(); runCurrent()
+        r.engine.playing(40 * min - 8_000, 40 * min); runCurrent()
+        r.session.seekBy(10_000)
+        assertEquals(40 * min - 5_000, r.engine.seeks.last())
+        r.engine.playing(40 * min - 2_000, 40 * min); runCurrent()
+        r.session.seekBy(10_000)
+        assertEquals(40 * min - 2_000, r.engine.seeks.last()) // nunca hacia atrás
+    }
+
+    @Test fun speed_and_sleep_timer_carry_to_the_next_episode() = runTest {
+        val r = Rig(backgroundScope, listOf(source("a")), next = next)
+        r.session.start(); runCurrent()
+        r.engine.playing(5_000, 40 * min); runCurrent()
+        r.session.cycleSpeed(); r.session.cycleSleepTimer(); runCurrent()
+        r.session.playNextNow()
+        r.holder.playQueue(r.sources, "Serie 1x02", "key2", false, null, null)
+        val second = PlayerSession(
+            engineFactory = { FakeEngine() }, resolve = { flowOf(ResolveState.Ready("u")) }, holder = r.holder,
+            watchProgress = r.progress, trakt = r.trakt, skipSegments = FakeSegments(), trackMemory = r.memory,
+            texts = DesktopTexts(), options = PlayerOptions(), scope = backgroundScope,
+        )
+        second.start(); runCurrent()
+        assertEquals(1.25f, second.speed.value)
+        assertEquals(SleepTimer.Minutes(15), second.sleepTimer.value)
+    }
+
+    @Test fun ending_without_a_next_episode_goes_back() = runTest {
+        val r = rig("a")
+        val went = mutableListOf<Unit>()
+        backgroundScope.launch { r.session.goNext.collect { went += it } }
+        r.session.start(); runCurrent()
+        r.engine.playing(40 * min - 500, 40 * min); runCurrent()
+        r.engine.set { copy(ended = true) }; runCurrent()
+        assertEquals(1, went.size)
+    }
+
+    @Test fun quitting_during_the_credits_counts_as_watched_in_trakt() = runTest {
+        val r = rig("a"); r.session.start(); runCurrent()
+        r.engine.playing(39 * min, 40 * min); runCurrent()
+        r.session.close()
+        assertEquals(ScrobbleAction.STOP, r.trakt.scrobbles.last().third)
+    }
+
     @Test fun from_start_ignores_saved_position() = runTest {
         val p = FakeProgress().also { it.map["key1"] = WatchProgress(600_000, 3_600_000, 0) }
         val r = Rig(backgroundScope, listOf(source("a")), fromStart = true, progress = p)
@@ -155,9 +237,11 @@ class PlayerSessionTest {
         r.engine.playing(2_011_000, 2_410_000); runCurrent()
         assertEquals(0, went.size)
         assertEquals(NextUpUi.Hidden, r.session.nextUp.value)
-        // Al terminar el vídeo tampoco salta si se descartó.
+        // Al terminar el vídeo tampoco pide el siguiente si se descartó: solo vuelve a la ficha.
+        r.engine.playing(2_409_500, 2_410_000); runCurrent()
         r.engine.set { copy(ended = true) }; runCurrent()
-        assertEquals(0, went.size)
+        assertEquals(1, went.size)
+        assertEquals(null, r.holder.consumeNextRequest())
     }
 
     @Test fun end_marks_watched_and_scrobbles_stop() = runTest {
@@ -186,8 +270,14 @@ class PlayerSessionTest {
         assertEquals(2, r.engine.loads.size)
         assertEquals(FakeEngine.Load("u-a", 300_000, emptyList()), r.engine.loads[1])
         assertTrue(r.session.ui.value !is PlayerUi.Error)
+        // El mismo enlace ya no abre: caducó. Se pide otro de la misma fuente y se sigue en el mismo punto.
+        r.engine.set { copy(error = "403") }; runCurrent()
+        assertEquals(3, r.engine.loads.size)
+        assertEquals(FakeEngine.Load("u-a", 300_000, emptyList()), r.engine.loads[2])
+        assertEquals(DesktopTexts().get(com.shieldstream.tv.strings.R.string.player_reconnecting), r.session.notice.value)
+        // Si tampoco va, no se insiste en el mismo punto.
         r.engine.set { copy(error = "otra vez") }; runCurrent()
-        assertEquals(2, r.engine.loads.size)
+        assertEquals(3, r.engine.loads.size)
         val e = r.session.ui.value as PlayerUi.Error
         assertEquals("otra vez", e.detail)
         assertTrue("otra vez" !in e.message && e.message.isNotBlank())
@@ -224,6 +314,36 @@ class PlayerSessionTest {
         assertEquals("sin libmpv", e.detail)
         assertEquals(0, resolved)
         session.close()
+    }
+
+    @Test fun castilian_wins_over_latin_in_dual_spanish_files() = runTest {
+        val r = Rig(backgroundScope, listOf(source("a")), options = PlayerOptions(spanishFirst = true))
+        r.session.start(); runCurrent()
+        r.engine.playing(0, 40 * min, listOf(audio(1, "spa", true, "Latino"), audio(2, "spa", title = "Castellano"))); runCurrent()
+        assertEquals(bambi.desktop.engine.TrackKind.AUDIO to 2, r.engine.selected.last())
+    }
+
+    @Test fun castilian_never_overrides_a_remembered_track() = runTest {
+        val m = FakeMemory().also { it.audioMap["tt1"] = "eng" }
+        val r = Rig(backgroundScope, listOf(source("a")), options = PlayerOptions(spanishFirst = true), memory = m)
+        r.session.start(); runCurrent()
+        r.engine.playing(0, 40 * min, listOf(audio(1, "spa", true, "Latino"), audio(2, "spa", title = "Castellano"), audio(3, "eng"))); runCurrent()
+        assertTrue(r.engine.selected.none { it.second == 2 })
+    }
+
+    @Test fun series_remember_the_source_for_the_next_episode() = runTest {
+        val r = rig("a"); r.session.start(); runCurrent()
+        assertEquals(com.shieldstream.tv.model.SourceMemory.signature(r.sources[0]), r.memory.sources["tt1"])
+    }
+
+    @Test fun audio_effects_go_to_the_engine() = runTest {
+        val opts = PlayerOptions(voiceBoost = 1, equalizer = com.shieldstream.tv.model.EqualizerPreset.NIGHT)
+        val r = Rig(backgroundScope, listOf(source("a")), options = opts)
+        r.session.start(); runCurrent()
+        assertEquals(AudioFilters.build(1, com.shieldstream.tv.model.EqualizerPreset.NIGHT), r.engine.audioFilters.last())
+        val plain = Rig(backgroundScope, listOf(source("a")))
+        plain.session.start(); runCurrent()
+        assertTrue(plain.engine.audioFilters.all { it.isEmpty() })
     }
 
     @Test fun close_saves_position_and_scrobbles_pause() = runTest {

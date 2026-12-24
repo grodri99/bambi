@@ -20,8 +20,21 @@ data class CatalogDetails(
     val trailerKey: String? = null,
     /** Todos los tráileres por orden de preferencia (el primero es [trailerKey]). */
     val trailerKeys: List<String> = emptyList(),
+    /** De [trailerKeys], los que no están en el idioma de la app. */
+    val foreignTrailerKeys: Set<String> = emptySet(),
     /** Saga a la que pertenece la película, si TMDB la agrupa en una colección. */
     val collection: CollectionRef? = null,
+    /** Edad recomendada: "Todos", "7+", "18+"... */
+    val ageRating: String? = null,
+)
+
+/** Lo que enseña la cabecera de las filas de Inicio además de lo que ya trae el catálogo. */
+data class TitleFacts(
+    /** Edad recomendada: "Todos", "7+", "18+"... */
+    val ageRating: String? = null,
+    /** "2 h 15 min" o "7 temporadas". */
+    val duration: String? = null,
+    val genres: List<String> = emptyList(),
 )
 
 data class Person(
@@ -58,6 +71,9 @@ data class VideoInfo(
     val type: String,
     val official: Boolean,
     val language: String?,
+    /** País del vídeo en TMDB (`ES`, `MX`…): distingue el castellano del español latino. */
+    val country: String? = null,
+    val name: String = "",
 )
 
 object Trailers {
@@ -84,15 +100,40 @@ object Trailers {
                 if (!video.site.equals("YouTube", ignoreCase = true) || video.key.isBlank()) return@mapNotNull null
                 val videoLanguage = video.language.normalized()
                 val languageRank = when {
+                    videoLanguage == appLanguage && appLanguage == "es" -> when (video.spanishVariant()) {
+                        SpanishVariant.CASTILIAN -> 0
+                        SpanishVariant.UNKNOWN -> 1
+                        SpanishVariant.LATIN -> 2
+                    }
                     videoLanguage == appLanguage -> 0
-                    videoLanguage == "en" -> 1
-                    else -> 2
+                    videoLanguage == "en" -> 3
+                    else -> 4
                 }
                 Ranked(video.key, languageRank, type, if (video.official) 0 else 1)
             }
             .sortedWith(compareBy<Ranked> { it.language }.thenBy { it.type }.thenBy { it.official })
             .map { it.key }
             .distinct()
+    }
+
+    /** De [keys], los que no están en [language]: esos se abren con subtítulos (#46). */
+    fun foreign(videos: List<VideoInfo>, keys: List<String>, language: String): Set<String> {
+        val own = videos.filter { it.language.normalized() == language.normalized() }.map { it.key }.toSet()
+        return keys.filterNot { it in own }.toSet()
+    }
+
+    private enum class SpanishVariant { CASTILIAN, UNKNOWN, LATIN }
+
+    private val LATIN_WORDS = Regex("latino|latinoam|latam|subtitulado", RegexOption.IGNORE_CASE)
+    private val CASTILIAN_WORDS = Regex("castellano|españa|espana|\\bESP\\b", RegexOption.IGNORE_CASE)
+
+    /** Castellano (España) antes que el español sin país y que el latino (#8). */
+    private fun VideoInfo.spanishVariant(): SpanishVariant = when {
+        LATIN_WORDS.containsMatchIn(name) -> SpanishVariant.LATIN
+        CASTILIAN_WORDS.containsMatchIn(name) -> SpanishVariant.CASTILIAN
+        country.equals("ES", ignoreCase = true) -> SpanishVariant.CASTILIAN
+        country.isNullOrBlank() -> SpanishVariant.UNKNOWN
+        else -> SpanishVariant.LATIN
     }
 
     private data class Ranked(val key: String, val language: Int, val type: Int, val official: Int)
@@ -112,6 +153,8 @@ data class Episode(
     val stillUrl: String?,
     val runtimeMinutes: Int?,
     val airDate: String? = null,
+    /** Nota media en TMDB (0–10); null si aún no tiene votos. */
+    val rating: Float? = null,
 )
 
 enum class HomeFilter { ALL, MOVIES, TV }

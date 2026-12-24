@@ -50,6 +50,7 @@ class TrailerActivity : Activity() {
     private lateinit var loading: android.view.View
     private val main = Handler(Looper.getMainLooper())
     private var keys: List<String> = emptyList()
+    private var foreign: Set<String> = emptySet()
     private var index = 0
     private var ready = false
     private val timeout = Runnable { if (!ready) next("timeout") }
@@ -63,7 +64,15 @@ class TrailerActivity : Activity() {
             return
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        web = WebView(this).apply {
+        // Sin WebView (algunas TV box) o si no arranca, crearlo cerraba la app: se abre fuera.
+        val created = runCatching { WebView(this) }.onFailure { Log.w(TAG, "Sin WebView: ${it.message}") }.getOrNull()
+        if (created == null) {
+            openTrailerExternally(this, keys.first())
+            finish()
+            return
+        }
+        foreign = intent.getStringArrayExtra(EXTRA_FOREIGN)?.toSet().orEmpty()
+        web = created.apply {
             setBackgroundColor(Color.BLACK)
             isFocusable = false
             isFocusableInTouchMode = false
@@ -76,7 +85,7 @@ class TrailerActivity : Activity() {
                     return true
                 }
             }
-            webViewClient = WebViewClient()
+            webViewClient = TrailerWebClient { finish() }
             addJavascriptInterface(Bridge(), "Bambi")
         }
         loading = LinearLayout(this).apply {
@@ -114,7 +123,7 @@ class TrailerActivity : Activity() {
         main.removeCallbacks(timeout)
         main.postDelayed(timeout, LOAD_TIMEOUT_MS)
         // Con un origen propio YouTube acepta el reproductor incrustado (sin él da "error de configuración").
-        web.loadDataWithBaseURL(ORIGIN, html(keys[index]), "text/html", "utf-8", null)
+        web.loadDataWithBaseURL(ORIGIN, html(keys[index], subtitles = keys[index] in foreign), "text/html", "utf-8", null)
     }
 
     private fun next(reason: String) {
@@ -188,7 +197,7 @@ class TrailerActivity : Activity() {
         }
     }
 
-    private fun html(key: String): String {
+    private fun html(key: String, subtitles: Boolean): String {
         val safeKey = key.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
         val lang = if (Lang.isEnglish) "en" else "es"
         return """
@@ -202,13 +211,26 @@ function onYouTubeIframeAPIReady(){
   player = new YT.Player('p', {
     videoId: '$safeKey',
     playerVars: {autoplay:1, controls:1, rel:0, modestbranding:1, playsinline:1, fs:0, iv_load_policy:3,
-                 hl:'$lang', cc_lang_pref:'$lang', origin:'$ORIGIN'},
+                 hl:'$lang', cc_lang_pref:'$lang', cc_load_policy:${if (subtitles) 1 else 0}, origin:'$ORIGIN'},
     events: {
       onReady: function(e){ Bambi.state('listo'); e.target.playVideo(); },
       onStateChange: function(e){ Bambi.state(String(e.data)); if (e.data === 1) Bambi.ready(); if (e.data === 0) Bambi.ended(); },
+      onApiChange: function(e){ if ($subtitles) captions(e.target); },
       onError: function(e){ Bambi.error(String(e.data)); }
     }
   });
+}
+var captioned = false;
+// Subtítulos en el idioma de la app; si el tráiler no los trae, los suyos traducidos por YouTube.
+function captions(p){
+  if (captioned) return;
+  try {
+    var list = p.getOption('captions', 'tracklist') || [];
+    if (!list.length) return;
+    captioned = true;
+    var own = list.filter(function(t){ return (t.languageCode || '').indexOf('$lang') === 0; })[0];
+    p.setOption('captions', 'track', own || {languageCode: list[0].languageCode, translationLanguage: {languageCode: '$lang'}});
+  } catch (x) {}
 }
 function toggle(){ if(!player) return; if (player.getPlayerState() === 1) player.pauseVideo(); else player.playVideo(); }
 function seek(d){ if(!player) return; player.seekTo(Math.max(0, player.getCurrentTime() + d), true); }
@@ -218,10 +240,26 @@ function seek(d){ if(!player) return; player.seekTo(Math.max(0, player.getCurren
 
     companion object {
         private const val EXTRA_KEYS = "keys"
+        private const val EXTRA_FOREIGN = "foreign"
 
-        fun start(context: Context, keys: List<String>) {
-            context.startActivity(Intent(context, TrailerActivity::class.java).putExtra(EXTRA_KEYS, keys.toTypedArray()))
+        /** [foreign]: los que no están en el idioma de la app, que se abren con subtítulos (#46). */
+        fun start(context: Context, keys: List<String>, foreign: Set<String> = emptySet()) {
+            context.startActivity(
+                Intent(context, TrailerActivity::class.java)
+                    .putExtra(EXTRA_KEYS, keys.toTypedArray())
+                    .putExtra(EXTRA_FOREIGN, foreign.toTypedArray()),
+            )
         }
+    }
+}
+
+/** Si Android mata el proceso de la web por falta de memoria, sin esto se cerraba Bambi entero. */
+private class TrailerWebClient(private val onGone: () -> Unit) : WebViewClient() {
+    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.O)
+    override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+        Log.w(TAG, "El proceso de la vista web se ha cerrado")
+        onGone()
+        return true
     }
 }
 

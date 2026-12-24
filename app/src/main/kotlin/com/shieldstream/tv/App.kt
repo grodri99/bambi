@@ -50,6 +50,7 @@ class App : Application(), ImageLoaderFactory, Configuration.Provider {
         tokenStore.seedOnce(TokenStore.RD_TOKEN, BuildConfig.RD_TOKEN)
         tokenStore.seedOnce(TokenStore.TMDB_KEY, BuildConfig.TMDB_API_KEY)
         tokenStore.seedOnce(TokenStore.SUBDL_KEY, BuildConfig.SUBDL_API_KEY)
+        tokenStore.seedOnce(TokenStore.OPENSUBTITLES_KEY, BuildConfig.OPENSUBTITLES_API_KEY)
         // Solo en Bambi Pruebas: si no hay ningún addon, se deja preconfigurado Torrentio (código abierto) limitado
         // a las webs españolas, para tener una sección solo con fuentes en castellano. Se quita desde Ajustes → Addons.
         if (BuildConfig.DEBUG) {

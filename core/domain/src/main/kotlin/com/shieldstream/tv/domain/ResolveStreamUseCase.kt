@@ -1,5 +1,6 @@
 package com.shieldstream.tv.domain
 
+import com.shieldstream.tv.model.EpisodeNames
 import com.shieldstream.tv.model.RdTorrentFile
 import com.shieldstream.tv.model.RdTorrentInfo
 import com.shieldstream.tv.model.StreamSource
@@ -8,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
@@ -34,8 +36,39 @@ class ResolveStreamUseCase(
     private val allDebrid: AllDebridAuthRepository,
     private val selectedDebrid: Flow<DebridService>,
     private val texts: ResolveStreamTexts,
+    /** Servicio de reserva: si el principal falla, el mismo torrent se pide a este. */
+    private val backupDebrid: Flow<DebridService?> = flowOf(null),
 ) {
     operator fun invoke(source: StreamSource): Flow<ResolveState> = flow {
+        var failure: ResolveState.Failed? = null
+        resolve(source, null).collect { state -> if (state is ResolveState.Failed) failure = state else emit(state) }
+        val failed = failure ?: return@flow
+        val backup = backupFor(source, failed)
+        if (backup == null) {
+            emit(failed)
+            return@flow
+        }
+        val magnet = source.magnet.ifBlank { "magnet:?xt=urn:btih:${source.infoHash}" }
+        var backupFailed = false
+        resolve(source.copy(resolveUrl = null, magnet = magnet), backup).collect { state ->
+            // Si tampoco puede la reserva se cuenta el fallo del principal, que es el que hay que arreglar.
+            if (state is ResolveState.Failed) backupFailed = true else emit(state)
+        }
+        if (backupFailed) emit(failed)
+    }
+
+    private suspend fun backupFor(source: StreamSource, failure: ResolveState.Failed): DebridService? {
+        if (source.directUrl != null || !INFO_HASH.matches(source.infoHash)) return null
+        val backup = backupDebrid.first()?.takeIf { it != selectedDebrid.first() } ?: return null
+        // Que el principal no la tenga en caché es lo normal: solo se prueba la reserva si se sabe que ella sí.
+        if (failure.notCached) {
+            val ready = backup == DebridService.TORBOX && runCatching { torBox.cachedAmong(listOf(source.infoHash)) }.getOrNull()?.isNotEmpty() == true
+            if (!ready) return null
+        }
+        return backup
+    }
+
+    private fun resolve(source: StreamSource, forced: DebridService?): Flow<ResolveState> = flow {
         source.directUrl?.let {
             emit(ResolveState.Ready(it))
             return@flow
@@ -52,7 +85,7 @@ class ResolveStreamUseCase(
             return@flow
         }
 
-        val service = selectedDebrid.first()
+        val service = forced ?: selectedDebrid.first()
         val debrid: MagnetDebridRepository = when (service) {
             DebridService.REAL_DEBRID -> realDebrid
             DebridService.ALLDEBRID -> allDebridTorrents
@@ -108,7 +141,7 @@ class ResolveStreamUseCase(
             }
 
             val link = pickFile(ready.files, source)?.let { ready.linkFor(it) }
-                ?: ready.links.firstOrNull()
+                ?: ready.links.firstOrNull()?.takeIf { source.season == null || ready.links.size == 1 }
                 ?: error(texts.noLinks(service.title))
 
             emit(ResolveState.Progress(texts.unrestrictingLink()))
@@ -133,14 +166,13 @@ class ResolveStreamUseCase(
             videos.firstOrNull { it.name.substringAfterLast('/').equals(name, ignoreCase = true) }
                 ?.let { return it }
         }
-        if (source.season != null && source.episode != null) {
-            val s = source.season
-            val e = source.episode
-            val exact = Regex("(?i)s0*$s\\W?e0*$e(?!\\d)|(?<!\\d)$s[x.]0*$e(?!\\d)")
-            val loose = Regex("(?i)(?:\\be|ep|episode|cap|\\s-\\s)\\.?\\s*0*$e(?!\\d)")
-            val names = videos.map { it to it.name.substringAfterLast('/') }
-            (names.firstOrNull { exact.containsMatchIn(it.second) } ?: names.takeIf { it.size > 1 }?.firstOrNull { loose.containsMatchIn(it.second) })
-                ?.let { return it.first }
+        val season = source.season
+        val episode = source.episode
+        if (season != null && episode != null) {
+            EpisodeNames.pick(videos.map { it.name }, season, episode)?.let { return videos[it] }
+            source.fileIdx?.let { idx -> files.firstOrNull { it.id == idx + 1 }?.let { return it } }
+            // Mejor que falle y se pruebe otra fuente que poner otro capítulo (antes se cogía el archivo más grande).
+            return videos.singleOrNull()?.takeUnless { EpisodeNames.isAnother(it.name.substringAfterLast('/'), season, episode) }
         }
         source.fileIdx?.let { idx ->
             files.firstOrNull { it.id == idx + 1 }?.let { return it }
@@ -168,6 +200,8 @@ class ResolveStreamUseCase(
     }
 
     private companion object {
+        val INFO_HASH = Regex("[0-9a-fA-F]{40}|[A-Za-z2-7]{32}")
+
         const val POLL_INTERVAL_MS = 1_000L
 
         const val MAGNET_TIMEOUT_MS = 15_000L

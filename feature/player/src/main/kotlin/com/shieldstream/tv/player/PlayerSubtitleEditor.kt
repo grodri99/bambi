@@ -1,5 +1,6 @@
 package com.shieldstream.tv.player
 
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.strings.rememberTexts
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,7 +71,7 @@ private fun AppearanceControlRow(
                     else -> false
                 }
             }
-            .clip(RoundedCornerShape(6.dp))
+            .clip(AppShapes.Image)
             .background(if (focused) Color.White else Color.Transparent)
             .tvClickable(onClick = { onShift(1) })
             .padding(horizontal = 14.dp, vertical = 6.dp),
@@ -105,6 +105,7 @@ internal fun LiveSubtitleEditor(
     player: Player,
     appearance: SubtitleAppearance,
     onChange: (SubtitleAppearance) -> Unit,
+    hdr: Boolean = false,
 ) {
     val texts = rememberTexts()
     DisposableEffect(player) {
@@ -122,7 +123,7 @@ internal fun LiveSubtitleEditor(
         androidx.compose.ui.viewinterop.AndroidView(
             factory = { ctx -> androidx.media3.ui.SubtitleView(ctx) },
             update = { view ->
-                view.applySubtitleAppearance(appearance.copy(applyEmbeddedStyles = false))
+                view.applySubtitleAppearance(appearance.copy(applyEmbeddedStyles = false), hdr)
                 view.setCues(listOf(androidx.media3.common.text.Cue.Builder().setText(sample).build()))
             },
             modifier = Modifier.fillMaxSize(),
@@ -169,6 +170,13 @@ internal fun LiveSubtitleEditor(
                 },
             )
             AppearanceControlRow(
+                title = localizedStringResource(StringsR.string.subtitle_area),
+                value = localizedStringResource(
+                    if (a.screenEdge) StringsR.string.subtitle_area_screen else StringsR.string.subtitle_area_image,
+                ),
+                onShift = { onChange(a.copy(screenEdge = !a.screenEdge)) },
+            )
+            AppearanceControlRow(
                 title = localizedStringResource(StringsR.string.subtitle_font),
                 value = localizedStringResource(a.font.labelResource),
                 onShift = { d -> onChange(a.copy(font = a.font.cycle(SubtitleFont.entries, d))) },
@@ -177,6 +185,12 @@ internal fun LiveSubtitleEditor(
                 title = localizedStringResource(StringsR.string.subtitle_text_color),
                 value = localizedStringResource(a.textColor.labelResource),
                 onShift = { d -> onChange(a.copy(textColor = a.textColor.cycle(SubtitleAppearance.textColors, d))) },
+            )
+            AppearanceControlRow(
+                title = localizedStringResource(StringsR.string.subtitle_hdr_brightness),
+                value = "${a.hdrBrightnessPercent} %",
+                // ▶ más brillo, ◀ menos.
+                onShift = { d -> onChange(a.copy(hdrBrightnessPercent = a.hdrBrightnessPercent.cycle(SubtitleAppearance.hdrBrightness, -d))) },
             )
             AppearanceControlRow(
                 title = localizedStringResource(StringsR.string.subtitle_background_color),

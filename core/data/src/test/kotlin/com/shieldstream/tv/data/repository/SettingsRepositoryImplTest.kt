@@ -182,4 +182,14 @@ class SettingsRepositoryImplTest {
         }
         return SettingsRepositoryImpl(context, tokenStore, profiles)
     }
+
+    @Test
+    fun `app skin is Bambi by default and survives a restart`() = runTest {
+        assertEquals(com.shieldstream.tv.model.AppSkin.BAMBI, repository().currentSkin)
+
+        repository().setSkin(com.shieldstream.tv.model.AppSkin.GLASS)
+
+        assertEquals(com.shieldstream.tv.model.AppSkin.GLASS, repository().currentSkin)
+        assertEquals(com.shieldstream.tv.model.AppSkin.GLASS, repository().skin.first())
+    }
 }

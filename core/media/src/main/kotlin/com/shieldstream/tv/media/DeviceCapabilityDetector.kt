@@ -1,15 +1,19 @@
 package com.shieldstream.tv.media
 
+import android.app.ActivityManager
+import android.content.Context
 import android.media.MediaCodecList
 import android.os.Build
 import com.shieldstream.tv.model.DeviceCapabilities
 import com.shieldstream.tv.model.VideoCodec
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class DeviceCapabilityDetector @Inject constructor(
     private val displayCapabilities: DisplayCapabilityDetector,
+    @ApplicationContext private val context: Context,
 ) {
     private val staticCapabilities by lazy {
         DeviceCapabilities(
@@ -17,11 +21,18 @@ class DeviceCapabilityDetector @Inject constructor(
             heapLimitBytes = Runtime.getRuntime().maxMemory(),
             hardwareVideoCodecs = hardwareVideoCodecs(),
             supportedHdr = emptySet(),
+            totalRamBytes = totalRam(),
         )
     }
 
     val capabilities: DeviceCapabilities
         get() = staticCapabilities.copy(supportedHdr = displayCapabilities.supportedHdrTypes())
+
+    private fun totalRam(): Long = runCatching {
+        val info = ActivityManager.MemoryInfo()
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
+        info.totalMem.takeIf { it > 0 }
+    }.getOrNull() ?: Long.MAX_VALUE
 
     private fun hardwareVideoCodecs(): Set<VideoCodec> = runCatching {
         MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos

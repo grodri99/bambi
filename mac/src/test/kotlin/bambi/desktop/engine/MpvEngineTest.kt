@@ -53,6 +53,17 @@ private object Media {
             )
         }
     }
+
+    /** El corto con dos capítulos: uno con nombre y otro sin él. */
+    val capitulos: File by lazy {
+        File(dir, "capitulos.mkv").also { f ->
+            if (f.exists()) return@also
+            val meta = File(dir, "capitulos.txt").apply {
+                writeText(";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1200\ntitle=Opening\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1200\nEND=2000\n")
+            }
+            run("-i", corto.path, "-i", meta.path, "-map", "0", "-map_metadata", "1", "-map_chapters", "1", "-c", "copy", f.path)
+        }
+    }
 }
 
 @Category(NeedsMpv::class)
@@ -69,6 +80,19 @@ class MpvEngineTest {
     private fun engine() = MpvEngine().also { engine = it }
 
     private fun <T> espera(block: suspend () -> T): T = runBlocking { withTimeout(10_000) { block() } }
+
+    @Test fun reads_chapters_and_applies_audio_delay() {
+        val e = engine()
+        e.load(Media.capitulos.path, 0, emptyList())
+        val chapters = espera { e.state.first { it.chapters.isNotEmpty() } }.chapters
+        assertEquals(listOf(0L, 1_200L), chapters.map { it.startMs })
+        assertEquals("Opening", chapters[0].title)
+        e.setAudioDelay(-75)
+        assertEquals(-0.075, e.stat("audio-delay")!!.toDouble(), 0.0005)
+        // Al cargar otro archivo no se arrastran los capítulos del anterior.
+        e.load(Media.corto.path, 0, emptyList())
+        assertTrue(espera { e.state.first { it.loadId == 2 && it.ready && it.tracks.isNotEmpty() } }.chapters.isEmpty())
+    }
 
     /** El enlace muere a la mitad y no vuelve: mpv lo cuenta como «fin», con la posición lejos del final. */
     @Test fun dead_link_looks_like_the_end_but_far_from_it() {

@@ -43,6 +43,20 @@ class AllDebridStatusDtoTest {
     }
 
     @Test
+    fun `status keyed by id decodes every magnet`() {
+        val dto = json.decodeFromString<AllDebridResponse<AllDebridStatusDataDto>>(
+            """
+            {"status":"success","data":{"magnets":{
+              "1":{"id":1,"status":"Downloading","statusCode":1},
+              "2":{"id":2,"status":"Ready","statusCode":4}
+            }}}
+            """.trimIndent(),
+        )
+
+        assertEquals(listOf(1L, 2L), dto.data!!.magnets.map { it.id })
+    }
+
+    @Test
     fun `missing magnets decodes as an empty list`() {
         val dto = json.decodeFromString<AllDebridResponse<AllDebridStatusDataDto>>(
             """{"status":"success","data":{}}""",

@@ -107,7 +107,7 @@ class HomePreloader @Inject constructor(
     }
 
     // Los perfiles infantiles tienen otro catálogo; el resto comparte el mismo.
-    private fun keyFor(profile: Profile) = "${if (profile.kids) "kids" else "all"}_${Lang.current.name}"
+    private fun keyFor(profile: Profile) = "${if (profile.kids) "kids${profile.kidsMaxAge}" else "all"}_${Lang.current.name}"
 
     private suspend fun preload(key: String) {
         val startedAt = System.currentTimeMillis()

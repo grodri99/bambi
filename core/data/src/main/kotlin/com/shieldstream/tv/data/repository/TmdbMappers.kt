@@ -44,6 +44,7 @@ internal fun TmdbMovieDto.toCatalogItem() = CatalogItem(
     backdropUrl = backdrop_path?.let(TmdbImages::backdrop),
     year = release_date?.take(4)?.toIntOrNull(),
     rating = vote_average.toFloat(),
+    releaseDate = release_date?.takeIf { it.isNotBlank() },
 )
 
 internal fun TmdbTvDto.toCatalogItem() = CatalogItem(
@@ -56,6 +57,7 @@ internal fun TmdbTvDto.toCatalogItem() = CatalogItem(
     backdropUrl = backdrop_path?.let(TmdbImages::backdrop),
     year = first_air_date?.take(4)?.toIntOrNull(),
     rating = vote_average.toFloat(),
+    releaseDate = first_air_date?.takeIf { it.isNotBlank() },
 )
 
 internal fun TmdbSearchResultDto.toCatalogItemOrNull(): CatalogItem? {
@@ -73,6 +75,7 @@ internal fun TmdbSearchResultDto.toCatalogItemOrNull(): CatalogItem? {
         posterUrl = poster_path?.let(TmdbImages::poster),
         backdropUrl = backdrop_path?.let(TmdbImages::backdrop),
         year = (release_date ?: first_air_date)?.take(4)?.toIntOrNull(),
+        releaseDate = (release_date ?: first_air_date)?.takeIf { it.isNotBlank() },
         rating = vote_average.toFloat(),
     )
 }

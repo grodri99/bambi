@@ -20,6 +20,16 @@ enum class ApiService(
         url = "https://subdl.com/panel/api",
         required = false,
     ),
+    /** Búsqueda oficial de OpenSubtitles.com (clave gratuita); sin ella se usa el addon de Stremio, con menos resultados. */
+    OPENSUBTITLES(
+        url = "https://www.opensubtitles.com/consumers",
+        required = false,
+    ),
+    /** Notas de IMDb, Rotten Tomatoes, Metacritic y Letterboxd; sin clave solo sale la de IMDb. */
+    MDBLIST(
+        url = "https://mdblist.com/preferences/",
+        required = false,
+    ),
     AIOSTREAMS(
         url = "https://aiostreams.elfhosted.com/stremio/configure",
         required = false,
@@ -52,7 +62,8 @@ enum class ApiService(
 }
 
 sealed interface KeyCheck {
-    data class Valid(val detail: String? = null) : KeyCheck
+    /** [warning]: funciona, pero hay algo que revisar (p. ej. uno de varios addons no responde). */
+    data class Valid(val detail: String? = null, val warning: Boolean = false) : KeyCheck
     data class Invalid(val message: String) : KeyCheck
 }
 

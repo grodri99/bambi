@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 
 const val LOOP_MIN_ITEMS = 8
 
@@ -19,21 +20,25 @@ fun loopStartIndex(size: Int): Int {
 fun firstVirtualIndex(size: Int): Int = if (shouldLoop(size)) loopStartIndex(size) else 0
 
 @Composable
-// Prefetch only the next couple of nested cards: seven causes excessive composition and image work on low-power boxes.
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-fun rememberLoopingRowState(size: Int): LazyListState =
-    rememberLazyListState(
-        initialFirstVisibleItemIndex = firstVirtualIndex(size),
-        prefetchStrategy = androidx.compose.foundation.lazy.LazyListPrefetchStrategy(nestedPrefetchItemCount = 7),
+fun rememberLoopingRowState(size: Int, loop: Boolean = shouldLoop(size)): LazyListState {
+    // Recordada a propósito: rememberLazyListState la usa como clave, así que con una nueva en cada recomposición la
+    // fila perdía la posición y volvía al principio (al cargar más títulos con el catálogo infinito, #41).
+    val prefetch = remember { androidx.compose.foundation.lazy.LazyListPrefetchStrategy(nestedPrefetchItemCount = 7) }
+    return rememberLazyListState(
+        initialFirstVisibleItemIndex = if (loop) loopStartIndex(size) else 0,
+        prefetchStrategy = prefetch,
     )
+}
 
 fun <T> LazyListScope.loopingItems(
     items: List<T>,
+    loop: Boolean = shouldLoop(items.size),
     content: @Composable LazyItemScope.(virtualIndex: Int, index: Int, item: T) -> Unit,
 ) {
     val size = items.size
     if (size == 0) return
-    val count = if (shouldLoop(size)) Int.MAX_VALUE else size
+    val count = if (loop) Int.MAX_VALUE else size
     items(count = count, key = { it }) { virtual ->
         val index = virtual % size
         content(virtual, index, items[index])

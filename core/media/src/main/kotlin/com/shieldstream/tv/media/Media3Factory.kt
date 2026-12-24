@@ -14,7 +14,6 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
@@ -38,7 +37,7 @@ import android.media.MediaCodecInfo.CodecProfileLevel as AndroidProfileLevel
 @OptIn(UnstableApi::class)
 @Singleton
 class Media3Factory @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @ApplicationContext val context: Context,
 ) {
     val dataSourceFactory: DataSource.Factory = DefaultDataSource.Factory(context)
 
@@ -59,8 +58,15 @@ class Media3Factory @Inject constructor(
         val renderersFactory = ShieldRenderersFactory(context, audioOutput)
             .setEnableDecoderFallback(true)
             // FFmpeg detrás de los decodificadores del sistema: solo entra con lo que la Shield no sabe pasar a PCM
-            // (DTS, TrueHD...), que es justo lo que hace falta al cambiar la velocidad.
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            // (DTS, TrueHD...), que es justo lo que hace falta al cambiar la velocidad. Con «Decodificar audio por
+            // software» va delante: TV box sin licencia Dolby anuncian AC3/E-AC3 pero lo dejan mudo (#14, #32).
+            .setExtensionRendererMode(
+                if (audioOutput.preferSoftwareDecoder) {
+                    DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
+                } else {
+                    DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
+                },
+            )
             .setMediaCodecSelector(codecSelector)
 
         val trackSelector = DefaultTrackSelector(context).apply {
@@ -71,17 +77,16 @@ class Media3Factory @Inject constructor(
             )
         }
 
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                /* minBufferMs */ policy.minBufferSeconds * 1000,
-                /* maxBufferMs */ policy.maxBufferSeconds * 1000,
-                /* bufferForPlaybackMs */ policy.bufferForPlaybackMs,
-                /* bufferForPlaybackAfterRebufferMs */ policy.bufferForPlaybackAfterRebufferMs,
-            )
-            .setBackBuffer(/* durationMs */ policy.backBufferMs, /* retainAfterEnd */ false)
-            .setTargetBufferBytes(policy.targetBufferBytes)
-            .setPrioritizeTimeOverSizeThresholds(false)
-            .build()
+        // MP4 con el audio muy separado del vídeo: margen extra de memoria en vez de pararse cada pocos segundos.
+        val loadControl = OverflowLoadControl(
+            minBufferMs = policy.minBufferSeconds * 1000,
+            maxBufferMs = policy.maxBufferSeconds * 1000,
+            bufferForPlaybackMs = policy.bufferForPlaybackMs,
+            bufferForPlaybackAfterRebufferMs = policy.bufferForPlaybackAfterRebufferMs,
+            targetBufferBytes = policy.targetBufferBytes,
+            backBufferMs = policy.backBufferMs,
+            hardCapBytes = OverflowLoadControl.hardCapFor(policy.targetBufferBytes),
+        )
 
         return ExoPlayer.Builder(context, renderersFactory)
             .setTrackSelector(trackSelector)
@@ -104,7 +109,9 @@ private class ShieldRenderersFactory(
         enableAudioTrackPlaybackParams: Boolean,
     ): AudioSink = SwitchableAudioSink(
         DefaultAudioSink.Builder(context)
-            .setEnableFloatOutput(enableFloatOutput)
+            .setAudioProcessors(arrayOf(VoiceBoostAudioProcessor(audioOutput.voiceGain)))
+            // Con el realce de voces el audio tiene que ir en PCM de 16 bits para poder procesarlo.
+            .setEnableFloatOutput(enableFloatOutput && audioOutput.voiceGain <= 1f)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .build(),
         audioOutput,
@@ -228,9 +235,19 @@ object EncodedAudio {
  * (Dolby/DTS directo al amplificador), así que el audio se decodifica a PCM y la velocidad se puede cambiar.
  * Para que tenga efecto sin recrear el reproductor, quien lo cambia vuelve a activar la pista de audio.
  */
-class AudioOutputSwitch(pcmOnly: Boolean = false) {
+class AudioOutputSwitch(
+    pcmOnly: Boolean = false,
+    /** FFmpeg antes que el decodificador del sistema para el audio (y, con él, siempre PCM). */
+    val preferSoftwareDecoder: Boolean = false,
+    /** Realce de voces ([VoiceBoostAudioProcessor]); 1 = apagado. */
+    val voiceGain: Float = 1f,
+) {
     @Volatile
     var pcmOnly: Boolean = pcmOnly
+
+    /** Retardo del audio respecto a la imagen; se puede cambiar en marcha. */
+    @Volatile
+    var delayMs: Int = 0
 }
 
 @OptIn(UnstableApi::class)
@@ -238,6 +255,15 @@ private class SwitchableAudioSink(
     sink: AudioSink,
     private val output: AudioOutputSwitch,
 ) : androidx.media3.exoplayer.audio.ForwardingAudioSink(sink) {
+
+    /**
+     * El vídeo sigue el reloj del audio: adelantar lo que dice el reloj hace que la imagen vaya por delante, o sea, que
+     * el audio suene más tarde. Vale también con Dolby/DTS directo, donde no se pueden tocar las muestras.
+     */
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        val position = super.getCurrentPositionUs(sourceEnded)
+        return if (position == AudioSink.CURRENT_POSITION_NOT_SET) position else position + output.delayMs * 1_000L
+    }
 
     override fun supportsFormat(format: Format): Boolean = getFormatSupport(format) != AudioSink.SINK_FORMAT_UNSUPPORTED
 

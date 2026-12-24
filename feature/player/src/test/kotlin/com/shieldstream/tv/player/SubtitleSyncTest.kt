@@ -79,6 +79,56 @@ class SubtitleSyncTest {
     }
 
     @Test
+    fun `long sample with high correlation is accepted with a smaller peak ratio`() {
+        // Better Call Saul 1x01 con el subtítulo 720p HDTV de KILLERS: segunda lectura de 47 frases.
+        val long = SyncResult(SubtitleTiming(3_930), correlation = 0.8037824f, ratio = 1.223985f, referenceCues = 47)
+        assertTrue(long.strong)
+        // La misma correlación con una muestra corta sigue necesitando más margen.
+        assertFalse(long.copy(referenceCues = 20).strong)
+        assertFalse(long.copy(ratio = 1.1f).strong)
+    }
+
+    @Test
+    fun `audio alignment finds the offset and rejects far away matches`() {
+        // Frases irregulares durante 150 s; la voz va 5 s más tarde que el subtítulo.
+        val random = java.util.Random(7)
+        var t = 1_000L
+        val external = ArrayList<SubInterval>()
+        while (t < 300_000) {
+            val length = 800L + random.nextInt(3_000)
+            external += SubInterval(t, t + length)
+            t += length + 400 + random.nextInt(4_000)
+        }
+        val window = SubInterval(100_000, 250_000)
+        val speech = external.map { SubInterval(it.startMs + 5_000, it.endMs + 5_000 - 300) }
+            .filter { it.startMs >= window.startMs && it.endMs <= window.endMs }
+        val result = SubtitleSync.alignAudio(speech, window, external)
+        assertTrue("Expected an audio match: $result", result != null && abs(result.timing.offsetMs - 5_000) <= 300)
+        // Más allá de ±60 s no se busca.
+        val far = external.map { SubInterval(it.startMs + 90_000, it.endMs + 90_000) }
+            .filter { it.startMs >= window.startMs && it.endMs <= window.endMs }
+        assertNull(SubtitleSync.alignAudio(far, window, external))
+    }
+
+    @Test
+    fun `audio alignment uses the clear pieces when music fills the rest`() {
+        val random = java.util.Random(11)
+        var t = 1_000L
+        val external = ArrayList<SubInterval>()
+        while (t < 400_000) {
+            val length = 800L + random.nextInt(3_000)
+            external += SubInterval(t, t + length)
+            t += length + 400 + random.nextInt(4_000)
+        }
+        val window = SubInterval(0, 300_000)
+        // Primeros 150 s: diálogo (2 s más tarde que el subtítulo). Después, música que el detector toma por voz.
+        val dialogue = external.map { SubInterval(it.startMs + 2_000, it.endMs + 2_000) }.filter { it.endMs <= 150_000 }
+        val music = (150_000L until 300_000L step 8_200L).map { SubInterval(it, minOf(it + 8_000, 300_000)) }
+        val result = SubtitleSync.alignAudio(dialogue + music, window, external)
+        assertTrue("Expected an audio match: $result", result != null && abs(result.timing.offsetMs - 2_000) <= 300)
+    }
+
+    @Test
     fun `align rejects insufficient references and playback windows`() {
         val references = cues(12)
         val longWindow = listOf(SubInterval(0, 60_000))

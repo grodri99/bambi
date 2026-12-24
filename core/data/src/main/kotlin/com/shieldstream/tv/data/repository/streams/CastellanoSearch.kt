@@ -74,7 +74,7 @@ internal class CastellanoSearch(
         }
 
     private fun isSingleEpisode(name: String, season: Int, episode: Int): Boolean =
-        Regex("(?i)s0*$season\\W?e0*$episode(?!\\d)|(?<!\\d)$season[x.]0*$episode(?!\\d)").containsMatchIn(name)
+        com.shieldstream.tv.model.EpisodeNames.matches(name, season, episode)
 
     private companion object {
         /** Torrentio limitado a las webs españolas, con el castellano delante. */

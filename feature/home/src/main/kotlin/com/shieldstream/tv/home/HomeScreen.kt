@@ -1,5 +1,6 @@
 package com.shieldstream.tv.home
 
+import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppSpacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -37,7 +38,7 @@ import com.shieldstream.tv.model.HomeFilter
 
 internal val ContentStart = AppSpacing.ScreenEdge
 
-internal val RowBackground = Color.Black
+internal val RowBackground: Color get() = AppColors.Canvas
 
 internal enum class UpNextBadge { UP_NEXT, NEW_EPISODE, NEW_SEASON }
 
@@ -122,9 +123,12 @@ fun HomeScreen(
             },
             onOpenCategory = onOpenCategory,
             onRemoveContinue = viewModel::removeFromContinue,
+            onMarkContinueWatched = viewModel::markContinueWatched,
             onRemoveMyList = viewModel::removeFromMyList,
             onMarkUpNextWatched = viewModel::markUpNextWatched,
             onRemoveUpNext = viewModel::removeUpNext,
+            onNearEnd = viewModel::loadMore,
+            loadFacts = viewModel::titleFacts,
             topBar = topBar,
             topBarRequester = topBarRequester,
             focusTopBar = focusTopBar,
@@ -156,9 +160,12 @@ private fun HomeContent(
     onPlaySomething: (CatalogItem, EpisodeTarget?) -> Unit,
     onOpenCategory: (Category) -> Unit,
     onRemoveContinue: (CatalogItem) -> Unit,
+    onMarkContinueWatched: (CatalogItem, ContinueInfo) -> Unit,
     onRemoveMyList: (CatalogItem) -> Unit,
     onMarkUpNextWatched: (CatalogItem, Episode) -> Unit,
     onRemoveUpNext: (CatalogItem, Episode) -> Unit,
+    onNearEnd: (String) -> Unit = {},
+    loadFacts: suspend (CatalogItem) -> com.shieldstream.tv.model.TitleFacts? = { null },
     topBar: @Composable (Modifier) -> Unit,
     topBarRequester: FocusRequester,
     focusTopBar: () -> Unit,
@@ -197,9 +204,12 @@ private fun HomeContent(
                 onNewEpisodeClick = onNewEpisodeClick,
                 onUpNextClick = onUpNextClick,
                 onRemoveContinue = onRemoveContinue,
+                onMarkContinueWatched = onMarkContinueWatched,
                 onRemoveMyList = onRemoveMyList,
                 onMarkUpNextWatched = onMarkUpNextWatched,
                 onRemoveUpNext = onRemoveUpNext,
+                onNearEnd = onNearEnd,
+                loadFacts = loadFacts,
                 onExitTop = {
                     topFocus = TopFocus.CHIPS
                     switchView { inRows = false }

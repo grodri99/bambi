@@ -1,5 +1,7 @@
 package com.shieldstream.tv.details
 
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -18,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -67,6 +70,8 @@ internal fun PeopleRow(
     onPerson: (Person) -> Unit,
     crewIds: Set<Int> = emptySet(),
     crewLabel: String = "",
+    returnId: Int? = null,
+    returnRequester: FocusRequester? = null,
 ) {
     ProvidePivotScroll(leading = 56.dp) {
         LazyRow(
@@ -79,6 +84,7 @@ internal fun PeopleRow(
                     enabled = enabled,
                     badge = crewLabel.takeIf { person.id in crewIds },
                     onClick = { onPerson(person) },
+                    modifier = if (returnRequester != null && person.id == returnId) Modifier.focusRequester(returnRequester) else Modifier,
                 )
             }
         }
@@ -86,10 +92,10 @@ internal fun PeopleRow(
 }
 
 @Composable
-internal fun PersonCard(person: Person, enabled: Boolean, onClick: () -> Unit, badge: String? = null) {
+internal fun PersonCard(person: Person, enabled: Boolean, onClick: () -> Unit, badge: String? = null, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     Column(
-        modifier = Modifier
+        modifier = modifier
             .width(PersonCardWidth)
             .zIndex(if (focused) 1f else 0f)
             .onFocusChanged { focused = it.isFocused }
@@ -141,7 +147,7 @@ internal fun PersonCard(person: Person, enabled: Boolean, onClick: () -> Unit, b
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(6.dp)
-                        .background(Color.White, RoundedCornerShape(4.dp))
+                        .background(Color.White, AppShapes.Badge)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
@@ -177,6 +183,9 @@ internal fun PosterStrip(
     onItem: (CatalogItem) -> Unit,
     highlightId: String? = null,
     modifier: Modifier = Modifier,
+    /** Tarjeta desde la que se abrió otra ficha: [returnRequester] le devuelve el foco al volver. */
+    returnKey: String? = null,
+    returnRequester: FocusRequester? = null,
 ) {
     ProvidePivotScroll(leading = 56.dp) {
         LazyRow(
@@ -186,7 +195,11 @@ internal fun PosterStrip(
         ) {
             items(items, key = { it.key }) { item ->
                 Column {
-                    PosterCard(item = item, onClick = { onItem(item) })
+                    PosterCard(
+                        item = item,
+                        onClick = { onItem(item) },
+                        modifier = if (returnRequester != null && item.key == returnKey) Modifier.focusRequester(returnRequester) else Modifier,
+                    )
                     if (item.id == highlightId) {
                         Spacer(Modifier.height(6.dp))
                         Box(
@@ -208,5 +221,5 @@ internal fun initials(name: String): String =
 
 private val PersonCardWidth = 118.dp
 private val PersonPhotoHeight = 160.dp
-private val PersonCardShape = RoundedCornerShape(10.dp)
-private val PersonPlaceholder = Color(0xFF2A2D35)
+private val PersonCardShape: androidx.compose.ui.graphics.Shape get() = AppShapes.Field
+private val PersonPlaceholder: Color get() = AppColors.Placeholder

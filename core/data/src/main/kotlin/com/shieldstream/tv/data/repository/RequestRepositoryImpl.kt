@@ -8,9 +8,13 @@ import com.shieldstream.tv.domain.TitleRequest
 import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.MediaType
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -29,6 +33,17 @@ class RequestRepositoryImpl @Inject constructor(
 
     private val _requests = MutableStateFlow(load())
     override val requests: StateFlow<List<TitleRequest>> = _requests.asStateFlow()
+
+    init {
+        // Al borrar un perfil infantil se van sus peticiones: se quedaban pendientes para siempre.
+        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
+            profiles.profiles.collect { list ->
+                val ids = list.mapTo(HashSet()) { it.id }
+                val kept = _requests.value.filter { it.profileId in ids }
+                if (kept.size != _requests.value.size) store(kept)
+            }
+        }
+    }
 
     override fun request(item: CatalogItem) {
         val profile = profiles.active.value

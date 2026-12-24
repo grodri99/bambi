@@ -1,5 +1,7 @@
 package com.shieldstream.tv.home
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.strings.R as StringsR
@@ -47,6 +49,8 @@ import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.Category
 import com.shieldstream.tv.model.FeaturedItem
 import com.shieldstream.tv.model.MediaType
+import com.shieldstream.tv.model.TitleFacts
+import com.shieldstream.tv.ui.component.AgeRatingBadge
 import com.shieldstream.tv.ui.component.onBackKey
 import com.shieldstream.tv.ui.component.SoftBackdropImage
 import com.shieldstream.tv.ui.component.requestFocusWithRetry
@@ -93,6 +97,15 @@ internal fun Billboard(
     Column(
         Modifier
             .fillMaxSize()
+            // Tablets: deslizar hacia arriba lleva a las filas, como ▼ con el mando.
+            .pointerInput(Unit) {
+                var dragged = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { dragged = 0f },
+                    onVerticalDrag = { _, dy -> dragged += dy },
+                    onDragEnd = { if (dragged < -SWIPE_TO_ROWS_PX) onEnterRows() },
+                )
+            }
             .background(BillboardBackground)
             .onBackKey(enabled = !topBarFocused) { focusTopBar() },
     ) {
@@ -153,8 +166,8 @@ internal fun HeroBackdrop(item: CatalogItem) {
         Box(
             area.background(
                 Brush.horizontalGradient(
-                    0f to Color.Black,
-                    0.30f to Color.Black.copy(alpha = 0.55f),
+                    0f to AppColors.Canvas,
+                    0.30f to AppColors.Canvas.copy(alpha = 0.55f),
                     0.65f to Color.Transparent,
                 ),
             ),
@@ -163,7 +176,7 @@ internal fun HeroBackdrop(item: CatalogItem) {
             area.background(
                 Brush.verticalGradient(
                     0.45f to Color.Transparent,
-                    1f to Color.Black,
+                    1f to AppColors.Canvas,
                 ),
             ),
         )
@@ -171,7 +184,7 @@ internal fun HeroBackdrop(item: CatalogItem) {
 }
 
 @Composable
-internal fun HeroInfo(item: CatalogItem) {
+internal fun HeroInfo(item: CatalogItem, facts: TitleFacts? = null) {
     Column {
         Text(
             text = item.title,
@@ -181,11 +194,29 @@ internal fun HeroInfo(item: CatalogItem) {
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = metaLine(item),
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = Color(0xFF46D369),
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = metaLine(item),
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = Color(0xFF46D369),
+                maxLines = 1,
+            )
+            // Detrás de lo que ya estaba: si llega un poco más tarde, nada se mueve de sitio.
+            facts?.ageRating?.let {
+                Spacer(Modifier.width(12.dp))
+                AgeRatingBadge(it)
+            }
+            listOfNotNull(facts?.duration).plus(facts?.genres.orEmpty().take(2)).joinToString("  ·  ").takeIf { it.isNotEmpty() }?.let {
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Text(
             text = item.overview,
@@ -205,7 +236,7 @@ private fun metaLine(item: CatalogItem): String = buildList {
     item.rating?.takeIf { it > 0f }?.let { add("★ " + String.format(Lang.locale, "%.1f", it)) }
 }.joinToString("  ·  ")
 
-internal val BillboardBackground = Brush.verticalGradient(listOf(Color(0xFF151622), Color.Black))
+internal val BillboardBackground: Brush get() = AppColors.ScreenGradient
 
 @Composable
 internal fun ColumnScope.BillboardSkeleton() {
@@ -242,3 +273,6 @@ internal fun ColumnScope.BillboardSkeleton() {
         }
     }
 }
+
+
+private const val SWIPE_TO_ROWS_PX = 120f

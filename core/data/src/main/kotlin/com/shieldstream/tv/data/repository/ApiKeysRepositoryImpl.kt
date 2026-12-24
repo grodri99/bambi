@@ -16,6 +16,9 @@ import com.shieldstream.tv.network.api.TmdbApi
 import com.shieldstream.tv.network.api.TorrentioApi
 import com.shieldstream.tv.domain.DebridService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -72,10 +75,13 @@ class ApiKeysRepositoryImpl @Inject constructor(
                     }
                 }
                 ApiService.SUBDL -> checkSubDl(key)
+                ApiService.OPENSUBTITLES -> checkOpenSubtitles(key)
+                ApiService.MDBLIST -> checkMdbList(key)
                 ApiService.AIOSTREAMS -> checkAioStreams(key)
                 ApiService.ALLDEBRID -> checkAllDebrid(key)
-                ApiService.TORBOX, ApiService.PREMIUMIZE,
-                ApiService.DEBRID_LINK, ApiService.OFFCLOUD -> checkViaTorrentio(service, key)
+                // TorBox se comprueba con su propia API (Bambi ya resuelve con ella), no a través de Torrentio.
+                ApiService.TORBOX -> checkTorBox(key)
+                ApiService.PREMIUMIZE, ApiService.DEBRID_LINK, ApiService.OFFCLOUD -> checkViaTorrentio(service, key)
             }
         }.getOrElse { describe(it) }
     }
@@ -128,6 +134,41 @@ class ApiKeysRepositoryImpl @Inject constructor(
         return KeyCheck.Valid(detail)
     }
 
+    /** Cuenta de TorBox (`/user/me`): usuario y días de suscripción que quedan, como con Real-Debrid y AllDebrid. */
+    private fun checkTorBox(key: String): KeyCheck {
+        val request = Request.Builder()
+            .url("https://api.torbox.app/v1/api/user/me")
+            .header("Authorization", "Bearer $key")
+            .header("User-Agent", "Bambi")
+            .build()
+        http.client.newCall(request).execute().use { response ->
+            if (response.code == 401 || response.code == 403) return KeyCheck.Invalid(texts.get(StringsR.string.data_invalid_key))
+            val json = runCatching { Json.parseToJsonElement(response.body?.string().orEmpty()).jsonObject }.getOrNull()
+                ?: return KeyCheck.Invalid(texts.get(StringsR.string.data_service_http_error, response.code))
+            if (json["success"]?.jsonPrimitive?.booleanOrNull != true) {
+                val error = json["error"]?.jsonPrimitive?.contentOrNull
+                return KeyCheck.Invalid(
+                    if (error in setOf("BAD_TOKEN", "AUTH_ERROR", "NO_AUTH")) texts.get(StringsR.string.data_invalid_key)
+                    else json["detail"]?.jsonPrimitive?.contentOrNull ?: texts.get(StringsR.string.data_couldn_t_verify),
+                )
+            }
+            val user = json["data"] as? kotlinx.serialization.json.JsonObject
+                ?: return KeyCheck.Invalid(texts.get(StringsR.string.data_couldn_t_verify))
+            val name = user["email"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: DebridService.TORBOX.title
+            val plan = user["plan"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+            val expiresAt = TorBoxDates.parseMillis(user["premium_expires_at"]?.jsonPrimitive?.contentOrNull)
+            val daysLeft = expiresAt?.let { ((it - System.currentTimeMillis()) / 86_400_000L).coerceAtLeast(0) }
+            val detail = if (plan > 0 && daysLeft != null && daysLeft > 0) {
+                texts.get(StringsR.string.data_premium_days_left, name, daysLeft.toInt())
+            } else if (plan > 0) {
+                texts.get(StringsR.string.data_subscription_active, name)
+            } else {
+                texts.get(StringsR.string.data_no_premium, name)
+            }
+            return KeyCheck.Valid(detail)
+        }
+    }
+
     private suspend fun checkViaTorrentio(service: ApiService, key: String): KeyCheck {
         val debrid = DebridService.of(service) ?: return KeyCheck.Invalid(texts.get(StringsR.string.data_unknown_service))
         val streams = torrentioApi.streamsWithConfig(torrentioConfig(debrid, key), "movie", "tt0137523").streams
@@ -143,14 +184,67 @@ class ApiKeysRepositoryImpl @Inject constructor(
         if (bases.isEmpty()) {
             return KeyCheck.Invalid(texts.get(StringsR.string.data_paste_the_manifest_url_ends_in_manifest))
         }
-        val counts = bases.map { base -> runCatching { torrentioApi.streamsAt("$base/stream/movie/tt0111161.json").streams.size }.getOrNull() }
-        val failed = counts.count { it == null }
-        if (failed == bases.size) return KeyCheck.Invalid(texts.get(StringsR.string.data_no_addon_is_responding))
-        val total = counts.filterNotNull().sum()
-        return KeyCheck.Valid(
-            if (bases.size == 1) texts.get(StringsR.string.data_test_sources, total)
-            else texts.get(StringsR.string.data_addons_test_sources, bases.size - failed, bases.size, total),
-        )
+        // Cada addon por separado, con su nombre (el del manifiesto): si falla uno se dice cuál, en amarillo,
+        // porque la búsqueda sigue con los demás y si no nadie se enteraría.
+        val results = coroutineScope {
+            bases.map { base ->
+                async {
+                    val name = addonMetadata("$base/manifest.json")?.name ?: addonHost(base)
+                    val count = runCatching { torrentioApi.streamsAt("$base/stream/movie/tt0111161.json").streams.size }.getOrNull()
+                    name to count
+                }
+            }.awaitAll()
+        }
+        val down = results.filter { it.second == null }.map { it.first }
+        val empty = results.filter { it.second == 0 }.map { it.first }
+        val responding = results.size - down.size
+        return when {
+            responding == 0 -> KeyCheck.Invalid(
+                if (results.size == 1) texts.get(StringsR.string.data_addon_not_responding, results[0].first)
+                else texts.get(StringsR.string.data_no_addon_is_responding),
+            )
+            down.isNotEmpty() -> KeyCheck.Valid(
+                texts.get(StringsR.string.data_addons_some_down, responding, results.size, down.joinToString(", ")),
+                warning = true,
+            )
+            empty.isNotEmpty() -> KeyCheck.Valid(
+                if (results.size == 1) texts.get(StringsR.string.data_addon_no_test_sources, empty[0])
+                else texts.get(StringsR.string.data_addons_no_test_sources, responding, results.size, empty.joinToString(", ")),
+                warning = true,
+            )
+            results.size == 1 -> KeyCheck.Valid(texts.get(StringsR.string.data_addon_ok, results[0].first))
+            results.size <= 3 -> KeyCheck.Valid(texts.get(StringsR.string.data_addons_ok, results.joinToString(", ") { it.first }))
+            else -> KeyCheck.Valid(texts.get(StringsR.string.data_addons_ok_count, results.size))
+        }
+    }
+
+    private fun addonHost(base: String): String =
+        base.removePrefix("https://").removePrefix("http://").substringBefore('/')
+
+    private fun checkOpenSubtitles(key: String): KeyCheck {
+        val request = Request.Builder()
+            .url("https://api.opensubtitles.com/api/v1/subtitles?imdb_id=137523&languages=es")
+            .header("Api-Key", key)
+            .header("User-Agent", "Bambi v1.0")
+            .header("Accept", "application/json")
+            .build()
+        http.client.newCall(request).execute().use { response ->
+            if (response.code == 401 || response.code == 403) return KeyCheck.Invalid(texts.get(StringsR.string.data_invalid_key))
+            if (!response.isSuccessful) return KeyCheck.Invalid(texts.get(StringsR.string.data_opensubtitles_http_error, response.code))
+            return KeyCheck.Valid()
+        }
+    }
+
+    private fun checkMdbList(key: String): KeyCheck {
+        // Se prueba con una película de verdad: es justo la consulta que hace la ficha.
+        val item = com.shieldstream.tv.model.CatalogItem("550", "tt0137523", com.shieldstream.tv.model.MediaType.MOVIE, "", "", null, null, null, null)
+        val request = Request.Builder().url(ExternalRatingsParser.mdbListUrl(item, key)).header("User-Agent", "Bambi").build()
+        http.client.newCall(request).execute().use { response ->
+            if (response.code == 401 || response.code == 403) return KeyCheck.Invalid(texts.get(StringsR.string.data_invalid_key))
+            if (!response.isSuccessful) return KeyCheck.Invalid(texts.get(StringsR.string.data_service_http_error, response.code))
+            return if (ExternalRatingsParser.mdbList(response.body?.string().orEmpty()) != null) KeyCheck.Valid()
+            else KeyCheck.Invalid(texts.get(StringsR.string.data_invalid_key))
+        }
     }
 
     private fun checkSubDl(key: String): KeyCheck {
@@ -186,4 +280,23 @@ class ApiKeysRepositoryImpl @Inject constructor(
     }
 
     private val ApiService.storeKey: String get() = TokenStore.keyNameFor(this)
+}
+
+/** Fechas de TorBox ("2027-01-10T12:00:00Z", con o sin fracciones de segundo y con zona horaria). */
+internal object TorBoxDates {
+    private val ISO = Regex("""^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?$""")
+
+    fun parseMillis(raw: String?): Long? {
+        val match = ISO.matchEntire(raw?.trim() ?: return null) ?: return null
+        val base = runCatching {
+            java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+                .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+                .parse(match.groupValues[1])?.time
+        }.getOrNull() ?: return null
+        val zone = match.groupValues[2]
+        if (zone.isEmpty() || zone == "Z") return base
+        val digits = zone.substring(1).replace(":", "")
+        val offsetMs = (digits.take(2).toLong() * 60 + digits.drop(2).toLong()) * 60_000L
+        return if (zone[0] == '+') base - offsetMs else base + offsetMs
+    }
 }

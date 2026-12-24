@@ -23,6 +23,8 @@ data class FeaturedItem(
 enum class Category(val forMovies: Boolean = true, val forTv: Boolean = true) {
     ACCLAIMED,
     CLASSICS(forTv = false),
+    /** Filas por año de estreno y por décadas (#33). */
+    YEARS,
     DRAMAS,
     THRILLERS,
     HORROR,
@@ -54,7 +56,7 @@ enum class Category(val forMovies: Boolean = true, val forTv: Boolean = true) {
     ;
 
     companion object {
-        val DEFAULT_VISIBLE = setOf(ACCLAIMED, CLASSICS, DRAMAS, SPANISH, ACTION, COMEDY, SCIFI, KIDS, FAMILY, DOCUMENTARY)
+        val DEFAULT_VISIBLE = setOf(ACCLAIMED, CLASSICS, YEARS, DRAMAS, SPANISH, ACTION, COMEDY, SCIFI, KIDS, FAMILY, DOCUMENTARY)
         val DEFAULT_HIDDEN: Set<String> = entries.filterNot { it in DEFAULT_VISIBLE }.map { it.name }.toSet()
 
         val KIDS_SAFE = setOf(KIDS, FAMILY)
