@@ -17,10 +17,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,7 +37,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.shieldstream.tv.ui.component.PosterWidth
+import com.shieldstream.tv.ui.component.LandscapeHeight
+import com.shieldstream.tv.ui.component.LandscapeWidth
 import com.shieldstream.tv.ui.component.TvButton
 import com.shieldstream.tv.ui.theme.LocalLightweightUi
 import kotlinx.coroutines.delay
@@ -78,7 +79,7 @@ internal fun HomeSkeleton() {
             .fillMaxSize()
             .background(AppColors.Background)
             .graphicsLayer { this.alpha = alpha }
-            .padding(start = ContentStart, top = 140.dp),
+            .padding(start = ContentStart, top = 340.dp),
     ) {
         repeat(2) {
             Box(
@@ -88,13 +89,12 @@ internal fun HomeSkeleton() {
                     .background(SkeletonColor, AppShapes.Badge),
             )
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(7) {
                     Box(
                         Modifier
-                            .width(PosterWidth)
-                            .aspectRatio(2f / 3f)
-                            .background(SkeletonColor, AppShapes.Control),
+                            .size(LandscapeWidth, LandscapeHeight)
+                            .background(SkeletonColor, AppShapes.Image),
                     )
                 }
             }

@@ -252,9 +252,9 @@ class HomeExtrasSourceTest {
         val tmdb = mockk<TmdbApi>()
         val store = mockk<TokenStore>()
         every { store.tmdbKey } returns "tmdb-key"
-        coEvery { tmdb.movieDetails(7, "tmdb-key", append = "release_dates", imageLanguages = any(), videoLanguages = any()) } returns
+        coEvery { tmdb.movieDetails(7, "tmdb-key", append = "images,release_dates", imageLanguages = any(), videoLanguages = any()) } returns
             TmdbMovieDetailDto(id = 7, runtime = 135, genres = listOf(TmdbGenreDto(1, "Drama")))
-        coEvery { tmdb.tvDetails(8, "tmdb-key", append = "content_ratings", imageLanguages = any(), videoLanguages = any()) } returns
+        coEvery { tmdb.tvDetails(8, "tmdb-key", append = "images,content_ratings", imageLanguages = any(), videoLanguages = any()) } returns
             TmdbTvDetailDto(
                 id = 8,
                 genres = listOf(TmdbGenreDto(2, "Sci-Fi & Fantasy")),

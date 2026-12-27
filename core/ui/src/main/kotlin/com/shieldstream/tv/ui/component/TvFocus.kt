@@ -48,6 +48,22 @@ fun ProvidePivotScroll(leading: Dp, content: @Composable () -> Unit) {
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+private class LivePivotBringIntoViewSpec(private val leadingPx: () -> Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - leadingPx()
+}
+
+/**
+ * Como [ProvidePivotScroll], pero el sitio se pregunta en cada fotograma: en Inicio la portada, las categorías y las
+ * filas se paran cada una a su altura.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ProvideLivePivotScroll(leadingPx: () -> Float, content: @Composable () -> Unit) {
+    val spec = remember(leadingPx) { LivePivotBringIntoViewSpec(leadingPx) }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 private class MinimalBringIntoViewSpec(private val marginPx: Float) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, rawSize: Float, containerSize: Float): Float {
         val offset = offset - marginPx

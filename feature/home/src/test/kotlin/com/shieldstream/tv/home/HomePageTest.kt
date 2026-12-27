@@ -1,0 +1,176 @@
+package com.shieldstream.tv.home
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.test.core.app.ApplicationProvider
+import com.shieldstream.tv.model.CatalogItem
+import com.shieldstream.tv.model.CatalogRow
+import com.shieldstream.tv.model.Category
+import com.shieldstream.tv.model.FeaturedBadge
+import com.shieldstream.tv.model.FeaturedItem
+import com.shieldstream.tv.model.MediaType
+import com.shieldstream.tv.model.RowStyle
+import com.shieldstream.tv.model.TitleFacts
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TestRule
+import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** El Inicio en una sola página: por dónde pasa el foco con el mando. */
+@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
+class HomePageTest {
+
+    private val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private val registerActivity = TestRule { base, _ ->
+        object : Statement() {
+            override fun evaluate() {
+                val context = ApplicationProvider.getApplicationContext<Context>()
+                shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
+                base.evaluate()
+            }
+        }
+    }
+
+    @get:Rule
+    val rules: RuleChain = RuleChain.outerRule(registerActivity).around(composeRule)
+
+    private val played = mutableListOf<String>()
+    private val opened = mutableListOf<String>()
+    private var topBarFocusRequests = 0
+
+    @Test
+    fun `down goes through hero, rows and categories and back up`() {
+        show(rows = List(5) { row("r$it", 10) })
+
+        press(Key.DirectionDown)
+        assertFocused("R0 0")
+        press(Key.DirectionRight)
+        assertFocused("R0 1")
+        press(Key.DirectionDown)
+        assertFocused("R1 0")
+        press(Key.DirectionUp)
+        assertFocused("R0 1") // Vuelve a la carátula en la que se quedó.
+        repeat(3) { press(Key.DirectionDown) }
+        composeRule.onNode(isFocused()).assertExists() // Categorías, tras la tercera fila.
+        press(Key.DirectionDown)
+        assertFocused("R3 0")
+        press(Key.DirectionDown)
+        assertFocused("R4 0")
+        press(Key.DirectionDown) // No hay más: se queda.
+        assertFocused("R4 0")
+    }
+
+    @Test
+    fun `hero buttons play or open and up from the hero reaches the menu`() {
+        show(rows = listOf(row("r0", 10)))
+
+        press(Key.DirectionCenter)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("Portada A"), played)
+        assertEquals(listOf("Portada A"), opened)
+        press(Key.DirectionUp)
+        assertEquals(1, topBarFocusRequests)
+    }
+
+    @Test
+    fun `short rows also stop every card under the frame`() {
+        show(rows = listOf(row("r0", 3, RowStyle.CONTINUE), row("r1", 10, RowStyle.TOP10)))
+
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        assertFocused("R0 2")
+        val left = composeRule.onNode(isFocused()).fetchSemanticsNode().boundsInRoot.left
+        assertEquals(96f, left, 2f) // 48 dp: donde está quieto el marco.
+        press(Key.DirectionRight)
+        assertFocused("R0 2")
+        press(Key.DirectionDown)
+        assertFocused("R1 0")
+    }
+
+    @Test
+    fun `page order and hero moves`() {
+        assertEquals(listOf(HERO_SECTION, "a", "b", "c", CHIPS_SECTION, "d"), pageSections(listOf("a", "b", "c", "d"), hero = true, chips = true))
+        assertEquals(listOf("a"), pageSections(listOf("a"), hero = false, chips = false))
+
+        assertEquals(0 to HeroButton.INFO, heroMove(0, HeroButton.PLAY, 1, 3))
+        assertEquals(1 to HeroButton.PLAY, heroMove(0, HeroButton.INFO, 1, 3))
+        assertEquals(2 to HeroButton.PLAY, heroMove(0, HeroButton.PLAY, -1, 3))
+        assertEquals(0 to HeroButton.PLAY, heroMove(0, HeroButton.INFO, -1, 3))
+        assertEquals(0 to HeroButton.INFO, heroMove(0, HeroButton.INFO, 1, 1))
+    }
+
+    @Test
+    fun `hero tint is dark and follows the vivid pixels`() {
+        val gray = 0xFFB0B0B0.toInt()
+        val red = 0xFFD01818.toInt()
+        val tint = tintFromPixels(IntArray(100) { if (it < 70) gray else red })
+        val r = tint shr 16 and 0xFF
+        val g = tint shr 8 and 0xFF
+        assertTrue("rojo dominante: $r/$g", r > g * 1.8)
+        assertTrue(r <= 80)
+    }
+
+    private fun assertFocused(title: String) {
+        composeRule.onNode(isFocused()).assertTextContains(title)
+    }
+
+    private fun press(key: Key) {
+        composeRule.onRoot().performKeyInput { pressKey(key) }
+        composeRule.mainClock.advanceTimeBy(1_500)
+        composeRule.waitForIdle()
+    }
+
+    private fun show(rows: List<CatalogRow>) {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            HomePage(
+                rows = rows,
+                onItemClick = { opened += it.title },
+                onBack = {},
+                loadFacts = { TitleFacts(duration = "1 h") },
+                top = HomeTop(
+                    featured = listOf(FeaturedItem(item("p", "Portada A"), FeaturedBadge.NEW, null, null, null, null)),
+                    categories = Category.entries.take(4),
+                    trailersEnabled = false,
+                    onPlay = { played += it.title },
+                    onOpenCategory = {},
+                    onSurprise = {},
+                    onPlaySomething = {},
+                    topBar = {},
+                    focusTopBar = { topBarFocusRequests++ },
+                    preferTopBarFocus = false,
+                    onTopBarFocusConsumed = {},
+                ),
+            )
+        }
+        composeRule.mainClock.advanceTimeBy(1_500)
+        composeRule.waitForIdle()
+    }
+
+    private fun row(id: String, size: Int, style: RowStyle = RowStyle.POSTER) =
+        CatalogRow(id, id, List(size) { item("$id$it", "$id $it".uppercase()) }, style)
+
+    private fun item(id: String, title: String) = CatalogItem(id, null, MediaType.MOVIE, title, "", null, null, 2020, null)
+}

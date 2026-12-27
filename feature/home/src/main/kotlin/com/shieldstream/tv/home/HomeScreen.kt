@@ -1,30 +1,32 @@
 package com.shieldstream.tv.home
 
+import com.shieldstream.tv.ui.component.LandscapeWidth
+import com.shieldstream.tv.ui.component.LandscapeHeight
 import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.ui.theme.AppSpacing
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusTarget
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.key
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shieldstream.tv.domain.EpisodeTarget
@@ -139,12 +141,6 @@ fun HomeScreen(
     }
 }
 
-internal enum class TopFocus { HERO, CHIPS }
-
-internal data class ItemMenu(val row: CatalogRow, val virtual: Int, val item: CatalogItem)
-
-internal data class UpNextMenu(val row: CatalogRow, val virtual: Int, val item: CatalogItem, val episode: Episode)
-
 internal data class PendingFocus(val rowId: String, val itemKey: String?, val fallbackKey: String)
 
 @Composable
@@ -172,92 +168,67 @@ private fun HomeContent(
     preferTopBarFocus: Boolean,
     onTopBarFocusConsumed: () -> Unit,
 ) {
-    // Como en Bambi: el Inicio arranca en la portada (destacados + categorías); ▼ baja a las filas.
-    var inRows by rememberSaveable { mutableStateOf(false) }
-    var topFocus by rememberSaveable { mutableStateOf(TopFocus.HERO) }
-    val saveable = rememberSaveableStateHolder()
-    // Swapping the rows view and the billboard disposes the focused item, and the new view only
-    // requests focus a frame later. Park focus on this holder meanwhile; otherwise it falls to the
-    // top bar and the screen jumps.
-    var parkingFocus by remember { mutableStateOf(false) }
-    val parkingRequester = remember { FocusRequester() }
-    fun switchView(change: () -> Unit) {
-        parkingFocus = true
-        change()
+    HomePage(
+        rows = rows,
+        onItemClick = onItemClick,
+        onContinueClick = onContinueClick,
+        onNewEpisodeClick = onNewEpisodeClick,
+        onUpNextClick = onUpNextClick,
+        onRemoveContinue = onRemoveContinue,
+        onMarkContinueWatched = onMarkContinueWatched,
+        onRemoveMyList = onRemoveMyList,
+        onMarkUpNextWatched = onMarkUpNextWatched,
+        onRemoveUpNext = onRemoveUpNext,
+        onNearEnd = onNearEnd,
+        loadFacts = loadFacts,
+        onBack = focusTopBar,
+        top = HomeTop(
+            featured = featured,
+            categories = categories,
+            trailersEnabled = trailersEnabled,
+            onPlay = { onPlaySomething(it, null) },
+            onOpenCategory = onOpenCategory,
+            onSurprise = { surprisePick(rows, featured)?.let(onItemClick) },
+            onPlaySomething = { playSomethingPick(rows, featured)?.let { playPick(it, onPlaySomething) } },
+            topBar = topBar,
+            focusTopBar = focusTopBar,
+            preferTopBarFocus = preferTopBarFocus,
+            onTopBarFocusConsumed = onTopBarFocusConsumed,
+        ),
+    )
+}
+
+private fun playPick(pick: PlaySomethingPick, play: (CatalogItem, EpisodeTarget?) -> Unit) = when (pick) {
+    is PlaySomethingPick.UpNext -> play(pick.item, EpisodeTarget(pick.episode.season, pick.episode.number))
+    is PlaySomethingPick.NewEpisode -> play(pick.item, EpisodeTarget(pick.episode.season, pick.episode.number))
+    is PlaySomethingPick.Continue -> {
+        val season = pick.info.season
+        val episode = pick.info.episode
+        play(pick.item, if (season != null && episode != null) EpisodeTarget(season, episode) else null)
     }
-    LaunchedEffect(parkingFocus) {
-        if (parkingFocus) runCatching { parkingRequester.requestFocus() }
-    }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .focusRequester(parkingRequester)
-            .onFocusChanged { if (it.hasFocus && !it.isFocused) parkingFocus = false }
-            .focusProperties { canFocus = parkingFocus }
-            .focusTarget(),
-    ) {
-        if (inRows && rows.isNotEmpty()) saveable.SaveableStateProvider("rows") {
-            RowsBrowser(
-                rows = rows,
-                onItemClick = onItemClick,
-                onContinueClick = onContinueClick,
-                onNewEpisodeClick = onNewEpisodeClick,
-                onUpNextClick = onUpNextClick,
-                onRemoveContinue = onRemoveContinue,
-                onMarkContinueWatched = onMarkContinueWatched,
-                onRemoveMyList = onRemoveMyList,
-                onMarkUpNextWatched = onMarkUpNextWatched,
-                onRemoveUpNext = onRemoveUpNext,
-                onNearEnd = onNearEnd,
-                loadFacts = loadFacts,
-                onExitTop = {
-                    topFocus = TopFocus.CHIPS
-                    switchView { inRows = false }
-                },
-                onBack = {
-                    topFocus = if (featured.isNotEmpty()) TopFocus.HERO else TopFocus.CHIPS
-                    switchView { inRows = false }
-                },
-            )
-        } else saveable.SaveableStateProvider("billboard") {
-            Billboard(
-                featured = featured,
-                categories = categories,
-                trailersEnabled = trailersEnabled,
-                initialFocus = topFocus,
-                onFocusChange = { topFocus = it },
-                onItemClick = onItemClick,
-                onOpenCategory = onOpenCategory,
-                onSurprise = { surprisePick(rows, featured)?.let(onItemClick) },
-                onPlaySomething = {
-                    when (val pick = playSomethingPick(rows, featured)) {
-                        is PlaySomethingPick.UpNext -> onPlaySomething(
-                            pick.item,
-                            EpisodeTarget(pick.episode.season, pick.episode.number),
-                        )
-                        is PlaySomethingPick.NewEpisode -> onPlaySomething(
-                            pick.item,
-                            EpisodeTarget(pick.episode.season, pick.episode.number),
-                        )
-                        is PlaySomethingPick.Continue -> onPlaySomething(
-                            pick.item,
-                            pick.info.let { info ->
-                                val season = info.season
-                                val episode = info.episode
-                                if (season != null && episode != null) EpisodeTarget(season, episode) else null
-                            },
-                        )
-                        is PlaySomethingPick.Title -> onPlaySomething(pick.item, null)
-                        null -> Unit
-                    }
-                },
-                onEnterRows = { if (rows.isNotEmpty()) switchView { inRows = true } },
-                topBar = topBar,
-                topBarRequester = topBarRequester,
-                focusTopBar = focusTopBar,
-                preferTopBarFocus = preferTopBarFocus,
-                onTopBarFocusConsumed = onTopBarFocusConsumed,
-            )
+    is PlaySomethingPick.Title -> play(pick.item, null)
+}
+
+internal val BillboardBackground: Brush get() = AppColors.ScreenGradient
+
+/** Lo que se ve mientras carga: la portada y la primera fila asomando, en su sitio. */
+@Composable
+internal fun ColumnScope.BillboardSkeleton() {
+    val alpha = delayedSkeletonAlpha() * skeletonPulse()
+    Column(Modifier.weight(1f).fillMaxWidth().graphicsLayer { this.alpha = alpha }) {
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = ContentStart)
+                .background(SkeletonColor, AppShapes.Card),
+        )
+        Box(Modifier.padding(start = ContentStart, top = 20.dp).size(190.dp, 14.dp).background(SkeletonColor, AppShapes.Badge))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(start = ContentStart, top = 12.dp).height(LandscapeHeight / 2),
+        ) {
+            repeat(6) { Box(Modifier.size(LandscapeWidth, LandscapeHeight / 2).background(SkeletonColor, AppShapes.Image)) }
         }
     }
 }

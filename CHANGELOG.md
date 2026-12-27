@@ -1,5 +1,15 @@
 # Changelog
 
+## [Sin publicar]
+
+- **Inicio nuevo, en una sola página:** la portada, las filas y las categorías van seguidas, y el menú de arriba se queda
+  siempre a la vista. El perfil pasa a la izquierda.
+- **Carátulas horizontales** con el logo de cada título. El marco blanco se queda quieto y las carátulas pasan por debajo.
+- **Fondo a pantalla completa** con la imagen del título enfocado, y encima su logo, sus datos y la sinopsis.
+- **Portada:** al enfocarla salen la sinopsis y los botones Reproducir y Más información, y el fondo coge su color.
+- **Seguir viendo** lleva la barra debajo de la carátula, y el **Top 10** los números al lado.
+- Los logos se guardan: al volver a abrir la app salen al momento. Los que son negros se pintan en blanco.
+
 ## [1.0.10] - Bambi
 
 - **Temas de la app:** Bambi (el de siempre), OLED (negro puro) y Cristal (bordes de cristal, botones de píldora y menú

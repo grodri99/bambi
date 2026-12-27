@@ -7,6 +7,7 @@ import androidx.annotation.StringRes
 import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.strings.R as StringsR
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -38,6 +39,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -85,21 +87,13 @@ fun TopBar(
             .fillMaxWidth()
             .height(64.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.align(Alignment.CenterStart).padding(start = 32.dp),
-        ) {
-            // Marca de Bambi: gatito + "BAMBI" (no enfocable). Las esquinas redondeadas ya vienen en el PNG.
-            Image(
-                painter = painterResource(R.drawable.bambi_logo),
-                contentDescription = "Bambi",
-                modifier = Modifier.size(40.dp),
-            )
-            Spacer(Modifier.width(12.dp))
-            Image(
-                painter = painterResource(R.drawable.bambi_wordmark),
-                contentDescription = null,
-                modifier = Modifier.height(22.dp),
+        if (profileInitial != null) {
+            ProfileButton(
+                initial = profileInitial,
+                avatar = profileAvatar,
+                image = profileImage,
+                onClick = onProfile,
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 45.dp),
             )
         }
         Row(
@@ -130,15 +124,12 @@ fun TopBar(
             }
         }
         Row(
-            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 32.dp),
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (downloads != null) {
                 DownloadIndicator(state = downloads, onClick = onDownloads)
-            }
-            if (profileInitial != null) {
-                ProfileButton(initial = profileInitial, avatar = profileAvatar, image = profileImage, onClick = onProfile)
             }
             TopBarItem(
                 icon = AppIcons.Settings,
@@ -146,34 +137,57 @@ fun TopBar(
                 selected = false,
                 onClick = onSettings,
             )
+            // Marca de Bambi (no enfocable). Las esquinas redondeadas ya vienen en el PNG.
+            Image(
+                painter = painterResource(R.drawable.bambi_logo),
+                contentDescription = "Bambi",
+                modifier = Modifier.size(34.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun ProfileButton(initial: String, avatar: Int, image: String?, onClick: () -> Unit) {
+private fun ProfileButton(initial: String, avatar: Int, image: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val scale = if (LocalLightweightUi.current) {
-        if (focused) 1.12f else 1f
+        if (focused) 1.08f else 1f
     } else {
-        animateFloatAsState(if (focused) 1.12f else 1f, label = "profileScale").value
+        animateFloatAsState(if (focused) 1.08f else 1f, label = "profileScale").value
     }
-    Box(
-        Modifier
+    Row(
+        modifier
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .border(
-                width = 2.dp,
-                color = if (focused) Color.White else Color.Transparent,
-                shape = RoundedCornerShape(8.dp),
-            )
-            .padding(3.dp)
             .onFocusChanged { focused = it.isFocused }
             .tvClickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        ProfileAvatar(initial = initial, avatar = avatar, size = 32.dp, shape = RoundedCornerShape(6.dp), image = image)
+        Box(
+            Modifier
+                .border(
+                    width = 2.dp,
+                    color = if (focused) Color.White else Color.Transparent,
+                    shape = RoundedCornerShape(8.dp),
+                )
+                .padding(3.dp),
+        ) {
+            ProfileAvatar(initial = initial, avatar = avatar, size = 32.dp, shape = RoundedCornerShape(6.dp), image = image)
+        }
+        Spacer(Modifier.width(6.dp))
+        // Flechita de "cambiar de perfil".
+        Canvas(Modifier.size(width = 9.dp, height = 5.dp)) {
+            drawPath(
+                Path().apply {
+                    lineTo(size.width, 0f)
+                    lineTo(size.width / 2f, size.height)
+                    close()
+                },
+                Color.White.copy(alpha = if (focused) 1f else 0.8f),
+            )
+        }
     }
 }
 
@@ -202,7 +216,7 @@ private fun TopBarItem(
     val foreground = when {
         focused -> Color.Black
         selected -> Color.White
-        else -> Color.White.copy(alpha = 0.75f)
+        else -> Color.White.copy(alpha = 0.88f)
     }
     Box(
         modifier = modifier
