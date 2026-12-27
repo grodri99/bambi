@@ -34,6 +34,7 @@ class TitleFactsCacheTest {
         assertEquals(facts, TitleFactsCache(context, this) { now }.get("MOVIE_1:es"))
         now += 15L * 24 * 60 * 60 * 1000
         assertNull(TitleFactsCache(context, this) { now }.get("MOVIE_1:es"))
+        assertEquals(facts, TitleFactsCache(context, this) { now }.get("MOVIE_1:es", expired = true)) // Sin red.
     }
 
     @Test

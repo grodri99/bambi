@@ -61,7 +61,7 @@ fun EpisodeCenterScreen(
         val content = state as? EpisodeCenterUiState.Content ?: return@LaunchedEffect
         if (lastKey == null) return@LaunchedEffect
         // Descartada o quitada: a la primera que quede.
-        val keys = content.available.map { "new:" + it.item.key } + content.upcoming.map { "soon:" + it.item.key }
+        val keys = content.focusKeys()
         if (lastKey !in keys) lastKey = keys.firstOrNull() ?: return@LaunchedEffect
         lastCard.requestFocusWithRetry()
     }
@@ -158,20 +158,36 @@ fun EpisodeCenterScreen(
         }
     }
     menuFor?.let { status ->
+        // El foco pasa a la de al lado: la suya desaparece en cuanto se guarda el cambio.
+        val leave: () -> Unit = {
+            (state as? EpisodeCenterUiState.Content)?.let { content ->
+                lastKey = neighbourOf(content.focusKeys(), lastKey, status.item.key) ?: lastKey
+            }
+            menuFor = null
+        }
         val dismissText = localizedStringResource(StringsR.string.home_dismiss_new_episodes)
         val hideText = localizedStringResource(StringsR.string.home_remove_from_episodes)
         ActionMenuDialog(
             title = status.item.title,
             actions = buildList {
                 if (status.availableEpisodes.isNotEmpty()) {
-                    add(ActionMenuItem(dismissText, AppIcons.Check) { viewModel.dismiss(status); menuFor = null })
+                    add(ActionMenuItem(dismissText, AppIcons.Check) { leave(); viewModel.dismiss(status) })
                 }
-                add(ActionMenuItem(hideText, null) { viewModel.hide(status); menuFor = null })
+                add(ActionMenuItem(hideText, null) { leave(); viewModel.hide(status) })
             },
             onDismiss = { menuFor = null },
             consumeOpeningKeyRelease = true,
         )
     }
+}
+
+private fun EpisodeCenterUiState.Content.focusKeys(): List<String> =
+    available.map { "new:" + it.item.key } + upcoming.map { "soon:" + it.item.key }
+
+/** La carátula siguiente a [current] que no es de [showKey] (o la anterior, si era la última); null si no queda otra. */
+internal fun neighbourOf(keys: List<String>, current: String?, showKey: String): String? {
+    val index = keys.indexOf(current).coerceAtLeast(0)
+    return (keys.drop(index + 1) + keys.take(index).reversed()).firstOrNull { it.substringAfter(':') != showKey }
 }
 
 /** Carátula con el capítulo y su fecha debajo. */

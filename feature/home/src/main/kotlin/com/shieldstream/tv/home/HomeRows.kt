@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -60,17 +61,17 @@ import com.shieldstream.tv.ui.component.focusFrame
 import com.shieldstream.tv.ui.component.formatEpisodeDate
 import com.shieldstream.tv.ui.component.loopingItems
 import com.shieldstream.tv.ui.component.rememberLoopingRowState
+import com.shieldstream.tv.ui.component.requestFocusWithRetry
 import com.shieldstream.tv.ui.component.shouldLoop
 
 // Inicio → cada fila de carátulas horizontales, los menús de sus tarjetas y las claves del foco.
 
-/** Menú abierto (mantener OK) sobre la carátula [virtual] de [row]. */
-internal data class RowMenu(val row: CatalogRow, val virtual: Int, val item: CatalogItem)
+/** Menú abierto (mantener OK) sobre [item], una carátula de [row]. */
+internal data class RowMenu(val row: CatalogRow, val item: CatalogItem)
 
 @Composable
 internal fun RowMenuDialog(
     menu: RowMenu,
-    rows: List<CatalogRow>,
     onItemClick: (CatalogItem) -> Unit,
     onRemoveContinue: (CatalogItem) -> Unit,
     onMarkContinueWatched: ((CatalogItem, ContinueInfo) -> Unit)?,
@@ -78,9 +79,6 @@ internal fun RowMenuDialog(
     onMarkUpNextWatched: ((CatalogItem, Episode) -> Unit)?,
     onRemoveUpNext: ((CatalogItem, Episode) -> Unit)?,
     onClose: () -> Unit,
-    onCancel: () -> Unit,
-    /** Adónde va el foco cuando la fila cambie por lo elegido. */
-    onPendingFocus: (PendingFocus) -> Unit,
 ) {
     val row = menu.row
     val item = menu.item
@@ -88,8 +86,7 @@ internal fun RowMenuDialog(
         onClose()
         onItemClick(item)
     }
-    fun change(keepItem: Boolean = false, action: () -> Unit): () -> Unit = {
-        onPendingFocus(PendingFocus(row.id, item.key.takeIf { keepItem }, neighbourKey(rows, row, menu.virtual)))
+    fun change(action: () -> Unit): () -> Unit = {
         action()
         onClose()
     }
@@ -101,18 +98,18 @@ internal fun RowMenuDialog(
             onMarkWatched = row.progress[item.key]?.takeIf { onMarkContinueWatched != null }?.let { info ->
                 change { onMarkContinueWatched?.invoke(item, info) }
             },
-            onCancel = onCancel,
+            onCancel = onClose,
         )
         RowStyle.UP_NEXT -> row.upNext[item.key]?.episode?.let { episode ->
             UpNextActions(
                 item = item,
                 onDetails = details,
-                onMarkWatched = change(keepItem = true) { onMarkUpNextWatched?.invoke(item, episode) },
+                onMarkWatched = change { onMarkUpNextWatched?.invoke(item, episode) },
                 onRemove = change { onRemoveUpNext?.invoke(item, episode) },
-                onCancel = onCancel,
+                onCancel = onClose,
             )
         }
-        else -> MyListActions(item = item, onDetails = details, onRemove = change { onRemoveMyList(item) }, onCancel = onCancel)
+        else -> MyListActions(item = item, onDetails = details, onRemove = change { onRemoveMyList(item) }, onCancel = onClose)
     }
 }
 
@@ -214,9 +211,6 @@ internal fun CatalogRowView(
     facts: CardFacts,
     /** Puestos del Top 10 ([topRanks]). */
     ranks: Map<String, Int>,
-    /** Carátula a la que hay que volver ([restoreRequester]) tras un menú o un cambio de la fila. */
-    focusKey: String,
-    restoreRequester: FocusRequester,
     /** Va en la carátula en la que se quedó la fila. */
     rowRequester: FocusRequester,
     screenWidth: Dp,
@@ -256,7 +250,23 @@ internal fun CatalogRowView(
             val state = rememberLoopingRowState(row.items.size, row.loops())
             // La carátula en la que se quedó: a la que se vuelve al subir o bajar hasta esta fila.
             var stopped by rememberSaveable { mutableIntStateOf(state.firstVisibleItemIndex) }
+            var stoppedAt by rememberSaveable { mutableIntStateOf(0) }
+            var stoppedKey by rememberSaveable { mutableStateOf(row.items.firstOrNull()?.key) }
             if (!row.loops() && stopped >= row.items.size) stopped = row.items.lastIndex.coerceAtLeast(0)
+            // La fila cambia (se ha visto o quitado algo, o ha sincronizado): se sigue al título, no a su posición. En
+            // las que dan la vuelta, además, con otro número de títulos cada posición pasa a ser de otro.
+            val keys = remember(row.items) { row.items.map { it.key } }
+            LaunchedEffect(keys) {
+                if (keys.isEmpty() || keys[stopped % keys.size] == stoppedKey) return@LaunchedEffect
+                val index = followTitle(keys, stoppedKey, stoppedAt)
+                val target = if (row.loops()) stopped - stopped % keys.size + index else index
+                stopped = target
+                stoppedAt = index
+                stoppedKey = keys[index]
+                state.scrollToItem(target)
+                withFrameNanos { }
+                if (focused) rowRequester.requestFocusWithRetry()
+            }
             Box {
                 ProvidePivotScroll(leading = leading) {
                     LazyRow(
@@ -271,9 +281,6 @@ internal fun CatalogRowView(
                     ) {
                         loopingItems(row.items, row.loops()) { virtual, index, item ->
                             val isStopped by remember(virtual) { derivedStateOf { stopped == virtual } }
-                            val itemModifier = Modifier
-                                .then(if (isStopped) Modifier.focusRequester(rowRequester) else Modifier)
-                                .then(if (keyOf(row, virtual) == focusKey) Modifier.focusRequester(restoreRequester) else Modifier)
                             LaunchedEffect(item.key) { facts.ensure(item) }
                             RowCard(
                                 row = row,
@@ -281,16 +288,18 @@ internal fun CatalogRowView(
                                 item = item,
                                 facts = facts,
                                 rank = ranks[item.key],
-                                modifier = itemModifier,
+                                modifier = if (isStopped) Modifier.focusRequester(rowRequester) else Modifier,
                                 onFocused = {
                                     stopped = virtual
+                                    stoppedAt = index
+                                    stoppedKey = item.key
                                     onFocused(virtual)
                                 },
                                 onItemClick = onItemClick,
                                 onNewEpisodeClick = onNewEpisodeClick,
                                 onContinueClick = onContinueClick,
                                 onUpNextClick = onUpNextClick,
-                                onMenu = { onMenu(RowMenu(row, virtual, item)) },
+                                onMenu = { onMenu(RowMenu(row, item)) },
                             )
                         }
                     }
@@ -389,19 +398,11 @@ internal fun findByKey(rows: List<CatalogRow>, key: String?): CatalogItem? {
     return row.items[virtual % row.items.size]
 }
 
-internal fun focusKeyForItem(rows: List<CatalogRow>, rowId: String, itemKey: String): String? {
-    val row = rows.firstOrNull { it.id == rowId } ?: return null
-    val index = row.items.indexOfFirst { it.key == itemKey }
-    if (index < 0) return null
-    return keyOf(row, row.firstVirtual() + index)
-}
-
-private fun neighbourKey(rows: List<CatalogRow>, row: CatalogRow, virtual: Int): String {
-    val newSize = row.items.size - 1
-    if (newSize <= 0) {
-        val below = rows.getOrNull(rows.indexOf(row) + 1) ?: rows.first()
-        return firstKey(below)
-    }
-    val index = minOf(virtual % row.items.size, newSize - 1)
-    return keyOf(row, row.firstVirtual(newSize) + index)
+/**
+ * En qué posición queda el foco de una fila que ha cambiado: donde esté ahora su título ([title]) o, si ya no está, en el
+ * que ocupa su sitio. En la primera se queda en la primera: ahí entra lo último que se ha visto.
+ */
+internal fun followTitle(keys: List<String>, title: String?, index: Int): Int = when {
+    index == 0 -> 0
+    else -> keys.indexOf(title).takeIf { it >= 0 } ?: index.coerceAtMost(keys.lastIndex)
 }

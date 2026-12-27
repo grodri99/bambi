@@ -21,6 +21,16 @@
 - **Ficha, capítulos:** la fila empieza en el que toca y, al pasar por ella, «Reproducir» ya no cambia al primero.
 - **Series populares** ya no trae telediarios, programas de entrevistas ni culebrones de otros países.
 
+**Arreglos**
+
+- **Filas de Inicio:** si una fila cambia (algo visto, quitado o sincronizado), el foco sigue en su título; antes se
+  quedaba en la misma posición, que ya era de otro.
+- **Atrás** mientras carga una categoría la cierra; antes cerraba la app.
+- **Perfil infantil:** «Pedir a un adulto» en el buscador no se veía, quedaba por detrás.
+- **Episodios:** al descartar o quitar una serie, el foco pasa a la de al lado y no al menú.
+- **Ficha:** «Reproducir» ya no ofrece un capítulo sin estrenar por haber pasado por encima.
+- **Sin conexión** se conservan los logos guardados aunque sean antiguos.
+
 ## [1.0.10] - Bambi
 
 - **Temas de la app:** Bambi (el de siempre), OLED (negro puro) y Cristal (bordes de cristal, botones de píldora y menú

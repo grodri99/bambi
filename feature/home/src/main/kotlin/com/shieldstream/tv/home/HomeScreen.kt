@@ -141,8 +141,6 @@ fun HomeScreen(
     }
 }
 
-internal data class PendingFocus(val rowId: String, val itemKey: String?, val fallbackKey: String)
-
 @Composable
 private fun HomeContent(
     rows: List<CatalogRow>,

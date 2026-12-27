@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,7 +32,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -164,10 +164,8 @@ internal fun HomePage(
 
     // Dónde está el foco: la sección (portada, categorías o fila) y, en las filas, la carátula.
     var section by rememberSaveable { mutableStateOf(sections.first()) }
+    var sectionIndex by rememberSaveable { mutableIntStateOf(0) }
     val savedFocus = rememberSaveable { mutableStateOf(rows.firstOrNull()?.let(::firstKey).orEmpty()) }
-    fun validKey(key: String) = if (findByKey(rows, key) != null) key else rows.firstOrNull()?.let(::firstKey).orEmpty()
-    var restoreKey by remember { mutableStateOf(Snapshot.withoutReadObservation { validKey(savedFocus.value) }) }
-    val restoreRequester = remember { FocusRequester() }
     val requesters = remember { HashMap<String, FocusRequester>() }
     fun requesterOf(key: String) = requesters.getOrPut(key) { FocusRequester() }
 
@@ -177,16 +175,30 @@ internal fun HomePage(
     val scope = rememberCoroutineScope()
     var topBarFocused by remember { mutableStateOf(false) }
 
-    var pendingFocus by remember { mutableStateOf<PendingFocus?>(null) }
+    var pageFocused by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<RowMenu?>(null) }
-    // Al cerrar un menú sin cambiar la fila, el foco vuelve a la tarjeta que lo abrió (#12).
-    var menuFocusReturn by remember { mutableStateOf<String?>(null) }
+    val liveSections by rememberUpdatedState(sections)
 
     suspend fun focusSection(key: String) {
-        val index = sections.indexOf(key)
+        val index = liveSections.indexOf(key)
         if (index < 0) return
         if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) listState.scrollToItem(index)
         requesterOf(key).requestFocusWithRetry()
+    }
+
+    /** Donde se estaba; si esa fila ya no existe, la que ha quedado en su sitio. */
+    suspend fun focusCurrent() =
+        focusSection(section.takeIf { it in liveSections } ?: liveSections[sectionIndex.coerceIn(liveSections.indices)])
+
+    /** Al cerrar el menú de una carátula el foco vuelve a su fila (#12), que sabe en qué título se quedó. */
+    fun closeMenu() {
+        menu = null
+        scope.launch {
+            focusCurrent()
+            // La fila puede cambiar o desaparecer justo entonces, por lo elegido en el menú.
+            delay(FOCUS_LOST_MS)
+            if (!pageFocused && menu == null) focusCurrent()
+        }
     }
 
     /** ▲ y ▼ van a la sección de al lado, a la carátula en la que se quedó. */
@@ -205,35 +217,17 @@ internal fun HomePage(
             top.focusTopBar()
             top.onTopBarFocusConsumed()
         } else {
-            focusSection(section.takeIf { it in sections } ?: sections.first())
+            focusCurrent()
         }
     }
-    LaunchedEffect(menuFocusReturn) {
-        val key = menuFocusReturn ?: return@LaunchedEffect
-        restoreKey = validKey(key)
-        savedFocus.value = restoreKey
-        restoreRequester.requestFocusWithRetry()
-        menuFocusReturn = null
-    }
-    LaunchedEffect(rows) {
-        val pending = pendingFocus ?: return@LaunchedEffect
-        pendingFocus = null
-        if (rows.isEmpty()) return@LaunchedEffect focusSection(sections.first())
-        restoreKey = pending.itemKey
-            ?.let { itemKey -> focusKeyForItem(rows, pending.rowId, itemKey) }
-            ?: validKey(pending.fallbackKey)
-        savedFocus.value = restoreKey
-        restoreRequester.requestFocusWithRetry()
-    }
-
-    // Al volver del reproductor o al sincronizar, la carátula enfocada o su fila pueden haber desaparecido.
-    var pageFocused by remember { mutableStateOf(false) }
+    // Al volver del reproductor o al sincronizar, la fila enfocada puede haber desaparecido.
+    var losingFocus by remember { mutableStateOf(false) }
     LaunchedEffect(sections, rows) {
-        if (!pageFocused || pendingFocus != null) return@LaunchedEffect
-        val before = section
+        if (!pageFocused && !losingFocus) return@LaunchedEffect
+        losingFocus = true
         delay(FOCUS_LOST_MS)
-        if (pageFocused || menu != null) return@LaunchedEffect
-        focusSection(before.takeIf { it in sections } ?: sections.first())
+        losingFocus = false
+        if (!pageFocused && menu == null) focusCurrent()
     }
 
     // Título del que se enseñan los datos y el fondo. Mientras se pasa deprisa, los datos se apagan y el fondo espera.
@@ -287,6 +281,7 @@ internal fun HomePage(
         fun enter(key: String, topEdge: Dp) {
             pivot.px = with(density) { topEdge.toPx() }
             section = key
+            sectionIndex = sections.indexOf(key).coerceAtLeast(0)
         }
 
         if (top != null) TopGradient(visible = !inRow, tintFrom = currentHero?.item?.backdropUrl.takeIf { section == HERO_SECTION })
@@ -366,8 +361,6 @@ internal fun HomePage(
                                     row = row,
                                     facts = cardFacts,
                                     ranks = ranks,
-                                    focusKey = restoreKey,
-                                    restoreRequester = restoreRequester,
                                     rowRequester = requesterOf(key),
                                     screenWidth = maxWidth,
                                     onFocused = { virtual ->
@@ -419,19 +412,13 @@ internal fun HomePage(
         menu?.let { open ->
             RowMenuDialog(
                 menu = open,
-                rows = rows,
                 onItemClick = onItemClick,
                 onRemoveContinue = onRemoveContinue,
                 onMarkContinueWatched = onMarkContinueWatched,
                 onRemoveMyList = onRemoveMyList,
                 onMarkUpNextWatched = onMarkUpNextWatched,
                 onRemoveUpNext = onRemoveUpNext,
-                onClose = { menu = null },
-                onCancel = {
-                    menuFocusReturn = keyOf(open.row, open.virtual)
-                    menu = null
-                },
-                onPendingFocus = { pendingFocus = it },
+                onClose = ::closeMenu,
             )
         }
     }

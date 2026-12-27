@@ -189,6 +189,7 @@ private fun DetailsContent(
     val plannerProgress by viewModel.plannerProgress.collectAsStateWithLifecycle()
     // El episodio sobre el que se estaba (enfocado), no solo el último abierto: "Más" actúa sobre ese.
     var focusedEpisode by remember { mutableStateOf<Episode?>(null) }
+    val today = remember { NewEpisodes.dateWindow(System.currentTimeMillis()).second }
     val menuState = remember(state, focusedEpisode) {
         val focused = focusedEpisode?.takeIf { f -> state.isSeries && f.season == state.selectedSeason }
         if (focused != null) state.copy(selectedEpisode = focused) else state
@@ -357,7 +358,8 @@ private fun DetailsContent(
                         episodeFocusReturn = it
                         episodeMenu = it
                     },
-                    onEpisodeFocused = { focusedEpisode = it },
+                    // Uno sin estrenar no se puede reproducir: el botón se queda en el que tocaba.
+                    onEpisodeFocused = { focusedEpisode = it.takeIf { ep -> upcomingEpisodeDate(ep.airDate, today) == null } },
                     restoreFocusTo = episodeFocusReturn.takeIf { episodeMenu == null && !panelOpen && !actionsOpen },
                     onFocusRestored = { episodeFocusReturn = null },
                     entryRequester = belowRequester,

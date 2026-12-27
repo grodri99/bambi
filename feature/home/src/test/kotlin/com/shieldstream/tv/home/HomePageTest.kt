@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.input.key.Key
@@ -156,7 +157,67 @@ class HomePageTest {
         assertFocused("R0 0")
         rows.value = rows.value.drop(1)
         settle()
-        composeRule.onNode(isFocused()).assertExists()
+        assertFocused("R1 0") // La que ha quedado en su sitio.
+    }
+
+    @Test
+    fun `focus follows its title when the row changes`() {
+        val row = row("r0", 12)
+        val rows = mutableStateOf(listOf(row, row("r1", 12)))
+        show(rows)
+
+        press(Key.DirectionDown)
+        repeat(3) { press(Key.DirectionRight) }
+        assertFocused("R0 3")
+        // Se ha visto: pasa la primera.
+        val reordered = row.copy(items = listOf(row.items[3]) + row.items.filterIndexed { i, _ -> i != 3 })
+        rows.value = listOf(reordered, rows.value[1])
+        settle()
+        assertFocused("R0 3")
+        press(Key.DirectionRight)
+        assertFocused("R0 0")
+        // Se quita: el foco pasa a la que ocupa su sitio, aunque la fila dé la vuelta con otro número de títulos.
+        rows.value = listOf(reordered.copy(items = reordered.items.filter { it.title != "R0 0" }), rows.value[1])
+        settle()
+        assertFocused("R0 1")
+        press(Key.DirectionLeft)
+        assertFocused("R0 3")
+    }
+
+    @Test
+    fun `a row changed from elsewhere is still on its title when going back to it`() {
+        val row = row("r0", 12)
+        val rows = mutableStateOf(listOf(row, row("r1", 12)))
+        show(rows)
+
+        press(Key.DirectionDown)
+        repeat(2) { press(Key.DirectionRight) }
+        press(Key.DirectionDown)
+        rows.value = listOf(row.copy(items = row.items.drop(1)), rows.value[1])
+        settle()
+        assertFocused("R1 0")
+        press(Key.DirectionUp)
+        assertFocused("R0 2")
+    }
+
+    @Test
+    fun `coming back from another screen lands on the same title even if it moved`() {
+        val row = row("r0", 12)
+        val rows = mutableStateOf(listOf(row, row("r1", 12)))
+        val visible = mutableStateOf(true)
+        show(rows, visible)
+
+        press(Key.DirectionDown)
+        repeat(4) { press(Key.DirectionRight) }
+        assertFocused("R0 4")
+        visible.value = false
+        settle()
+        rows.value = listOf(row.copy(items = listOf(row.items[4]) + row.items.filterIndexed { i, _ -> i != 4 }), rows.value[1])
+        visible.value = true
+        settle()
+        assertFocused("R0 4")
+        press(Key.DirectionRight)
+        assertFocused("R0 0")
     }
 
     @Test
@@ -213,10 +274,12 @@ class HomePageTest {
 
     private fun show(rows: List<CatalogRow>) = show(mutableStateOf(rows))
 
-    private fun show(rows: State<List<CatalogRow>>) {
+    private fun show(rows: State<List<CatalogRow>>, visible: State<Boolean> = mutableStateOf(true)) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            HomePage(
+            val holder = rememberSaveableStateHolder()
+            if (!visible.value) return@setContent
+            holder.SaveableStateProvider("home") { HomePage(
                 rows = rows.value,
                 onItemClick = { opened += it.title },
                 onBack = {},
@@ -234,7 +297,7 @@ class HomePageTest {
                     preferTopBarFocus = false,
                     onTopBarFocusConsumed = {},
                 ),
-            )
+            ) }
         }
         settle()
     }

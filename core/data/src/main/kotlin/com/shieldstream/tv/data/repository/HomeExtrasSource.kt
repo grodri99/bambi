@@ -251,7 +251,7 @@ class HomeExtrasSource @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return null // Sin red la cabecera se queda como estaba.
+            return factsCache.get(cacheKey, expired = true) // Sin red la cabecera se queda como estaba.
         }
         factsCache.put(cacheKey, facts)
         return facts

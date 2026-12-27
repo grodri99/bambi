@@ -102,13 +102,20 @@ fun MainScreen(
         )
     }
 
-    BackHandler(enabled = showExitConfirmation || shouldRequestExit(category != null, topBarFocused)) {
-        showExitConfirmation = !showExitConfirmation
-    }
 
     // Si algo deja la pantalla sin foco (una fila que desaparece, una pestaña sin nada), la pulsación siguiente iría a lo
     // primero de la pantalla, que es el avatar, y sacaría a elegir perfil. Vuelve a la pestaña activa.
     var anyFocus by remember { mutableStateOf(false) }
+    // Solo llega aquí lo que no ha atendido lo enfocado: el menú, una pantalla táctil o una categoría cargando, en la que
+    // todavía no hay nada enfocado y Atrás cerraba la app.
+    BackHandler {
+        when (backAction(showExitConfirmation, category != null, topBarFocused, anyFocus)) {
+            BackAction.CLOSE_EXIT -> showExitConfirmation = false
+            BackAction.CLOSE_CATEGORY -> category = null
+            BackAction.ASK_EXIT -> showExitConfirmation = true
+            BackAction.GO_TO_MENU -> focusTopBar()
+        }
+    }
     LaunchedEffect(anyFocus, tab, category) {
         if (anyFocus) return@LaunchedEffect
         delay(NO_FOCUS_GRACE_MS)
@@ -179,6 +186,13 @@ fun MainScreen(
     }
 }
 
-internal fun shouldRequestExit(categoryOpen: Boolean, topBarFocused: Boolean): Boolean = !categoryOpen && topBarFocused
+internal enum class BackAction { CLOSE_EXIT, CLOSE_CATEGORY, ASK_EXIT, GO_TO_MENU }
+
+internal fun backAction(exitOpen: Boolean, categoryOpen: Boolean, topBarFocused: Boolean, anyFocus: Boolean): BackAction = when {
+    exitOpen -> BackAction.CLOSE_EXIT
+    categoryOpen -> BackAction.CLOSE_CATEGORY
+    topBarFocused || !anyFocus -> BackAction.ASK_EXIT
+    else -> BackAction.GO_TO_MENU
+}
 
 private const val NO_FOCUS_GRACE_MS = 900L

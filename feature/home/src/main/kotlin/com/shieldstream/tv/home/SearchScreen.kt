@@ -1,6 +1,8 @@
 package com.shieldstream.tv.home
 
+import androidx.compose.runtime.rememberCoroutineScope
 import com.shieldstream.tv.ui.component.GridCard
+import com.shieldstream.tv.ui.component.requestFocusWithRetry
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppShapes
 import android.app.Activity
@@ -85,6 +87,7 @@ import com.shieldstream.tv.ui.component.LineIcons
 import com.shieldstream.tv.ui.component.LandscapeWidth
 import com.shieldstream.tv.ui.component.tvClickable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val KEYS = "abcdefghijklmnopqrstuvwxyz1234567890"
 private const val KEY_COLUMNS = 6
@@ -107,19 +110,6 @@ fun SearchScreen(
         }
     }
     val recent by viewModel.recentSearches.collectAsStateWithLifecycle()
-    lockedPick?.let { item ->
-        ActionMenuDialog(
-            title = item.title,
-            onDismiss = { lockedPick = null },
-            actions = listOf(
-                ActionMenuItem(localizedStringResource(StringsR.string.home_cancel), LineIcons.Close) { lockedPick = null },
-                ActionMenuItem(localizedStringResource(StringsR.string.home_ask_an_adult_action), AppIcons.Lock) {
-                    viewModel.requestTitle(item)
-                    lockedPick = null
-                },
-            ),
-        )
-    }
     val qwerty by viewModel.qwerty.collectAsStateWithLifecycle()
 
     val firstKey = remember { FocusRequester() }
@@ -127,6 +117,7 @@ fun SearchScreen(
     val micKey = remember { FocusRequester() }
     val cardRequester = remember { FocusRequester() }
     var lastCardKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         withFrameNanos { }
         val backOnCard = lastCardKey != null && run {
@@ -387,6 +378,26 @@ fun SearchScreen(
                 }
             }
         }
+    }
+
+    // Después de la pantalla: antes quedaba dibujada por debajo y no se veía.
+    lockedPick?.let { item ->
+        val close = {
+            lockedPick = null
+            scope.launch { cardRequester.requestFocusWithRetry() }
+            Unit
+        }
+        ActionMenuDialog(
+            title = item.title,
+            onDismiss = close,
+            actions = listOf(
+                ActionMenuItem(localizedStringResource(StringsR.string.home_cancel), LineIcons.Close, close),
+                ActionMenuItem(localizedStringResource(StringsR.string.home_ask_an_adult_action), AppIcons.Lock) {
+                    viewModel.requestTitle(item)
+                    close()
+                },
+            ),
+        )
     }
 }
 

@@ -32,9 +32,10 @@ internal class TitleFactsCache(
     private var loaded = false
     private var pendingSave: Job? = null
 
-    suspend fun get(key: String): TitleFacts? {
+    /** Con [expired] también lo caducado: sin red, un logo de hace un mes es mejor que ninguno. */
+    suspend fun get(key: String, expired: Boolean = false): TitleFacts? {
         load()
-        return synchronized(entries) { entries[key] }?.takeIf { now() - it.savedAt < MAX_AGE_MS }?.facts
+        return synchronized(entries) { entries[key] }?.takeIf { expired || now() - it.savedAt < MAX_AGE_MS }?.facts
     }
 
     fun put(key: String, facts: TitleFacts) {
