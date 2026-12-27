@@ -160,11 +160,11 @@ fun TopBar(
                 selected = false,
                 onClick = onSettings,
             )
-            // Marca de Bambi (no enfocable). Las esquinas redondeadas ya vienen en el PNG.
+            // Marca de Bambi (no enfocable). Solo las letras: el icono al lado del avatar parecía otro perfil.
             Image(
-                painter = painterResource(R.drawable.bambi_logo),
+                painter = painterResource(R.drawable.bambi_wordmark),
                 contentDescription = "Bambi",
-                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.padding(start = 6.dp).height(17.dp),
             )
         }
     }

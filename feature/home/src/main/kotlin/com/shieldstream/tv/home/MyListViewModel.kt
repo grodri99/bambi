@@ -93,6 +93,9 @@ class MyListViewModel @Inject constructor(
     private val traktLists: TraktListsRepository,
 ) : ViewModel() {
 
+    /** Logos de las carátulas. */
+    internal val cardFacts = CardFacts { catalogRepository.titleFacts(it) }
+
     private val filter = MutableStateFlow(MyListFilter.ALL)
     private val sort = MutableStateFlow(MyListSort.RECENT)
     private val hideCompleted = MutableStateFlow(false)

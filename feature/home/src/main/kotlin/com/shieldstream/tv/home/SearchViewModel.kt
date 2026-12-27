@@ -44,6 +44,9 @@ class SearchViewModel @Inject constructor(
     private val remote: com.shieldstream.tv.domain.RemoteBridge? = null,
 ) : ViewModel() {
 
+    /** Logos de las carátulas. */
+    internal val cardFacts = CardFacts { catalogRepository.titleFacts(it) }
+
     /** Últimas búsquedas de este perfil que acabaron en algo. */
     val recentSearches: StateFlow<List<String>> = history?.recent ?: MutableStateFlow(emptyList())
 

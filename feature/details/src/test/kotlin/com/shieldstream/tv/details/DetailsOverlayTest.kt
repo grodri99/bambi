@@ -139,4 +139,11 @@ class DetailsOverlayTest {
         )
         return DetailsUiState.Content(details = CatalogDetails(item = item))
     }
+
+    @Test
+    fun `the synopsis shrinks before the last option falls off the screen`() {
+        assertEquals(InfoFit(synopsisLines = 5, creator = true), infoFit(options = 5, progress = false, upcoming = false))
+        assertEquals(InfoFit(synopsisLines = 3, creator = true), infoFit(options = 7, progress = true, upcoming = false))
+        assertEquals(2, infoFit(options = 7, progress = true, upcoming = true).synopsisLines)
+    }
 }

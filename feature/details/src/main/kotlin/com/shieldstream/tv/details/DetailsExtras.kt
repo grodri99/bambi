@@ -186,6 +186,8 @@ internal fun PosterStrip(
     /** Tarjeta desde la que se abrió otra ficha: [returnRequester] le devuelve el foco al volver. */
     returnKey: String? = null,
     returnRequester: FocusRequester? = null,
+    /** Va en la primera: a ella se baja desde los botones. */
+    entryRequester: FocusRequester? = null,
 ) {
     ProvidePivotScroll(leading = DetailsMargin) {
         LazyRow(
@@ -198,7 +200,9 @@ internal fun PosterStrip(
                     PosterCard(
                         item = item,
                         onClick = { onItem(item) },
-                        modifier = if (returnRequester != null && item.key == returnKey) Modifier.focusRequester(returnRequester) else Modifier,
+                        modifier = Modifier
+                            .then(if (returnRequester != null && item.key == returnKey) Modifier.focusRequester(returnRequester) else Modifier)
+                            .then(if (entryRequester != null && item.key == items.first().key) Modifier.focusRequester(entryRequester) else Modifier),
                     )
                     if (item.id == highlightId) {
                         Spacer(Modifier.height(6.dp))

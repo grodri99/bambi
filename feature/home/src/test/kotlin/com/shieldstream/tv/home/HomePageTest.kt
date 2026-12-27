@@ -3,6 +3,9 @@ package com.shieldstream.tv.home
 import android.content.ComponentName
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -111,6 +114,52 @@ class HomePageTest {
     }
 
     @Test
+    fun `left on the first card and back never leave the page`() {
+        show(rows = listOf(row("r0", 3), row("r1", 3), row("r2", 3)))
+
+        press(Key.DirectionDown)
+        press(Key.DirectionLeft)
+        assertFocused("R0 0")
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.Back) // De cualquier fila, a la portada; de la portada, al menú.
+        assertEquals(0, topBarFocusRequests)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("Portada A"), played)
+        press(Key.Back)
+        assertEquals(1, topBarFocusRequests)
+    }
+
+    @Test
+    fun `closing a card menu gives the focus back to its card`() {
+        show(rows = listOf(row("r0", 5, RowStyle.MY_LIST)))
+
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        composeRule.onRoot().performKeyInput {
+            keyDown(Key.DirectionCenter)
+            advanceEventTime(900)
+        }
+        settle() // El menú sale con OK todavía pulsado, como con el mando.
+        composeRule.onRoot().performKeyInput { keyUp(Key.DirectionCenter) }
+        settle()
+        press(Key.DirectionCenter) // Cancelar es la primera opción.
+        assertFocused("R0 1")
+    }
+
+    @Test
+    fun `a row that disappears does not leave the page without focus`() {
+        val rows = mutableStateOf(listOf(row("r0", 3), row("r1", 3)))
+        show(rows)
+
+        press(Key.DirectionDown)
+        assertFocused("R0 0")
+        rows.value = rows.value.drop(1)
+        settle()
+        composeRule.onNode(isFocused()).assertExists()
+    }
+
+    @Test
     fun `page order and hero moves`() {
         assertEquals(listOf(HERO_SECTION, "a", "b", "c", CHIPS_SECTION, "d"), pageSections(listOf("a", "b", "c", "d"), hero = true, chips = true))
         assertEquals(listOf("a"), pageSections(listOf("a"), hero = false, chips = false))
@@ -152,15 +201,23 @@ class HomePageTest {
 
     private fun press(key: Key) {
         composeRule.onRoot().performKeyInput { pressKey(key) }
+        settle()
+    }
+
+    private fun settle() {
+        // Con el reloj a mano, los cambios de estado no llegan a repintarse si no se avisa antes de avanzar.
+        composeRule.runOnUiThread { Snapshot.sendApplyNotifications() }
         composeRule.mainClock.advanceTimeBy(1_500)
         composeRule.waitForIdle()
     }
 
-    private fun show(rows: List<CatalogRow>) {
+    private fun show(rows: List<CatalogRow>) = show(mutableStateOf(rows))
+
+    private fun show(rows: State<List<CatalogRow>>) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             HomePage(
-                rows = rows,
+                rows = rows.value,
                 onItemClick = { opened += it.title },
                 onBack = {},
                 loadFacts = { TitleFacts(duration = "1 h") },
@@ -179,8 +236,7 @@ class HomePageTest {
                 ),
             )
         }
-        composeRule.mainClock.advanceTimeBy(1_500)
-        composeRule.waitForIdle()
+        settle()
     }
 
     private fun row(id: String, size: Int, style: RowStyle = RowStyle.POSTER) =

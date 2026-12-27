@@ -31,25 +31,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.width
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.Episode
 import com.shieldstream.tv.strings.localizedCode
-import com.shieldstream.tv.ui.component.NewEpisodeCard
+import com.shieldstream.tv.ui.component.LandscapeWidth
 import com.shieldstream.tv.ui.component.formatEpisodeDate
 
 @Composable
 fun EpisodeCenterScreen(
     onOpenEpisode: (CatalogItem, Episode) -> Unit,
     viewModel: EpisodeCenterViewModel = hiltViewModel(),
+    /** Va en la carátula a la que se baja desde el menú: la última en la que se estuvo o la primera. */
+    lastCard: FocusRequester = remember { FocusRequester() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     // Mantener OK en una serie: descartar sus episodios nuevos o quitarla de Episodios.
     var menuFor by remember { mutableStateOf<ShowEpisodeStatus?>(null) }
     // Al volver de una ficha o al cerrar el menú, el foco sigue en la serie de antes (#12).
     var lastKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    val lastCard = remember { FocusRequester() }
     LaunchedEffect(menuFor == null, state is EpisodeCenterUiState.Content) {
         if (menuFor != null) return@LaunchedEffect
         val content = state as? EpisodeCenterUiState.Content ?: return@LaunchedEffect
@@ -81,6 +85,7 @@ fun EpisodeCenterScreen(
                         modifier = Modifier.padding(start = EdgeStart, end = EdgeEnd),
                     )
                 } else {
+                    val entryKey = lastKey ?: s.available.firstOrNull()?.let { "new:" + it.item.key } ?: ("soon:" + s.upcoming.first().item.key)
                     LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
                         if (s.available.isNotEmpty()) {
                             item(key = "available_header") {
@@ -95,14 +100,15 @@ fun EpisodeCenterScreen(
                                         val episode = status.availableEpisodes.first()
                                         val episodeCode = episode.localizedCode()
                                         val label = remember(episode, episodeCode) { episodeLabel(episode, episodeCode) }
-                                        NewEpisodeCard(
+                                        EpisodeCard(
                                             item = status.item,
+                                            facts = viewModel.cardFacts,
                                             label = label,
-                                            count = status.availableEpisodes.size,
+                                            pill = newEpisodesPill(status.availableEpisodes.size),
                                             onClick = { onOpenEpisode(status.item, episode) },
                                             onLongClick = { menuFor = status },
                                             onFocused = { lastKey = "new:" + status.item.key },
-                                            modifier = if (lastKey == "new:" + status.item.key) Modifier.focusRequester(lastCard) else Modifier,
+                                            modifier = if (entryKey == "new:" + status.item.key) Modifier.focusRequester(lastCard) else Modifier,
                                         )
                                     }
                                 }
@@ -122,14 +128,15 @@ fun EpisodeCenterScreen(
                                         val episode = status.upcomingEpisode!!
                                         val episodeCode = episode.localizedCode()
                                         val label = remember(episode, episodeCode) { episodeLabel(episode, episodeCode) }
-                                        NewEpisodeCard(
+                                        EpisodeCard(
                                             item = status.item,
+                                            facts = viewModel.cardFacts,
                                             label = label,
-                                            count = 0,
+                                            pill = null,
                                             onClick = { onOpenEpisode(status.item, episode) },
                                             onLongClick = { menuFor = status },
                                             onFocused = { lastKey = "soon:" + status.item.key },
-                                            modifier = if (lastKey == "soon:" + status.item.key) Modifier.focusRequester(lastCard) else Modifier,
+                                            modifier = if (entryKey == "soon:" + status.item.key) Modifier.focusRequester(lastCard) else Modifier,
                                         )
                                     }
                                 }
@@ -165,6 +172,42 @@ fun EpisodeCenterScreen(
     }
 }
 
+/** Carátula con el capítulo y su fecha debajo. */
+@Composable
+private fun EpisodeCard(
+    item: CatalogItem,
+    facts: CardFacts,
+    label: String,
+    pill: String?,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onFocused: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(Modifier.width(LandscapeWidth)) {
+        GridCard(
+            item = item,
+            facts = facts,
+            pill = pill,
+            pillDot = pill != null,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            onFocused = onFocused,
+            modifier = modifier,
+        )
+        Text(
+            text = label,
+            color = Color.White.copy(alpha = 0.8f),
+            fontSize = 12.5.sp,
+            letterSpacing = 0.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 7.dp),
+        )
+    }
+}
+
 @Composable
 private fun SectionTitle(text: String) {
     Text(
@@ -175,7 +218,7 @@ private fun SectionTitle(text: String) {
     )
 }
 
-private val EdgeStart = 48.dp
+private val EdgeStart = ContentStart
 private val EdgeEnd = 36.dp
 
 private fun episodeLabel(episode: Episode, episodeCode: String): String =

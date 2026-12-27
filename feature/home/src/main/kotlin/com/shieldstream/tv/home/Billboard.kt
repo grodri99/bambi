@@ -105,6 +105,8 @@ internal fun FeaturedCarousel(
     modifier: Modifier = Modifier,
     /** El destacado que se ve, para teñir el fondo con su color. */
     onCurrent: (FeaturedItem) -> Unit = {},
+    /** El foco está en ella o en el menú. Más abajo queda fuera de la vista: no hay que ir cambiando de título. */
+    active: Boolean = true,
     /** Sinopsis de cada destacado (en otro idioma si no la hay en español). */
     overview: (CatalogItem) -> String = { it.overview },
 ) {
@@ -137,8 +139,8 @@ internal fun FeaturedCarousel(
     }
 
     // Al moverse entre los botones la cuenta empieza otra vez: que no cambie de título justo al ir a pulsar.
-    LaunchedEffect(index, button, items.size, lightweightUi, trailerKey) {
-        if (shouldRotateCarousel(lightweightUi, items.size, trailerKey != null)) {
+    LaunchedEffect(index, button, items.size, lightweightUi, trailerKey, active) {
+        if (active && shouldRotateCarousel(lightweightUi, items.size, trailerKey != null)) {
             delay(BillboardTrailerTiming.ROTATION_MS)
             index = (index + 1) % items.size
         }

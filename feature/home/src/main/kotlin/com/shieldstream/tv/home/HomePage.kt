@@ -19,11 +19,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -66,6 +67,7 @@ import com.shieldstream.tv.ui.component.CardArt
 import com.shieldstream.tv.ui.component.ProvideLivePivotScroll
 import com.shieldstream.tv.ui.component.TitleLogo
 import com.shieldstream.tv.ui.component.onBackKey
+import com.shieldstream.tv.ui.component.rememberAheadListState
 import com.shieldstream.tv.ui.component.requestFocusWithRetry
 import com.shieldstream.tv.ui.component.throttleVerticalRepeat
 import com.shieldstream.tv.ui.theme.AppColors
@@ -201,7 +203,7 @@ internal fun HomePage(
 
     val currentLoadFacts by rememberUpdatedState(loadFacts)
     val cardFacts = remember { CardFacts { currentLoadFacts(it) } }
-    val listState = rememberLazyListState()
+    val listState = rememberAheadListState()
     val scope = rememberCoroutineScope()
     var topBarFocused by remember { mutableStateOf(false) }
 
@@ -254,6 +256,16 @@ internal fun HomePage(
         restoreRequester.requestFocusWithRetry()
     }
 
+    // Al volver del reproductor o al sincronizar, la carátula enfocada o su fila pueden haber desaparecido.
+    var pageFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(sections, rows) {
+        if (!pageFocused || pendingFocus != null) return@LaunchedEffect
+        val before = section
+        delay(FOCUS_LOST_MS)
+        if (pageFocused || menu != null) return@LaunchedEffect
+        focusSection(before.takeIf { it in sections } ?: sections.first())
+    }
+
     // Título del que se enseñan los datos y el fondo. Mientras se pasa deprisa, los datos se apagan y el fondo espera.
     var panel by remember { mutableStateOf<PanelData?>(null) }
     var panelVisible by remember { mutableStateOf(false) }
@@ -287,6 +299,7 @@ internal fun HomePage(
         Modifier
             .fillMaxSize()
             .background(RowBackground)
+            .onFocusChanged { pageFocused = it.hasFocus }
             .onBackKey(enabled = !topBarFocused) {
                 when {
                     top == null -> onBack()
@@ -360,6 +373,7 @@ internal fun HomePage(
                                 trailersEnabled = top?.trailersEnabled == true,
                                 onCurrent = { currentHero = it },
                                 overview = cardFacts::overview,
+                                active = section == HERO_SECTION,
                                 modifier = Modifier
                                     .padding(bottom = 8.dp)
                                     .height(geometry.heroHeight)
@@ -402,6 +416,12 @@ internal fun HomePage(
                     }
                 }
             }
+        }
+
+        // Con el dedo la página se mueve sin foco y las filas pasan por debajo del menú.
+        val scrolledByTouch by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }
+        if (top != null && section == sections.first() && scrolledByTouch) {
+            Box(Modifier.fillMaxWidth().height(geometry.heroTop + 14.dp).background(MenuShade))
         }
 
         header?.let {
@@ -566,9 +586,13 @@ private fun Modifier.fadeWith(visible: Boolean): Modifier {
     return graphicsLayer { this.alpha = alpha }
 }
 
+private val MenuShade: Brush
+    get() = Brush.verticalGradient(0f to RowBackground, 0.7f to RowBackground.copy(alpha = 0.9f), 1f to Color.Transparent)
+
 private const val RECENT_DAYS = 45L
 private const val ACCLAIMED_RATING = 8.2f
 private const val PANEL_DELAY_MS = 90L
+private const val FOCUS_LOST_MS = 80L
 private const val FACTS_WAIT_MS = 250L
 
 /** Con cuántos títulos de margen se pide la página siguiente. */

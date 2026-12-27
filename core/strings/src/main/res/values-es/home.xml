@@ -53,7 +53,7 @@
     <string name="home_no_results_for">Sin resultados para «%1$s»</string>
     <string name="home_category_empty">No hay títulos en «%1$s» ahora mismo</string>
     <string name="home_category_load_error">Error cargando «%1$s»</string>
-    <string name="home_continue_episode_remaining">T%1$s:E%2$s · %3$s</string>
+    <string name="home_continue_episode_remaining">T%1$s:E%2$s · Quedan %3$s</string>
     <string name="home_remaining">Quedan %1$s</string>
     <string name="home_surprise_me">Sorpréndeme</string>
     <string name="home_play_something">Reproduce algo</string>

@@ -64,8 +64,9 @@ fun ProvideLivePivotScroll(leadingPx: () -> Float, content: @Composable () -> Un
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-private class MinimalBringIntoViewSpec(private val marginPx: Float) : BringIntoViewSpec {
+private class MinimalBringIntoViewSpec(private val margin: () -> Float) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, rawSize: Float, containerSize: Float): Float {
+        val marginPx = margin()
         val offset = offset - marginPx
         val size = rawSize + 2 * marginPx
         val trailing = offset + size
@@ -82,7 +83,15 @@ private class MinimalBringIntoViewSpec(private val marginPx: Float) : BringIntoV
 @Composable
 fun ProvideMinimalScroll(margin: Dp = 0.dp, content: @Composable () -> Unit) {
     val px = with(LocalDensity.current) { margin.toPx() }
-    val spec = remember(px) { MinimalBringIntoViewSpec(px) }
+    val spec = remember(px) { MinimalBringIntoViewSpec { px } }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
+}
+
+/** Como [ProvideMinimalScroll], con un margen que puede cambiar según dónde esté el foco. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ProvideLiveMinimalScroll(marginPx: () -> Float, content: @Composable () -> Unit) {
+    val spec = remember(marginPx) { MinimalBringIntoViewSpec(marginPx) }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
 }
 

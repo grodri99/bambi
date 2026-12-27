@@ -2,6 +2,7 @@ package com.shieldstream.tv.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -13,13 +14,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -60,8 +67,9 @@ sealed interface CardArt {
 }
 
 /**
- * Carátula horizontal de las filas de Inicio: la imagen del título con su logo encima. No crece ni lleva borde al
- * enfocarla: el marco blanco es de la fila, está quieto y las carátulas pasan por debajo.
+ * Carátula horizontal: la imagen del título con su logo encima. En las filas de Inicio no lleva borde al enfocarla: el
+ * marco blanco es de la fila, está quieto y las carátulas pasan por debajo. Donde el foco sí se mueve (cuadrículas,
+ * Episodios), [framed] le pone el suyo.
  */
 @Composable
 fun LandscapeCard(
@@ -74,12 +82,19 @@ fun LandscapeCard(
     /** Etiqueta pequeña abajo ("Nueva temporada"). */
     pill: String? = null,
     pillDot: Boolean = false,
+    framed: Boolean = false,
+    overlay: @Composable BoxScope.() -> Unit = {},
 ) {
+    var focused by remember { mutableStateOf(false) }
     Box(
         modifier
             .size(LandscapeWidth, LandscapeHeight)
-            .onFocusChanged { if (it.isFocused) onFocused() }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
             .tvClickable(onLongClick = onLongClick, onClick = onClick)
+            .then(if (framed && focused) Modifier.focusFrame() else Modifier)
             .clip(AppShapes.Image)
             .background(AppColors.Placeholder)
             .glassRim(AppShapes.Image),
@@ -88,16 +103,20 @@ fun LandscapeCard(
         val image = remember(item.backdropUrl, item.posterUrl, lightweight) {
             BackdropUrls.card(item.backdropUrl, lightweight) ?: item.posterUrl
         }
+        // El sombreado se pinta con la imagen: una capa menos en cada carátula.
+        val shaded = art != CardArt.Pending || pill != null
         if (image != null) {
             AsyncImage(
                 model = image,
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().drawWithContent {
+                    drawContent()
+                    if (shaded) drawRect(CardScrim)
+                },
             )
         }
-        if (art != CardArt.Pending || pill != null) Box(Modifier.fillMaxSize().background(CardScrim))
-        val bottom = if (pill != null) 28.dp else 9.dp
+        val bottom = if (pill != null) 31.dp else 9.dp
         when (art) {
             CardArt.Pending -> Unit
             is CardArt.Logo -> TitleLogo(
@@ -126,7 +145,26 @@ fun LandscapeCard(
         if (pill != null) {
             StatusPill(text = pill, dot = pillDot, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp))
         }
+        overlay()
     }
+}
+
+/** Lo que sobresale el marco blanco por cada lado de la carátula. */
+val FocusFrameGap: Dp = 3.dp
+
+/** Marco blanco alrededor de una carátula enfocada, un poco por fuera de ella. */
+fun Modifier.focusFrame(): Modifier = drawWithContent {
+    drawContent()
+    val gap = FocusFrameGap.toPx()
+    val stroke = 2.5.dp.toPx()
+    val radius = (if (AppColors.FloatingTopBar) 17.dp else 9.dp).toPx()
+    drawRoundRect(
+        color = Color.White,
+        topLeft = Offset(-gap + stroke / 2, -gap + stroke / 2),
+        size = Size(size.width + 2 * gap - stroke, size.height + 2 * gap - stroke),
+        cornerRadius = CornerRadius(radius),
+        style = Stroke(stroke),
+    )
 }
 
 /** Barra de "Seguir viendo", debajo de la carátula y más corta que ella. */
@@ -157,6 +195,7 @@ fun Top10LandscapeCard(
     modifier: Modifier = Modifier,
     onFocused: () -> Unit = {},
     pill: String? = null,
+    pillDot: Boolean = false,
 ) {
     val measurer = rememberTextMeasurer()
     // Dos cifras no caben al mismo tamaño en el hueco.
@@ -191,6 +230,7 @@ fun Top10LandscapeCard(
             onClick = onClick,
             onFocused = onFocused,
             pill = pill,
+            pillDot = pillDot,
             modifier = modifier.align(Alignment.BottomEnd),
         )
     }

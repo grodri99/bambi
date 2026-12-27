@@ -1,6 +1,5 @@
 package com.shieldstream.tv.home
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,11 +55,11 @@ import com.shieldstream.tv.ui.component.ProvidePivotScroll
 import com.shieldstream.tv.ui.component.Top10LandscapeCard
 import com.shieldstream.tv.ui.component.Top10NumberWidth
 import com.shieldstream.tv.ui.component.firstVirtualIndex
+import com.shieldstream.tv.ui.component.focusFrame
 import com.shieldstream.tv.ui.component.formatEpisodeDate
 import com.shieldstream.tv.ui.component.loopingItems
 import com.shieldstream.tv.ui.component.rememberLoopingRowState
 import com.shieldstream.tv.ui.component.shouldLoop
-import com.shieldstream.tv.ui.theme.AppColors
 
 // Inicio → cada fila de carátulas horizontales, los menús de sus tarjetas y las claves del foco.
 
@@ -229,6 +227,7 @@ internal fun CatalogRowView(
     onMenu: (RowMenu) -> Unit,
 ) {
     val leading = if (row.style == RowStyle.TOP10) ContentStart + Top10NumberWidth else ContentStart
+    var focused by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(bottom = 7.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -242,7 +241,8 @@ internal fun CatalogRowView(
                 color = Color.White,
                 maxLines = 1,
             )
-            if (row.style == RowStyle.CONTINUE || row.style == RowStyle.UP_NEXT || row.style == RowStyle.MY_LIST) {
+            // Solo en la fila enfocada: repetido en todas ensucia la página.
+            if (focused && (row.style == RowStyle.CONTINUE || row.style == RowStyle.UP_NEXT || row.style == RowStyle.MY_LIST)) {
                 Text(
                     text = "   " + localizedStringResource(StringsR.string.home_hold_ok_for_options),
                     style = MaterialTheme.typography.bodySmall,
@@ -256,7 +256,6 @@ internal fun CatalogRowView(
             // La carátula en la que se quedó: a la que se vuelve al subir o bajar hasta esta fila.
             var stopped by rememberSaveable { mutableIntStateOf(state.firstVisibleItemIndex) }
             if (!row.loops() && stopped >= row.items.size) stopped = row.items.lastIndex.coerceAtLeast(0)
-            var focused by remember { mutableStateOf(false) }
             Box {
                 ProvidePivotScroll(leading = leading) {
                     LazyRow(
@@ -295,24 +294,13 @@ internal fun CatalogRowView(
                         }
                     }
                 }
-                if (focused) FocusFrame(Modifier.offset(x = leading - FrameGap, y = -FrameGap))
+                // Marco quieto: las carátulas pasan por debajo.
+                if (focused) Box(Modifier.offset(x = leading).size(LandscapeWidth, LandscapeHeight).focusFrame())
             }
         }
     }
 }
 
-/** Marco blanco de la fila enfocada. */
-@Composable
-private fun FocusFrame(modifier: Modifier) {
-    val shape = RoundedCornerShape(if (AppColors.FloatingTopBar) 17.dp else 9.dp)
-    Box(
-        modifier
-            .size(LandscapeWidth + FrameGap * 2, LandscapeHeight + FrameGap * 2)
-            .border(2.5.dp, Color.White, shape),
-    )
-}
-
-private val FrameGap = 3.dp
 private val CardGap = 6.dp
 
 @Composable
@@ -354,6 +342,7 @@ private fun RowCard(
             item = item,
             art = art,
             pill = pill,
+            pillDot = pillDot,
             onClick = { onItemClick(item) },
             onFocused = onFocused,
             modifier = modifier,

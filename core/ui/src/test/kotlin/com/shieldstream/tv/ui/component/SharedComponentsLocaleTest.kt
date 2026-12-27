@@ -20,7 +20,9 @@ import com.shieldstream.tv.model.FeaturedBadge
 import com.shieldstream.tv.model.Lang
 import com.shieldstream.tv.model.MediaType
 import com.shieldstream.tv.strings.localizedCode
+import com.shieldstream.tv.strings.R
 import com.shieldstream.tv.strings.localizedLabel
+import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.strings.localizedSubtitleLanguage
 import com.shieldstream.tv.strings.localizedTitle
 import org.junit.After
@@ -71,10 +73,9 @@ class SharedComponentsLocaleTest {
         Lang.current = AppLanguage.ES
         renderBadges()
 
-        composeRule.onNodeWithText("NUEVO").assertExists()
-        composeRule.onNodeWithText("3 NUEVOS").assertExists()
-        composeRule.onNodeWithText("2 NUEVOS").assertExists()
-        composeRule.onNodeWithText("PRÓXIMAMENTE").assertExists()
+        composeRule.onNodeWithText("Capítulo nuevo").assertExists()
+        composeRule.onNodeWithText("3 capítulos nuevos").assertExists()
+        composeRule.onNodeWithText("Próximamente").assertExists()
     }
 
     @Test
@@ -82,10 +83,9 @@ class SharedComponentsLocaleTest {
         Lang.current = AppLanguage.EN
         renderBadges()
 
-        composeRule.onNodeWithText("NEW").assertExists()
-        composeRule.onNodeWithText("3 NEW").assertExists()
-        composeRule.onNodeWithText("2 NEW").assertExists()
-        composeRule.onNodeWithText("COMING SOON").assertExists()
+        composeRule.onNodeWithText("New episode").assertExists()
+        composeRule.onNodeWithText("3 new episodes").assertExists()
+        composeRule.onNodeWithText("Coming soon").assertExists()
     }
 
     @Test
@@ -192,8 +192,7 @@ class SharedComponentsLocaleTest {
             Column {
                 PosterCard(item = testItem, onClick = {}, newEpisodeCount = 1)
                 PosterCard(item = testItem, onClick = {}, newEpisodeCount = 3)
-                NewEpisodeCard(item = testItem, label = "Episode", onClick = {}, count = 2)
-                NewEpisodeCard(item = testItem, label = "Episode", onClick = {}, count = 0)
+                LandscapeCard(item = testItem, art = CardArt.Title, onClick = {}, pill = localizedStringResource(R.string.coming_soon))
             }
         }
     }

@@ -15,6 +15,8 @@
   Seguir viendo.
 - **Ficha nueva:** la imagen arriba a la derecha y las opciones en una lista, con «Más episodios» y «Similares» que
   bajan directos. «Desde el inicio» ya no va pegado a Reanudar.
+- **Episodios, Mi lista y Buscar** con las mismas carátulas horizontales, su logo y los mismos márgenes que Inicio.
+- **«Próximamente»** en la ficha lleva la fecha delante y no sale si el capítulo ya se puede ver.
 
 ## [1.0.10] - Bambi
 

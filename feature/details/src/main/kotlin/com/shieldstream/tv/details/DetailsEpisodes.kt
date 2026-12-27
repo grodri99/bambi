@@ -112,6 +112,8 @@ internal fun SeasonsAndEpisodes(
     onEpisodeFocused: (Episode) -> Unit = {},
     restoreFocusTo: Episode? = null,
     onFocusRestored: () -> Unit = {},
+    /** A lo que se baja desde los botones: la temporada elegida o, si solo hay una, el capítulo. */
+    entryRequester: FocusRequester? = null,
 ) {
     val seasons = state.details.seasons
     val loadedEpisodes = (state.episodes as? EpisodesState.Ready)?.episodes.orEmpty()
@@ -133,6 +135,7 @@ internal fun SeasonsAndEpisodes(
                                 selected = season.number == state.selectedSeason,
                                 enabled = interactive,
                                 onClick = { onSeason(season.number) },
+                                modifier = if (entryRequester != null && season.number == state.selectedSeason) Modifier.focusRequester(entryRequester) else Modifier,
                             )
                         }
                     }
@@ -202,6 +205,7 @@ internal fun SeasonsAndEpisodes(
                             onClick = { onEpisode(ep) },
                             onLongClick = { onEpisodeLongPress(ep) },
                             onFocused = { onEpisodeFocused(ep) },
+                            entryRequester = entryRequester.takeIf { seasons.size <= 1 && ep == (state.selectedEpisode?.takeIf { it in eps.episodes } ?: eps.episodes.first()) },
                             restoreFocus = restoreFocusTo?.let { it.season == ep.season && it.number == ep.number } == true,
                             onFocusRestored = onFocusRestored,
                         )
@@ -213,7 +217,7 @@ internal fun SeasonsAndEpisodes(
 }
 
 @Composable
-private fun SeasonChip(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun SeasonChip(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     // Same filled style as the other chips: faint, brighter when selected, inverted on focus.
     val bg = when {
@@ -229,7 +233,7 @@ private fun SeasonChip(label: String, selected: Boolean, enabled: Boolean, onCli
             else -> Color.White.copy(alpha = 0.75f)
         },
         style = MaterialTheme.typography.titleSmall.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
-        modifier = Modifier
+        modifier = modifier
             .onFocusChanged { focused = it.isFocused }
             .clip(RoundedCornerShape(20.dp))
             .background(bg)
@@ -252,6 +256,7 @@ private fun EpisodeCard(
     hideSpoilers: Boolean = false,
     restoreFocus: Boolean = false,
     onFocusRestored: () -> Unit = {},
+    entryRequester: FocusRequester? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(focused) { if (focused) onFocused() }
@@ -282,6 +287,7 @@ private fun EpisodeCard(
                 .background(AppColors.Placeholder)
                 .then(if (focused) Modifier.border(2.dp, Color.White, shape) else Modifier.glassRim(shape))
                 .focusRequester(requester)
+                .then(if (entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .then(if (enabled) Modifier.tvClickable(onLongClick = onLongClick, onClick = onClick) else Modifier.tvClickable(enabled = false) {}),
         ) {

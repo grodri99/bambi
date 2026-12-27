@@ -1,5 +1,6 @@
 package com.shieldstream.tv.details
 
+import com.shieldstream.tv.domain.NewEpisodes
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
@@ -48,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,12 +58,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,7 +96,7 @@ import com.shieldstream.tv.strings.localizedCode
 import com.shieldstream.tv.model.HdrType
 import com.shieldstream.tv.model.WatchProgress
 import com.shieldstream.tv.ui.component.AppIcons
-import com.shieldstream.tv.ui.component.ProvideMinimalScroll
+import com.shieldstream.tv.ui.component.ProvideLiveMinimalScroll
 import com.shieldstream.tv.ui.component.formatEpisodeDate
 import com.shieldstream.tv.ui.component.onBackKey
 
@@ -190,6 +199,16 @@ private fun DetailsContent(
     var episodeMenu by remember { mutableStateOf<Episode?>(null) }
     // Capítulo al que vuelve el foco cuando se cierra su menú (#12); si no, saltaba a «Reproducir».
     var episodeFocusReturn by remember { mutableStateOf<Episode?>(null) }
+    val playRequester = remember { FocusRequester() }
+    val sourcesRequester = remember { FocusRequester() }
+    val moreRequester = remember { FocusRequester() }
+    // Lo primero que hay debajo de los botones.
+    val belowRequester = remember { FocusRequester() }
+    // Al cerrar un panel, el foco vuelve a la opción que lo abrió.
+    var returnTo by remember { mutableStateOf(playRequester) }
+    var infoFocused by remember { mutableStateOf(false) }
+    var pageFocused by remember { mutableStateOf(false) }
+    val belowFocused = pageFocused && !infoFocused
     // También con la lista de fuentes abierta: en tablets el gesto de atrás salía de la ficha en vez de cerrarla.
     BackHandler {
         when {
@@ -198,12 +217,12 @@ private fun DetailsContent(
             else -> when (detailsBackAction(actionsOpen, panelOpen)) {
                 DetailsBackAction.DISMISS_ACTIONS -> actionsOpen = false
                 DetailsBackAction.DISMISS_SOURCES -> panelOpen = false
-                DetailsBackAction.EXIT_DETAILS -> onBack()
+                // Desde los capítulos, los parecidos o el reparto, primero se vuelve a los botones.
+                DetailsBackAction.EXIT_DETAILS -> if (belowFocused) runCatching { playRequester.requestFocus() } else onBack()
             }
         }
     }
 
-    val playRequester = remember { FocusRequester() }
     // Al abrir un parecido (o una persona) y volver, el foco sigue en esa tarjeta en vez de saltar a Reproducir.
     var openedCard by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val openedRequester = remember { FocusRequester() }
@@ -225,7 +244,8 @@ private fun DetailsContent(
     LaunchedEffect(panelOpen, actionsOpen, episodeMenu) {
         if (returned && !panelOpen && !actionsOpen && episodeMenu == null && episodeFocusReturn == null) {
             withFrameNanos { }
-            runCatching { playRequester.requestFocus() }
+            runCatching { returnTo.requestFocus() }
+            returnTo = playRequester
         }
     }
 
@@ -242,12 +262,17 @@ private fun DetailsContent(
 
         val pageScroll = rememberScrollState()
         val pageScope = rememberCoroutineScope()
-        ProvideMinimalScroll(margin = 72.dp) {
+        val density = LocalDensity.current
+        var infoHeight by remember { mutableIntStateOf(0) }
+        // En los botones basta con que se vean: con el margen de las filas, llegar al último subía la página y cortaba el logo.
+        val margin = remember(density) { { with(density) { (if (infoFocused) 8.dp else 72.dp).toPx() } } }
+        ProvideLiveMinimalScroll(margin) {
         Column(
             Modifier
                 .fillMaxSize()
+                .onFocusChanged { pageFocused = it.hasFocus }
                 .verticalScroll(pageScroll)
-                .padding(top = 34.dp, bottom = 72.dp),
+                .padding(top = InfoTop, bottom = 72.dp),
         ) {
             // Reproducir, Desde el principio y Fuentes van con el último capítulo enfocado, no con el primero:
             // al pasar por el 4 y subir, el botón dice «Reproducir T1:E4» y reproduce ese.
@@ -263,17 +288,31 @@ private fun DetailsContent(
                     focusedTarget?.let { viewModel.selectEpisode(it) }
                     viewModel.ensureSources()
                     pickingDownload = false
+                    returnTo = sourcesRequester
                     panelOpen = true
                 },
-                onOpenActions = { actionsOpen = true },
+                onOpenActions = {
+                    returnTo = moreRequester
+                    actionsOpen = true
+                },
+                sourcesRequester = sourcesRequester,
+                moreRequester = moreRequester,
+                onDownFromLast = { runCatching { belowRequester.requestFocus() }.getOrDefault(false) },
                 onTrailer = state.details.trailerKey?.let { first -> { onOpenTrailer(state.details.trailerKeys.ifEmpty { listOf(first) }, state.details.foreignTrailerKeys) } },
                 onEpisodes = (state.episodes as? EpisodesState.Ready)?.episodes?.takeIf { state.isSeries && it.isNotEmpty() }?.let { episodes ->
                     { episodeFocusReturn = menuState.selectedEpisode?.takeIf { it in episodes } ?: episodes.first() }
                 },
                 onSimilar = if (state.similar.isEmpty()) null else ({ pageScope.launch { similarRequester.requestFocusWithRetry() } }),
-                // Al volver a Reproducir desde abajo, la página sube del todo: si no, el título quedaba cortado.
-                onPlayFocused = { if (pageScroll.value > 0) pageScope.launch { pageScroll.scrollToTopFirmly() } },
-                modifier = Modifier.padding(horizontal = DetailsMargin),
+                // Al volver a los botones desde abajo, la página sube del todo: si no, el título quedaba cortado. En
+                // pantallas bajas no cabe entero y se deja donde está el foco.
+                modifier = Modifier
+                    .padding(horizontal = DetailsMargin)
+                    .onSizeChanged { infoHeight = it.height }
+                    .onFocusChanged {
+                        infoFocused = it.hasFocus
+                        val fits = infoHeight + with(density) { InfoTop.roundToPx() } <= pageScroll.viewportSize
+                        if (it.hasFocus && fits && pageScroll.value > 0) pageScope.launch { pageScroll.scrollToTopFirmly() }
+                    },
             )
 
             if (state.isSeries) {
@@ -290,6 +329,7 @@ private fun DetailsContent(
                     onEpisodeFocused = { focusedEpisode = it },
                     restoreFocusTo = episodeFocusReturn.takeIf { episodeMenu == null && !panelOpen && !actionsOpen },
                     onFocusRestored = { episodeFocusReturn = null },
+                    entryRequester = belowRequester,
                 )
             }
 
@@ -308,6 +348,7 @@ private fun DetailsContent(
                     },
                     returnKey = openedCard?.takeIf { it.startsWith("saga:") }?.removePrefix("saga:"),
                     returnRequester = openedRequester,
+                    entryRequester = belowRequester.takeIf { !state.isSeries },
                 )
             }
             if (state.similar.isNotEmpty()) {
@@ -323,6 +364,7 @@ private fun DetailsContent(
                     },
                     returnKey = similarKey ?: state.similar.first().key,
                     returnRequester = similarRequester,
+                    entryRequester = belowRequester.takeIf { !state.isSeries && state.collection == null },
                 )
             }
             val people = if (state.showCast) state.details.directors + state.details.cast else emptyList()
@@ -552,11 +594,22 @@ private fun InfoBlock(
     /** Baja a los capítulos o a los parecidos; null si no hay. */
     onEpisodes: (() -> Unit)?,
     onSimilar: (() -> Unit)?,
-    onPlayFocused: () -> Unit,
+    sourcesRequester: FocusRequester,
+    moreRequester: FocusRequester,
+    /** ▼ en la última opción; devuelve si había algo debajo. */
+    onDownFromLast: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val item = details.item
     val progress = state.mainProgress?.takeIf { it.isResumable }
+    val fromStart = progress != null && !state.pendingPlay
+    val today = remember { NewEpisodes.dateWindow(System.currentTimeMillis()).second }
+    val upcoming = details.nextEpisode?.takeIf { it.airDate.isNullOrBlank() || upcomingEpisodeDate(it.airDate, today) != null }
+    val fit = infoFit(
+        options = 2 + listOf(fromStart, onEpisodes != null, onTrailer != null, onSimilar != null, detailsMoreVisible(state.pendingPlay)).count { it },
+        progress = progress != null,
+        upcoming = upcoming != null,
+    )
     Column(modifier) {
         Column(Modifier.width(InfoWidth)) {
             val logo = details.logoUrl
@@ -581,10 +634,11 @@ private fun InfoBlock(
             Spacer(Modifier.height(12.dp))
             MetaRow(details, state)
             RatingsAndEndRow(details, state)
-            details.nextEpisode?.let { next ->
+            upcoming?.let { next ->
                 val nextCode = next.localizedCode()
                 val release = remember(next, nextCode) {
-                    listOf(nextCode, next.title, formatEpisodeDate(next.airDate, includeYear = true))
+                    // La fecha delante: es lo que importa y un título largo la dejaba cortada.
+                    listOf(formatEpisodeDate(next.airDate, includeYear = true), nextCode, next.title)
                         .filter { it.isNotBlank() }
                         .joinToString(" · ")
                 }
@@ -592,12 +646,12 @@ private fun InfoBlock(
                 InfoLine(localizedStringResource(StringsR.string.details_coming_soon, release), color = Color.White, weight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))
-            ScrollingSynopsis(item.overview.ifBlank { details.tagline.orEmpty() }, lines = if (progress != null) 3 else 4)
+            ScrollingSynopsis(item.overview.ifBlank { details.tagline.orEmpty() }, lines = fit.synopsisLines)
             Spacer(Modifier.height(8.dp))
             if (state.showCast && details.cast.isNotEmpty()) {
                 InfoLine(localizedStringResource(StringsR.string.details_cast_names, details.cast.take(3).joinToString(", ") { it.name }))
             }
-            if (details.directors.isNotEmpty()) {
+            if (fit.creator && details.directors.isNotEmpty()) {
                 InfoLine(
                     localizedStringResource(
                         if (item.type == com.shieldstream.tv.model.MediaType.TV) StringsR.string.details_created_by else StringsR.string.details_directed_by,
@@ -634,21 +688,19 @@ private fun InfoBlock(
             icon = AppIcons.Play,
             onClick = onPlay,
             enabled = interactive,
-            modifier = Modifier
-                .onFocusChanged { if (it.isFocused) onPlayFocused() }
-                .focusRequester(playRequester),
+            modifier = Modifier.focusRequester(playRequester),
         )
         if (onEpisodes != null) {
             InfoAction(localizedStringResource(StringsR.string.details_more_episodes), LineIcons.Episodes, onEpisodes, interactive)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            InfoAction(localizedStringResource(StringsR.string.details_sources), AppIcons.List, onOpenSources, interactive)
+            InfoAction(localizedStringResource(StringsR.string.details_sources), AppIcons.List, onOpenSources, interactive, Modifier.focusRequester(sourcesRequester))
             Spacer(Modifier.width(16.dp))
             // Cuántas hay, si se están buscando o el último aviso.
             Box(Modifier.widthIn(max = 420.dp)) { SourcesStatus(state) }
         }
         // No va pegado a Reanudar: pulsarlo sin querer pierde por dónde ibas.
-        if (progress != null && !state.pendingPlay) {
+        if (fromStart) {
             InfoAction(localizedStringResource(StringsR.string.details_from_the_beginning), AppIcons.Replay, onPlayFromStart, interactive)
         }
         if (onTrailer != null) {
@@ -658,7 +710,13 @@ private fun InfoBlock(
             InfoAction(localizedStringResource(StringsR.string.details_similar), AppIcons.Grid, onSimilar, interactive)
         }
         if (detailsMoreVisible(state.pendingPlay)) {
-            InfoAction(localizedStringResource(StringsR.string.details_more_options), AppIcons.More, onOpenActions, interactive)
+            InfoAction(
+                localizedStringResource(StringsR.string.details_more_options), AppIcons.More, onOpenActions, interactive,
+                // La opción es ancha: sin esto, ▼ iba a la segunda carátula, que es la que cae bajo su centro.
+                Modifier.focusRequester(moreRequester).onPreviewKeyEvent { event ->
+                    event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && onDownFromLast()
+                },
+            )
         }
     }
 }
@@ -672,7 +730,12 @@ private fun InfoAction(text: String, icon: ImageVector, onClick: () -> Unit, ena
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .width(360.dp)
-            .height(33.dp)
+            .height(ActionHeight)
+            // A los lados no hay nada: sin esto, ▶ saltaba a lo que asomara de más abajo.
+            .focusProperties {
+                left = FocusRequester.Cancel
+                right = FocusRequester.Cancel
+            }
             .onFocusChanged { focused = it.isFocused }
             .clip(AppShapes.Pill)
             .background(if (focused) Color.White else Color.Transparent)
@@ -698,6 +761,26 @@ private fun InfoLine(text: String, color: Color = Grey, weight: FontWeight = Fon
         overflow = TextOverflow.Ellipsis,
     )
 }
+
+internal data class InfoFit(val synopsisLines: Int, val creator: Boolean)
+
+/**
+ * Cuánto texto cabe encima de los botones sin que el último se salga de la pantalla: con muchos ([options]), barra de
+ * progreso y aviso de próximo capítulo, la sinopsis se acorta (se desplaza sola) y se quita quién la creó.
+ */
+internal fun infoFit(options: Int, progress: Boolean, upcoming: Boolean): InfoFit {
+    val fixed = 208 + (if (progress) 27 else 0) + (if (upcoming) 23 else 0) + options * ACTION_HEIGHT
+    val creator = fixed + CREATOR_HEIGHT + 2 * SYNOPSIS_LINE <= SCREEN_HEIGHT
+    val lines = (SCREEN_HEIGHT - fixed - (if (creator) CREATOR_HEIGHT else 0)) / SYNOPSIS_LINE
+    return InfoFit(synopsisLines = lines.coerceIn(2, 5), creator = creator)
+}
+
+private const val SCREEN_HEIGHT = 540
+private const val ACTION_HEIGHT = 32
+private const val CREATOR_HEIGHT = 17
+private const val SYNOPSIS_LINE = 20
+private val ActionHeight = ACTION_HEIGHT.dp
+private val InfoTop = 30.dp
 
 /** Margen a los lados de la ficha. */
 internal val DetailsMargin = 40.dp
