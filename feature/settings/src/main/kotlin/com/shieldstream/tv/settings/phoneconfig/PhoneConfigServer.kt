@@ -151,11 +151,12 @@ class PhoneConfigServer @Inject constructor(
         }
 
     private fun ByteArray.toUrlToken(): String = Base64.encodeToString(this, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-
-    private fun localIpv4Address(): String? = NetworkInterface.getNetworkInterfaces().toList()
-        .sortedBy { iface -> if (iface.name == "wlan0") 0 else if (iface.name == "eth0") 1 else 2 }
-        .flatMap { iface -> iface.inetAddresses.toList() }
-        .firstOrNull { address -> address is Inet4Address && !address.isLoopbackAddress && !address.isLinkLocalAddress }
-        ?.hostAddress
-        ?.substringBefore('%')
 }
+
+/** Dirección de la tele en la red de casa (wifi primero). */
+internal fun localIpv4Address(): String? = NetworkInterface.getNetworkInterfaces().toList()
+    .sortedBy { iface -> if (iface.name == "wlan0") 0 else if (iface.name == "eth0") 1 else 2 }
+    .flatMap { iface -> iface.inetAddresses.toList() }
+    .firstOrNull { address -> address is Inet4Address && !address.isLoopbackAddress && !address.isLinkLocalAddress }
+    ?.hostAddress
+    ?.substringBefore('%')

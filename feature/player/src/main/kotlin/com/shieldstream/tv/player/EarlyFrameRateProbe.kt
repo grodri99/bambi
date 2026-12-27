@@ -19,10 +19,10 @@ import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
 import androidx.media3.extractor.avi.AviExtractor
-import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.mp4.Mp4Extractor
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.ts.TsExtractor
+import com.shieldstream.tv.media.mkv.LenientMatroskaExtractor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
@@ -39,7 +39,7 @@ internal class EarlyFrameRateProbe(
         val dataSource = BoundedDataSource(dataSourceFactory.createDataSource())
         val parserFactory = DefaultSubtitleParserFactory()
         val extractors = listOf(
-            MatroskaExtractor(parserFactory, MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES),
+            LenientMatroskaExtractor(parserFactory, LenientMatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES),
             Mp4Extractor(parserFactory),
             AviExtractor(0, parserFactory),
             TsExtractor(parserFactory),

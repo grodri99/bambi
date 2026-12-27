@@ -1,7 +1,9 @@
 package com.shieldstream.tv.details
 
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.strings.R as StringsR
+import com.shieldstream.tv.strings.localizedPluralResource
 import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.domain.SourceProvider
 import androidx.compose.foundation.background
@@ -52,6 +54,7 @@ import com.shieldstream.tv.ui.component.AppIcons
 import com.shieldstream.tv.ui.component.LineIcons
 import com.shieldstream.tv.ui.component.SourceMediaBadges
 import com.shieldstream.tv.ui.component.tvClickable
+import com.shieldstream.tv.ui.component.requestFocusWithRetry
 import java.util.Locale
 
 // Ficha → lista de fuentes: estado de los buscadores, filtros y cada fuente.
@@ -118,33 +121,64 @@ internal fun SourcesPanel(
     onToggleSpanishOnly: () -> Unit,
     onMarkBroken: (StreamSource) -> Unit,
     autoPick: StreamSource? = null,
+    forDownload: Boolean = false,
 ) {
     val firstRequester = remember { FocusRequester() }
-    val allSources = (state.sources as? SourcesState.Ready)?.sources.orEmpty().filter { !it.isMarkedBroken(state.brokenSources) }
+    val chipRequester = remember { FocusRequester() }
+    val allSources = (state.sources as? SourcesState.Ready)?.sources.orEmpty()
+        .filter { !it.isMarkedBroken(state.brokenSources) && (!forDownload || it.isDownloadable) }
     var brokenCandidate by remember { mutableStateOf<StreamSource?>(null) }
+    // Fila (sección + fuente) a la que vuelve el foco al cerrar el menú de «fuente rota»: se quedaba sin foco.
+    var menuRow by remember { mutableStateOf<String?>(null) }
+    val menuRowRequester = remember { FocusRequester() }
+    LaunchedEffect(brokenCandidate) {
+        if (brokenCandidate != null || menuRow == null) return@LaunchedEffect
+        withFrameNanos { }
+        if (!runCatching { menuRowRequester.requestFocus() }.getOrDefault(false) &&
+            !runCatching { firstRequester.requestFocus() }.getOrDefault(false)
+        ) {
+            chipRequester.requestFocusWithRetry()
+        }
+        menuRow = null
+    }
+    fun openMenu(row: String, source: StreamSource) {
+        menuRow = row
+        brokenCandidate = source
+    }
     var showAll by remember { mutableStateOf(false) }
     val sources = if (showAll) allSources else state.sourceExclusions.filter(allSources)
     val order = SourceProvider.entries.map { localizedStringResource(it.sectionResource) }.distinct()
     val pending = (state.sources as? SourcesState.Ready)?.pending.orEmpty()
     // El buscador de castellano reparte sus fuentes en las secciones de cada sitio: no tiene cabecera propia.
     val castellanoSection = localizedStringResource(SourceProvider.CASTELLANO.sectionResource)
+    val addonSection = localizedStringResource(SourceProvider.AIOSTREAMS.sectionResource)
     val unavailable = ((state.sources as? SourcesState.Ready)?.unavailable.orEmpty() +
         pending.associateWith { localizedStringResource(StringsR.string.details_searching) }) - castellanoSection
     val spanishFirst = state.spanishFirst
     val spanishOnly = state.spanishOnly
-    val groups = remember(sources, unavailable, spanishFirst, spanishOnly) {
+    val groups = remember(sources, unavailable, spanishFirst, spanishOnly, addonSection) {
         val byProvider = sources.groupBy { it.provider }
-        (byProvider.keys + unavailable.keys).distinct().sortedBy { order.indexOf(it) }.map { section ->
+        // Cada addon de Stremio va en su sección (con su nombre), en el sitio de «Addon de Stremio».
+        val addonIndex = order.indexOf(addonSection)
+        fun position(section: String): Int = order.indexOf(section).takeIf { it >= 0 }
+            ?: if (byProvider[section].orEmpty().let { l -> l.isNotEmpty() && l.all { it.debrid == section } }) addonIndex else -1
+        (byProvider.keys + unavailable.keys).distinct().sortedBy { position(it) }.map { section ->
             // Mismo orden que "Reproducir" (el que ya trae la lista): nada de reordenar aquí.
             section to byProvider[section].orEmpty()
                 .filter { !spanishOnly || it.advertisesSpanishAudio }
         }
     }
-    var open by remember { mutableStateOf(emptySet<String>()) }
-    var autoOpened by remember { mutableStateOf(false) }
-    LaunchedEffect(groups) {
-        if (!autoOpened) groups.firstOrNull { it.second.isNotEmpty() }?.let { open = setOf(it.first); autoOpened = true }
+    val noneInSpanish = localizedStringResource(StringsR.string.details_none_in_spanish)
+    // Secciones de addons de Stremio (cada addon con su nombre, o «Addon de Stremio» mientras se buscan).
+    val addonGroups = remember(groups, addonSection) {
+        groups.map { it.first }.filter { name ->
+            name == addonSection || (order.indexOf(name) < 0 && sources.any { it.provider == name } && sources.filter { it.provider == name }.all { it.debrid == name })
+        }.toSet()
     }
+    // Todas las secciones empiezan plegadas: se ve de un vistazo qué buscador tiene qué y se abre la que se quiera.
+    var open by remember { mutableStateOf(emptySet<String>()) }
+    // Mientras busca (o si no hay ninguna) no hay fuente que enfocar: sin esto se quedaba sin foco y Atrás salía de la ficha.
+    LaunchedEffect(Unit) { if (sources.isEmpty()) chipRequester.requestFocusWithRetry() }
     LaunchedEffect(sources.isNotEmpty()) {
         if (sources.isNotEmpty()) {
             withFrameNanos { }
@@ -163,12 +197,14 @@ internal fun SourcesPanel(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = localizedStringResource(StringsR.string.details_choose_a_source),
+                    text = localizedStringResource(
+                        if (forDownload) StringsR.string.downloads_choose_source else StringsR.string.details_choose_a_source,
+                    ),
                     color = Color.White,
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier.weight(1f),
                 )
-                SpanishOnlyChip(enabled = spanishOnly, onClick = onToggleSpanishOnly)
+                Box(Modifier.focusRequester(chipRequester)) { SpanishOnlyChip(enabled = spanishOnly, onClick = onToggleSpanishOnly) }
             }
             state.selectedEpisode?.takeIf { state.isSeries }?.let {
                 Text("${it.localizedCode()} · ${it.title}", color = Grey, style = MaterialTheme.typography.bodyMedium)
@@ -176,7 +212,9 @@ internal fun SourcesPanel(
             if (state.sources is SourcesState.Ready) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = localizedStringResource(StringsR.string.details_hold_ok_to_mark_source_broken),
+                    text = localizedStringResource(
+                        if (forDownload) StringsR.string.downloads_only_ready else StringsR.string.details_hold_ok_to_mark_source_broken,
+                    ),
                     color = Grey.copy(alpha = 0.7f),
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -208,6 +246,7 @@ internal fun SourcesPanel(
                             spanishOnly -> localizedStringResource(StringsR.string.details_no_spanish_sources_available_for_this_profile)
                             !showAll && allSources.isNotEmpty() && sources.isEmpty() ->
                                 localizedStringResource(StringsR.string.details_no_sources_match_exclusions)
+                            forDownload && s.sources.isNotEmpty() -> localizedStringResource(StringsR.string.downloads_no_source)
                             else -> localizedStringResource(StringsR.string.details_no_sources)
                         },
                         color = Grey,
@@ -222,7 +261,9 @@ internal fun SourcesPanel(
                             item(key = "auto") {
                                 Column {
                                     Text(
-                                        localizedStringResource(StringsR.string.details_plays_on_play),
+                                        localizedStringResource(
+                                            if (forDownload) StringsR.string.downloads_recommended else StringsR.string.details_plays_on_play,
+                                        ),
                                         color = AppColors.Accent,
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                         modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
@@ -231,35 +272,65 @@ internal fun SourcesPanel(
                                         source = pick,
                                         blocked = isBlocked(pick),
                                         onClick = { onPick(pick) },
-                                        onLongClick = { brokenCandidate = pick },
+                                        onLongClick = { openMenu("auto", pick) },
                                         modifier = Modifier.focusRequester(firstRequester),
                                     )
                                     Spacer(Modifier.height(10.dp))
                                 }
                             }
                         }
-                        groups.forEachIndexed { index, (name, list) ->
-                            item(key = "h:$name") {
+                        fun noteFor(name: String, list: List<StreamSource>): String? =
+                            unavailable[name].takeIf { list.isEmpty() } ?: noneInSpanish.takeIf { list.isEmpty() && spanishOnly }
+                        // Una sección con su cabecera y, abierta, sus fuentes; [indent] para las de dentro de una carpeta.
+                        fun section(key: String, name: String, list: List<StreamSource>, indent: Boolean, first: Boolean) {
+                            val pad = if (indent) Modifier.padding(start = ADDON_INDENT) else Modifier
+                            item(key = "h:$key") {
                                 ProviderHeader(
                                     name = name,
                                     count = list.size,
                                     cached = list.count { it.isCached },
-                                    expanded = name in open,
-                                    note = unavailable[name].takeIf { list.isEmpty() }
-                                        ?: localizedStringResource(StringsR.string.details_none_in_spanish).takeIf { list.isEmpty() && spanishOnly },
-                                    onClick = { if (list.isNotEmpty()) open = if (name in open) open - name else open + name },
-                                    modifier = if (index == 0 && pick == null) Modifier.focusRequester(firstRequester) else Modifier,
+                                    expanded = key in open,
+                                    note = noteFor(name, list),
+                                    onClick = { if (list.isNotEmpty()) open = if (key in open) open - key else open + key },
+                                    modifier = pad.then(if (first && pick == null) Modifier.focusRequester(firstRequester) else Modifier),
                                 )
                             }
-                            if (name in open) {
-                                items(list, key = { it.id }) { source ->
+                            if (key in open) {
+                                items(list, key = { "$key:${it.id}" }) { source ->
                                     SourceRow(
                                         source = source,
                                         blocked = isBlocked(source),
                                         onClick = { onPick(source) },
-                                        onLongClick = { brokenCandidate = source },
+                                        onLongClick = { openMenu("$key:${source.id}", source) },
+                                        modifier = if (menuRow == "$key:${source.id}") pad.focusRequester(menuRowRequester) else pad,
                                     )
                                 }
+                            }
+                        }
+                        var addonsShown = false
+                        groups.forEachIndexed { index, (name, list) ->
+                            if (name !in addonGroups) {
+                                section(name, name, list, indent = false, first = index == 0)
+                                return@forEachIndexed
+                            }
+                            // Los addons de Stremio van todos dentro de la carpeta «Addon de Stremio», cada uno con lo suyo.
+                            if (addonsShown) return@forEachIndexed
+                            addonsShown = true
+                            val children = groups.filter { (n, l) -> n in addonGroups && (n != addonSection || l.isNotEmpty()) }
+                            val all = children.flatMap { it.second }
+                            item(key = "h:$ADDONS_KEY") {
+                                ProviderHeader(
+                                    name = addonSection,
+                                    count = all.size,
+                                    cached = all.count { it.isCached },
+                                    expanded = ADDONS_KEY in open,
+                                    note = noteFor(addonSection, all),
+                                    onClick = { if (children.isNotEmpty()) open = if (ADDONS_KEY in open) open - ADDONS_KEY else open + ADDONS_KEY },
+                                    modifier = if (index == 0 && pick == null) Modifier.focusRequester(firstRequester) else Modifier,
+                                )
+                            }
+                            if (ADDONS_KEY in open) {
+                                children.forEach { (child, childList) -> section("addon:$child", child, childList, indent = true, first = false) }
                             }
                         }
                     }
@@ -339,7 +410,7 @@ private fun ProviderHeader(name: String, count: Int, cached: Int, expanded: Bool
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .background(if (focused) Color.White else Color.White.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
+            .background(if (focused) Color.White else Color.White.copy(alpha = 0.10f), AppShapes.Small)
             .onFocusChanged { focused = it.isFocused }
             .tvClickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -347,7 +418,7 @@ private fun ProviderHeader(name: String, count: Int, cached: Int, expanded: Bool
         Text(name, color = color, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
         val secondary = if (focused) Color.Black.copy(alpha = 0.7f) else Grey
         Text(
-            note ?: localizedStringResource(StringsR.string.details_source_count, count),
+            note ?: localizedPluralResource(StringsR.plurals.details_source_count, count, count),
             color = secondary,
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -380,7 +451,7 @@ private fun SourceRow(
         modifier = modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
-            .clip(RoundedCornerShape(6.dp))
+            .clip(AppShapes.Image)
             .background(if (focused) Color.White else Color.White.copy(alpha = 0.06f))
             .tvClickable(onLongClick = onLongClick, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -399,11 +470,11 @@ private fun SourceRow(
             // Primary line: what the viewer chooses by (format, size, languages).
             // Secondary line: torrent health and the raw release name.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SourceMediaBadges(source)
+                SourceMediaBadges(source, onLight = focused)
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = buildString {
-                        if (source.sizeBytes > 0) append(formatSize(source.sizeBytes))
+                        if (source.sizeBytes > 0) append(if (source.seasonPack) "≈ " else "").append(formatSize(source.sizeBytes))
                         if (source.languages.isNotEmpty()) {
                             if (isNotEmpty()) append(" · ")
                             append(compactLanguages(source.languages))
@@ -442,3 +513,6 @@ private fun formatSize(bytes: Long): String {
     val gb = bytes / (1024.0 * 1024.0 * 1024.0)
     return if (gb >= 1) String.format(Locale.US, "%.1f GB", gb) else String.format(Locale.US, "%.0f MB", gb * 1024)
 }
+
+private const val ADDONS_KEY = "addons"
+private val ADDON_INDENT = 20.dp

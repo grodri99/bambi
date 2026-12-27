@@ -29,6 +29,7 @@ class SubtitleAppearanceTest {
             SubtitleAppearance(sizePercent = 75, verticalPositionPercent = 0),
             SubtitleAppearance(sizePercent = 10, verticalPositionPercent = -5).normalized(),
         )
-        assertEquals(100, SubtitleAppearance(sizePercent = 113).normalized().sizePercent)
+        assertEquals(110, SubtitleAppearance(sizePercent = 113).normalized().sizePercent)
+        assertEquals(105, SubtitleAppearance(sizePercent = 105).normalized().sizePercent)
     }
 }

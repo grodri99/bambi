@@ -51,6 +51,8 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
     implementation(libs.media3.common)
+    implementation(libs.media3.session) // MediaSession: mandos, Asistente y otras apps (#22)
+    implementation(libs.vad.webrtc) // Detector de voz para sincronizar subtítulos por el audio
     implementation(libs.media3.transformer) // miniaturas al buscar (ExperimentalFrameExtractor)
     implementation(libs.media3.effect)
     implementation(libs.androidx.concurrent.futures)

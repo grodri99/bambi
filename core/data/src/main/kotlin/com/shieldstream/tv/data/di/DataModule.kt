@@ -108,6 +108,14 @@ abstract class DataModule {
 
     @Binds
     @Singleton
+    abstract fun bindBackupRepository(impl: com.shieldstream.tv.data.backup.BambiBackup): com.shieldstream.tv.domain.BackupRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindTraktListsRepository(impl: TraktRepositoryImpl): com.shieldstream.tv.domain.TraktListsRepository
+
+    @Binds
+    @Singleton
     abstract fun bindUpdateRepository(impl: UpdateRepositoryImpl): UpdateRepository
 
     @Binds
@@ -121,6 +129,10 @@ abstract class DataModule {
     @Binds
     @Singleton
     abstract fun bindRequestRepository(impl: RequestRepositoryImpl): RequestRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindExternalRatingsRepository(impl: com.shieldstream.tv.data.repository.ExternalRatingsRepositoryImpl): com.shieldstream.tv.domain.ExternalRatingsRepository
 
     @Binds
     @Singleton

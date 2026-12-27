@@ -47,6 +47,13 @@ data class PlayerOptions(
     val subtitleAppearance: SubtitleAppearance = SubtitleAppearance(),
     val saveVideoFit: (VideoFit) -> Unit = {},
     val saveSubtitleAppearance: (SubtitleAppearance) -> Unit = {},
+    /** Realce de voces (0, 1, 2) y ecualizador de Ajustes. */
+    val voiceBoost: Int = 0,
+    /** Al reanudar se retrocede esto, para pillar el hilo. */
+    val resumeRewindMs: Long = 0,
+    val audioDelayMs: Int = 0,
+    val saveAudioDelay: (Int) -> Unit = {},
+    val equalizer: com.shieldstream.tv.model.EqualizerPreset = com.shieldstream.tv.model.EqualizerPreset.OFF,
 )
 
 /** Sin buscador de subtítulos (pruebas y sesiones sin repositorio). */
@@ -109,6 +116,8 @@ class PlayerSession(
     val muted: StateFlow<Boolean> = _muted.asStateFlow()
     private val _fit = MutableStateFlow(options.videoFit)
     val videoFit: StateFlow<VideoFit> = _fit.asStateFlow()
+    private val _audioDelay = MutableStateFlow(options.audioDelayMs)
+    val audioDelayMs: StateFlow<Int> = _audioDelay.asStateFlow()
 
     private val _goNext = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val goNext: SharedFlow<Unit> = _goNext.asSharedFlow()
@@ -119,6 +128,8 @@ class PlayerSession(
 
     private var started = false
     private var closed = false
+    private var databaseSegments = SkipSegments.NONE
+    private var chaptersSeen: List<bambi.desktop.engine.Chapter> = emptyList()
     private var segments = SkipSegments.NONE
     private val autoSkipped = mutableSetOf<String>()
     private var nextUpDismissed = false
@@ -136,6 +147,9 @@ class PlayerSession(
     private var endHandled = false
     private var lastPositionMs = 0L
     private var lastDropMs: Long? = null
+    /** Dónde seguir con un enlace recién renovado, y dónde se renovó por última vez (para no insistir en el mismo punto). */
+    private var renewedLinkPositionMs: Long? = null
+    private var lastRenewalMs: Long? = null
     private var lastScrobble: ScrobbleAction? = null
     private var resolveJob: Job? = null
     private var saverJob: Job? = null
@@ -156,15 +170,35 @@ class PlayerSession(
         loadSegments()
         scope.launch { subtitles.notice.collect { n -> if (n != null) { _notice.value = n; subtitles.clearNotice() } } }
         scope.launch { engine.state.collect(::onEngineState) }
+        engine.setAudioFilter(AudioFilters.build(options.voiceBoost, options.equalizer))
+        if (options.audioDelayMs != 0) engine.setAudioDelay(options.audioDelayMs)
+        restoreFromPreviousEpisode()
         playFrom(0)
     }
+
+    /** Al pasar solo de capítulo se mantienen la velocidad y el temporizador. */
+    private fun restoreFromPreviousEpisode() {
+        val carry = holder.consumeCarryOver() ?: return
+        val now = nowMs()
+        if (now - carry.createdAtMs > CARRY_VALID_MS) return
+        if (carry.speed in SPEEDS) _speed.value = carry.speed
+        val minutes = carry.sleepMinutes ?: return
+        sleep.resume(minutes, ((carry.sleepAtMs ?: return) - now).coerceAtLeast(1_000L))
+    }
+
+    private fun nowMs() = System.nanoTime() / 1_000_000
 
     private fun loadSegments() {
         val m = media ?: return
         val imdb = m.imdbId ?: return
         val s = m.season ?: return
         val e = m.episode ?: return
-        scope.launch { segments = skipSegments.episode(imdb, s, e); autoSkipped.clear() }
+        scope.launch { databaseSegments = skipSegments.episode(imdb, s, e); updateSegments(); autoSkipped.clear() }
+    }
+
+    /** IntroDB y, para lo que no conoce, los capítulos del archivo (solo en series). */
+    private fun updateSegments() {
+        segments = if (media?.type == MediaType.TV) Chapters.merge(databaseSegments, Chapters.segments(chaptersSeen)) else databaseSegments
     }
 
     private fun playFrom(from: Int) {
@@ -196,12 +230,18 @@ class PlayerSession(
         currentSourceId = event.source.id
         playingFileName = event.source.fileName ?: event.source.title
         subtitles.onNewSource()
-        lastDropMs = null
-        val resumeAt = savedResumePosition()
+        val renewedAt = renewedLinkPositionMs
+        renewedLinkPositionMs = null
+        if (renewedAt == null) lastDropMs = null
+        // Series: la fuente que arranca se recuerda para empezar el siguiente capítulo con una igual (como la tele).
+        if (media?.type == com.shieldstream.tv.model.MediaType.TV && !event.source.id.startsWith("LOCAL:")) {
+            memoryKey?.let { trackMemory.saveSource(it, com.shieldstream.tv.model.SourceMemory.signature(event.source)) }
+        }
+        val resumeAt = renewedAt ?: savedResumePosition()
         resetPerLoad()
         loadNow(event.url, resumeAt)
-        if (resumeAt > 0) _notice.value = texts.get(StringsR.string.player_resume_from, formatTime(resumeAt))
-        if (event.index > 0) _notice.value = texts.get(StringsR.string.player_switched_source, describe(event.source))
+        if (resumeAt > 0 && renewedAt == null) _notice.value = texts.get(StringsR.string.player_resume_from, formatTime(resumeAt))
+        if (event.index > 0 && renewedAt == null) _notice.value = texts.get(StringsR.string.player_switched_source, describe(event.source))
         _ui.value = PlayerUi.Playing
         startSaver()
     }
@@ -229,7 +269,8 @@ class PlayerSession(
     private fun savedResumePosition(): Long {
         if (request?.fromStart == true) return 0L
         val key = progressKey ?: return 0L
-        return watchProgress.get(key)?.takeIf { it.isResumable }?.positionMs ?: 0L
+        val saved = watchProgress.get(key)?.takeIf { it.isResumable }?.positionMs ?: return 0L
+        return (saved - options.resumeRewindMs).coerceAtLeast(0L)
     }
 
     // --- Reglas sobre el estado del motor -------------------------------------------------------------
@@ -237,6 +278,7 @@ class PlayerSession(
     private fun onEngineState(s: EngineState) {
         if (closed || s.loadId != loadsIssued) return // estado de una carga anterior
         if (s.positionMs > 0) lastPositionMs = s.positionMs
+        if (s.ready && s.chapters != chaptersSeen) { chaptersSeen = s.chapters; updateSegments() }
         if (s.error != null) { onError(s); return }
         val playing = s.ready && !s.paused && !s.buffering
         if (playing && !wasPlaying) { retries = 0; queue.everPlayed = true; scrobble(ScrobbleAction.START, s) }
@@ -277,8 +319,20 @@ class PlayerSession(
         return true
     }
 
+    /**
+     * Con «Castellano primero» o «Solo castellano», si el archivo trae latino y castellano se elige el castellano
+     * (como la tele, #28). Nunca por encima de una pista recordada para este título.
+     */
+    private fun applyCastilianAudio(key: String, tracks: List<MediaTrack>) {
+        if (!options.spanishFirst || trackMemory.audio(key) != null) return
+        val audio = tracks.filter { it.kind == TrackKind.AUDIO }
+        val index = com.shieldstream.tv.domain.CastilianAudio.pick(audio.map { com.shieldstream.tv.domain.CastilianAudio.Track(it.language, it.title) }) ?: return
+        audio[index].takeIf { !it.selected }?.let { engine.selectTrack(TrackKind.AUDIO, it.id) }
+    }
+
     private fun applyRememberedTracks(tracks: List<MediaTrack>) {
         val key = memoryKey ?: return
+        applyCastilianAudio(key, tracks)
         trackMemory.audio(key)?.let { lang ->
             tracks.firstOrNull { it.kind == TrackKind.AUDIO && it.language?.lowercase()?.let { l -> l == lang || l.startsWith("$lang-") } == true }
                 ?.takeIf { !it.selected }?.let { engine.selectTrack(TrackKind.AUDIO, it.id) }
@@ -301,7 +355,7 @@ class PlayerSession(
     }
 
     /** Un solo reintento en el mismo minuto; si vuelve a fallar, aviso (o vuelta a la lista si se eligió a mano). */
-    private fun onError(s: EngineState) {
+    private fun onError(s: EngineState, truncated: Boolean = false) {
         saveProgress()
         queue.onSourceOpenError(s.error!!)?.let { switchSource(it); return }
         val url = resolvedUrl
@@ -309,11 +363,20 @@ class PlayerSession(
             retries++
             resetPerLoad()
             loadNow(url, lastPositionMs)
+        } else if (!truncated && url != null && canRenewLink()) {
+            // Los enlaces del debrid caducan (tras horas en pausa, por ejemplo): se pide otro de la misma fuente.
+            lastRenewalMs = lastPositionMs
+            renewedLinkPositionMs = lastPositionMs
+            _notice.value = texts.get(StringsR.string.player_reconnecting)
+            playFrom(queue.queueIndex)
         } else {
             System.err.println("[player] mpv: ${s.error}")
             sourceFailed(texts.get(StringsR.string.desktop_player_error), s.error)
         }
     }
+
+    /** Solo si llegó a verse algo, y no dos veces en el mismo punto. */
+    private fun canRenewLink() = lastPositionMs > 0 && lastRenewalMs.let { it == null || kotlin.math.abs(lastPositionMs - it) >= 10_000 }
 
     /** mpv también dice «fin» si el enlace se corta: solo es el final si queda muy poco (los metadatos no son exactos). */
     private fun endedTooSoon(s: EngineState) =
@@ -322,16 +385,18 @@ class PlayerSession(
     private fun onDropped(s: EngineState) {
         // Cortado otra vez en el mismo sitio: el archivo está incompleto y reintentar no sirve.
         val previous = lastDropMs
-        if (previous != null && kotlin.math.abs(lastPositionMs - previous) < 10_000) retries = 1
+        val again = previous != null && kotlin.math.abs(lastPositionMs - previous) < 10_000
+        if (again) retries = 1
         lastDropMs = lastPositionMs
-        onError(s.copy(error = "stream ended early"))
+        onError(s.copy(error = "stream ended early"), truncated = again)
     }
 
     private fun onEnded(s: EngineState) {
         markFinished(s)
         scrobble(ScrobbleAction.STOP, s, 1f)
         if (sleep.endsWithEpisode) sleep.finish()
-        else if (!nextUpDismissed && options.autoNext) playNextNow()
+        else if (!nextUpDismissed && options.autoNext && nextEpisode != null) playNextNow()
+        else _goNext.tryEmit(Unit) // Terminado y sin nada detrás: se vuelve a la ficha.
     }
 
     private fun updateSkipPrompt(position: Long) {
@@ -372,7 +437,12 @@ class PlayerSession(
     // --- Órdenes del usuario ----------------------------------------------------------------------------
 
     fun togglePause() = engine.setPaused(!engine.state.value.paused)
-    fun seekBy(ms: Long) = seekTo(engine.state.value.positionMs + ms)
+    /** Hacia delante se queda unos segundos antes del final: llegar justo al final lo daba por visto sin querer. */
+    fun seekBy(ms: Long) {
+        val from = engine.state.value.positionMs
+        val d = engine.state.value.durationMs
+        seekTo(if (d > 0 && ms > 0) minOf(from + ms, maxOf(from, d - SEEK_END_MARGIN_MS)) else from + ms)
+    }
     fun seekTo(ms: Long) {
         val d = engine.state.value.durationMs
         engine.seekTo(if (d > 0) ms.coerceIn(0, d) else ms.coerceAtLeast(0))
@@ -402,6 +472,10 @@ class PlayerSession(
         wentNext = true
         markFinished(engine.state.value)
         scrobble(ScrobbleAction.STOP, engine.state.value, 1f)
+        val now = nowMs()
+        holder.carryToNext(
+            SelectedContentHolder.CarryOver(_speed.value, (sleep.timer.value as? SleepTimer.Minutes)?.minutes, sleep.remainingMs?.let { now + it }, now),
+        )
         holder.requestNext(next)
         _nextUp.value = NextUpUi.Hidden
         _goNext.tryEmit(Unit)
@@ -413,6 +487,14 @@ class PlayerSession(
         val l = SPEEDS
         _speed.value = l[(l.indexOf(_speed.value) + 1) % l.size]
         engine.setSpeed(_speed.value)
+    }
+
+    /** [steps] pasos de 25 ms; null lo pone a cero. Vale para todo lo que se vea. */
+    fun shiftAudioDelay(steps: Int?) {
+        val ms = if (steps == null) 0 else _audioDelay.value + steps * ExtraPrefs.AUDIO_DELAY_STEP_MS
+        _audioDelay.value = ms.coerceIn(-ExtraPrefs.MAX_AUDIO_DELAY_MS, ExtraPrefs.MAX_AUDIO_DELAY_MS)
+        engine.setAudioDelay(_audioDelay.value)
+        options.saveAudioDelay(_audioDelay.value)
     }
 
     fun setVolume(percent: Int) { _volume.value = percent.coerceIn(0, 100); _muted.value = false; applyVolume() }
@@ -471,7 +553,10 @@ class PlayerSession(
     fun close() {
         if (closed) return
         saveProgress()
-        scrobble(ScrobbleAction.PAUSE, engine.state.value)
+        // En los créditos ya está vista: Trakt rechaza una pausa tan al final y no se enteraba.
+        val s = engine.state.value
+        val finished = s.durationMs > 0 && s.positionMs.toFloat() / s.durationMs >= WatchProgress.WATCHED_FRACTION
+        scrobble(if (finished) ScrobbleAction.STOP else ScrobbleAction.PAUSE, s)
         closed = true
         sleep.cancel()
         saverJob?.cancel()
@@ -495,7 +580,11 @@ class PlayerSession(
         return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
     }
 
-    private companion object { val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f) }
+    private companion object {
+        val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
+        const val SEEK_END_MARGIN_MS = 5_000L
+        const val CARRY_VALID_MS = 60_000L
+    }
 }
 
 /** Temporizador de apagado: 15, 30, 45, 60, 90 min, fin del episodio o apagado. */
@@ -517,21 +606,38 @@ class SleepTimerState(private val scope: CoroutineScope, private val onFinished:
         _timer.value = next
         when (next) {
             SleepTimer.Off, SleepTimer.EndOfEpisode -> _remaining.value = null
-            is SleepTimer.Minutes -> {
-                _remaining.value = next.minutes
-                job = scope.launch {
-                    var left = next.minutes * 60_000L
-                    while (isActive && left > 0) {
-                        val step = minOf(left, 5_000L)
-                        delay(step); left -= step
-                        val m = ((left + 59_999L) / 60_000L).toInt()
-                        if (m != _remaining.value) _remaining.value = m
-                    }
-                    if (isActive) finish()
-                }
-            }
+            is SleepTimer.Minutes -> countDown(next.minutes * 60_000L)
         }
     }
+
+    /** Lo que falta para apagar, si está contando. */
+    var remainingMs: Long? = null
+        private set
+
+    /** Sigue una cuenta que venía del capítulo anterior. */
+    fun resume(minutes: Int, leftMs: Long) {
+        cancel()
+        _timer.value = SleepTimer.Minutes(minutes)
+        countDown(leftMs)
+    }
+
+    private fun countDown(totalMs: Long) {
+        _remaining.value = minutesLeft(totalMs)
+        remainingMs = totalMs
+        job = scope.launch {
+            var left = totalMs
+            while (isActive && left > 0) {
+                val step = minOf(left, 5_000L)
+                delay(step); left -= step
+                remainingMs = left
+                val m = minutesLeft(left)
+                if (m != _remaining.value) _remaining.value = m
+            }
+            if (isActive) finish()
+        }
+    }
+
+    private fun minutesLeft(ms: Long) = ((ms + 59_999L) / 60_000L).toInt()
 
     fun finish() {
         if (_timer.value == SleepTimer.Off) return
@@ -539,5 +645,5 @@ class SleepTimerState(private val scope: CoroutineScope, private val onFinished:
         onFinished()
     }
 
-    fun cancel() { job?.cancel(); job = null }
+    fun cancel() { job?.cancel(); job = null; remainingMs = null }
 }

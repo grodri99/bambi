@@ -47,4 +47,12 @@ class StremioAddonsTest {
         assertEquals("Invalid addon", addons.first().host)
         assertEquals("not-a-url https://valid.example/manifest.json", StremioAddons.serialize(addons))
     }
+
+    @Test
+    fun `stremio links to a home server use http, the rest https`() {
+        assertEquals("http://192.168.1.20:3000", StremioAddons.baseUrl("stremio://192.168.1.20:3000/manifest.json"))
+        assertEquals("http://nas.local:7000/abc", StremioAddons.baseUrl("stremio://nas.local:7000/abc/manifest.json"))
+        assertEquals("https://addon.example.com", StremioAddons.baseUrl("stremio://addon.example.com/manifest.json"))
+        assertEquals("http://10.0.0.5:3000", StremioAddons.baseUrl("http://10.0.0.5:3000/manifest.json"))
+    }
 }

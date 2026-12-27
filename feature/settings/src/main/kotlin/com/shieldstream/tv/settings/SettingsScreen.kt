@@ -53,6 +53,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenSetup: () -> Unit = {},
     onOpenPhoneConfig: () -> Unit = {},
+    onOpenPhoneRemote: () -> Unit = {},
     onOpenAddons: () -> Unit = {},
     onOpenRequests: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -92,6 +93,7 @@ fun SettingsScreen(
                     onSubtitleAppearance = viewModel::setSubtitleAppearance,
                     onOpenSetup = onOpenSetup,
                     onOpenPhoneConfig = onOpenPhoneConfig,
+                    onOpenPhoneRemote = onOpenPhoneRemote,
                     onOpenRequests = onOpenRequests,
                     showRequests = isAdmin,
                     pendingRequestCount = pendingRequestCount,
@@ -134,6 +136,7 @@ private fun SettingsList(
     onSubtitleAppearance: (SubtitleAppearance) -> Unit,
     onOpenSetup: () -> Unit,
     onOpenPhoneConfig: () -> Unit,
+    onOpenPhoneRemote: () -> Unit,
     onOpenRequests: () -> Unit,
     showRequests: Boolean,
     pendingRequestCount: Int,
@@ -211,6 +214,7 @@ private fun SettingsList(
                     modifier = Modifier.padding(start = 4.dp, top = 2.dp),
                 )
             }
+            item { BackupDebridCard() }
             item { SectionTitle(localizedStringResource(StringsR.string.settings_other_services)) }
             items(otherServices, key = { it.service.name }) { ui ->
                 ServiceCard(
@@ -231,6 +235,7 @@ private fun SettingsList(
                 )
             }
             item { SectionTitle(localizedStringResource(StringsR.string.settings_source_finders)) }
+            item { AddonsOnlySourcesCard() }
             items(providerSections.distinctBy { it.second }) { (provider, section) ->
                 val enabled = providerSections.filter { it.second == section }.all { it.first in providers }
                 ProviderCard(provider, enabled = enabled, onClick = { onToggleProvider(provider) })
@@ -317,12 +322,19 @@ private fun SettingsList(
                     )
                 }
             }
+            item { SectionTitle(localizedStringResource(StringsR.string.settings_appearance)) }
+            item { SkinCard() }
+            item { ScreensaverCard() }
+            item { HideSpoilersCard() }
             item { SectionTitle(localizedStringResource(StringsR.string.settings_home)) }
+            item { HomeRowsCard() }
             item { HomeRowLimitCard() }
+            item { InfiniteCatalogCard() }
             item { LightweightModeCard() }
             item { IntroAlwaysCard() }
             item { SoftBackdropsCard() }
             item { HighResBackdropsCard() }
+            item { OnlyReleasedCard() }
             item { BillboardTrailersCard() }
             item { SectionTitle("Idioma · Language") }
             item { LanguageCard(current = state.language, onApply = onLanguage) }
@@ -343,12 +355,20 @@ private fun SettingsList(
             item {
                 SeekModeCard(
                     thumbnails = state.seekThumbnails,
-                    enabled = state.optimization == DeviceOptimization.CUSTOM,
+                    // Se puede elegir siempre (#9): antes solo con la optimización «Personalizada».
+                    enabled = true,
                     onChange = onSeekMode,
                 )
             }
+            item { ResumeRewindCard() }
             item { AutoNextCard() }
             item { AutoSkipIntroCard() }
+            item { AskRatingCard() }
+            item { VoiceBoostCard() }
+            item { EqualizerCard() }
+            item { SoftwareAudioDecodingCard() }
+            item { AutoSoftwareAudioCard() }
+            item { ExternalPlayerCard() }
             item { ShowCastCard() }
             item { TracksPanelStyleCard() }
             item { DownloadStorageCard() }
@@ -360,12 +380,16 @@ private fun SettingsList(
                     onChange = onBuffer,
                 )
             }
+            item { SectionTitle(localizedStringResource(StringsR.string.settings_maintenance)) }
+            item { com.shieldstream.tv.settings.transfer.DeviceTransferCard() }
+            item { com.shieldstream.tv.settings.transfer.ClearCacheCard() }
             item { SectionTitle(localizedStringResource(StringsR.string.settings_about)) }
             item { AboutCard() }
             item { UpdateCard() }
             if (showRequests) {
                 item { FamilyRequestsCard(count = pendingRequestCount, onClick = onOpenRequests) }
             }
+            item { PhoneRemoteCard(onClick = onOpenPhoneRemote) }
             item { PhoneConfigCard(onClick = onOpenPhoneConfig) }
             item { SetupGuideCard(onClick = onOpenSetup) }
         }

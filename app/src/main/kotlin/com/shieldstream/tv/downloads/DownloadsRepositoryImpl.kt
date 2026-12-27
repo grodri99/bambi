@@ -11,7 +11,6 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.workDataOf
 import com.shieldstream.tv.domain.DownloadEnqueueResult
 import com.shieldstream.tv.domain.DownloadsRepository
 import com.shieldstream.tv.model.Download
@@ -27,7 +26,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -51,6 +52,8 @@ class DownloadsRepositoryImpl @Inject constructor(
     override val storagePath: StateFlow<String?> = _storagePath.asStateFlow()
 
     private var lastPersist = 0L
+    private val writer = Executors.newSingleThreadExecutor()
+    private val toWrite = AtomicReference<String?>(null)
 
     init {
         // Lo que estaba en marcha cuando se cerró la app sigue en cola (WorkManager lo retoma).
@@ -99,6 +102,19 @@ class DownloadsRepositoryImpl @Inject constructor(
         return options.firstOrNull { it.path == saved }?.path ?: options.firstOrNull()?.path
     }
 
+    /** Libre de verdad: lo que falta por bajar de la cola también cuenta (si no, una temporada entera llenaba el disco). */
+    private fun freeBytes(folder: String): Long {
+        val reserved = _downloads.value.filter { it.isActive && it.filePath.startsWith(folder) }
+            .sumOf { (it.totalBytes - it.downloadedBytes).coerceAtLeast(0L) }
+        return runCatching { StatFs(folder).availableBytes }.getOrNull()?.let { (it - reserved).coerceAtLeast(0L) } ?: Long.MAX_VALUE
+    }
+
+    override fun availableBytes(): Long {
+        val folder = resolveStorage(prefs.getString(KEY_STORAGE, null)) ?: return 0L
+        val free = freeBytes(folder)
+        return if (free == Long.MAX_VALUE) free else (free - SPACE_MARGIN).coerceAtLeast(0L)
+    }
+
     override fun enqueue(download: Download, expectedBytes: Long): DownloadEnqueueResult {
         find(download.id)?.let { existing ->
             when {
@@ -111,7 +127,7 @@ class DownloadsRepositoryImpl @Inject constructor(
         _storagePath.value = folder
         val dir = File(folder)
         if (!dir.exists() && !dir.mkdirs()) return DownloadEnqueueResult.NoStorage
-        val free = runCatching { StatFs(dir.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
+        val free = freeBytes(folder)
         // Margen de 500 MB para no dejar la Shield sin sitio.
         if (expectedBytes > 0 && expectedBytes + SPACE_MARGIN > free) {
             return DownloadEnqueueResult.NoSpace(expectedBytes, free)
@@ -126,7 +142,7 @@ class DownloadsRepositoryImpl @Inject constructor(
             createdAt = System.currentTimeMillis(),
         )
         synchronized(lock) { store(_downloads.value.filterNot { it.id == entry.id } + entry, force = true) }
-        schedule(entry.id)
+        schedule()
         return DownloadEnqueueResult.Started
     }
 
@@ -140,14 +156,15 @@ class DownloadsRepositoryImpl @Inject constructor(
         return file
     }
 
-    private fun schedule(id: String) {
+    /** Un solo trabajo baja toda la cola: si ya está en marcha, otro detrás por si justo acababa; si no, empieza ya. */
+    private fun schedule() {
         val request = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setInputData(workDataOf(DownloadWorker.KEY_ID to id))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 60, TimeUnit.SECONDS)
             .addTag(WORK_TAG)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(workName(id), ExistingWorkPolicy.REPLACE, request)
+        val policy = if (DownloadWorker.isBusy) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE
+        WorkManager.getInstance(context).enqueueUniqueWork(QUEUE, policy, request)
     }
 
     override fun find(id: String): Download? = _downloads.value.firstOrNull { it.id == id }
@@ -158,22 +175,21 @@ class DownloadsRepositoryImpl @Inject constructor(
     override fun pause(id: String) {
         val d = find(id) ?: return
         if (!d.isActive) return
+        // El trabajo lo ve y pasa a la siguiente de la cola.
         update(id) { it.copy(status = DownloadStatus.PAUSED) }
-        WorkManager.getInstance(context).cancelUniqueWork(workName(id))
     }
 
     override fun resume(id: String) {
         val d = find(id) ?: return
         if (d.isDone || d.isActive) return
         update(id) { it.copy(status = DownloadStatus.QUEUED, error = null) }
-        schedule(id)
+        schedule()
     }
 
     override fun delete(id: String) {
         val d = find(id) ?: return
-        WorkManager.getInstance(context).cancelUniqueWork(workName(id))
-        runCatching { File(d.filePath).delete() }
         synchronized(lock) { store(_downloads.value.filterNot { it.id == id }, force = true) }
+        runCatching { File(d.filePath).delete() }
     }
 
     override fun update(id: String, transform: (Download) -> Download) {
@@ -194,7 +210,11 @@ class DownloadsRepositoryImpl @Inject constructor(
         lastPersist = now
         val array = JSONArray()
         list.forEach { array.put(it.toJson()) }
-        prefs.edit().putString(KEY_LIST, array.toString()).apply()
+        // Con apply() Android para la interfaz al salir de la app hasta que termina de escribir, y mientras se descarga el
+        // disco puede tardar segundos: se escribe en un hilo propio, siempre lo último.
+        if (toWrite.getAndSet(array.toString()) == null) {
+            writer.execute { toWrite.getAndSet(null)?.let { prefs.edit().putString(KEY_LIST, it).commit() } }
+        }
     }
 
     private fun load(): List<Download> = runCatching {
@@ -274,6 +294,6 @@ class DownloadsRepositoryImpl @Inject constructor(
         private const val SPACE_MARGIN = 500L * 1024 * 1024
         private const val PERSIST_INTERVAL_MS = 3_000L
         const val WORK_TAG = "downloads"
-        fun workName(id: String) = "download_$id"
+        private const val QUEUE = "download_queue"
     }
 }

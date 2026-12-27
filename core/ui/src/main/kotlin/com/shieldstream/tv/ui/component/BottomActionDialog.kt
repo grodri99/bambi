@@ -1,12 +1,12 @@
 package com.shieldstream.tv.ui.component
 
+import com.shieldstream.tv.ui.theme.AppShapes
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import com.shieldstream.tv.ui.theme.LocalLightweightUi
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
@@ -182,4 +182,4 @@ fun ActionDockCard(
     }
 }
 
-private val ActionCardShape = RoundedCornerShape(14.dp)
+private val ActionCardShape: androidx.compose.ui.graphics.Shape get() = AppShapes.Control

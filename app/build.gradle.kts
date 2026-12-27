@@ -20,6 +20,7 @@ fun seed(name: String): String = if (seedKeys) localProps.getProperty(name) ?: "
 fun privateProp(name: String): String = if (publicBuild) "" else localProps.getProperty(name)?.trim() ?: ""
 val rdToken: String = seed("rdToken")
 val subdlApiKey: String = seed("subdlApiKey")
+val openSubtitlesApiKey: String = seed("openSubtitlesApiKey")
 val tmdbApiKey: String = seed("tmdbApiKey")
 val traktClientId: String = localProps.getProperty("traktClientId")?.trim() ?: ""
 val traktClientSecret: String = privateProp("traktClientSecret")
@@ -33,12 +34,13 @@ android {
         applicationId = "com.shieldstream.tv"
         minSdk = 21
         targetSdk = 35
-        versionCode = 108
-        versionName = "1.0.8"
+        versionCode = 110
+        versionName = "1.0.10"
         manifestPlaceholders["appLabel"] = "@string/app_name"
 
         buildConfigField("String", "RD_TOKEN", "\"$rdToken\"")
         buildConfigField("String", "SUBDL_API_KEY", "\"$subdlApiKey\"")
+        buildConfigField("String", "OPENSUBTITLES_API_KEY", "\"$openSubtitlesApiKey\"")
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbApiKey\"")
         buildConfigField("String", "TRAKT_CLIENT_ID", "\"$traktClientId\"")
         buildConfigField("String", "TRAKT_CLIENT_SECRET", "\"$traktClientSecret\"")

@@ -17,6 +17,7 @@ class DownloadsRepositoryDesktop @Inject constructor() : DownloadsRepository {
     override val storagePath: StateFlow<String?> = MutableStateFlow<String?>(null).asStateFlow()
     override fun storageOptions(): List<StorageOption> = emptyList()
     override fun selectStorage(path: String) = Unit
+    override fun availableBytes(): Long = 0L
     override fun enqueue(download: Download, expectedBytes: Long): DownloadEnqueueResult = DownloadEnqueueResult.NoStorage
     override fun find(id: String): Download? = null
     override fun localFileFor(id: String): String? = null

@@ -44,6 +44,7 @@ internal fun ExternalSubtitleOverlay(
     subtitle: ActiveExternalSubtitle,
     timing: SubtitleTiming,
     appearance: SubtitleAppearance,
+    hdr: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var view by remember { mutableStateOf<SubtitleView?>(null) }
@@ -56,7 +57,7 @@ internal fun ExternalSubtitleOverlay(
             }.also { view = it }
         },
         modifier = modifier.fillMaxSize(),
-        update = { it.applySubtitleAppearance(appearance) },
+        update = { it.applySubtitleAppearance(appearance, hdr) },
     )
     LaunchedEffect(player, subtitle, view) {
         val v = view ?: return@LaunchedEffect

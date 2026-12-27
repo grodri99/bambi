@@ -17,6 +17,15 @@ interface CatalogRepository {
 
     suspend fun getFeatured(filter: HomeFilter): List<FeaturedItem>
 
+    /** Catálogo infinito: filas de [getHome] que pueden pedir más páginas, con las páginas que ya trae cada una. */
+    fun pageableRows(filter: HomeFilter, maxItems: Int): Map<String, Int> = emptyMap()
+
+    /**
+     * Página [page] (desde 1) de la fila [rowId] del Inicio; null si no hay más páginas. Vacía es otra cosa: la página
+     * existe, pero todo lo que trae está quitado por los ajustes (aún sin estrenar, solo en cines…).
+     */
+    suspend fun loadMoreRow(filter: HomeFilter, rowId: String, page: Int, maxItems: Int): List<CatalogItem>? = null
+
     /** A partir de ahora, lo guardado con más de 30 minutos se vuelve a pedir a la red en vez de enseñarse. */
     fun invalidateHome()
 
@@ -33,6 +42,15 @@ interface CatalogRepository {
     suspend fun searchOutsideKids(query: String): List<CatalogItem> = emptyList()
 
     suspend fun getDetails(item: CatalogItem): CatalogDetails
+
+    /** Edad, duración o temporadas y géneros, sin cargar la ficha entera. Se recuerda; null si no se puede saber. */
+    suspend fun titleFacts(item: CatalogItem): com.shieldstream.tv.model.TitleFacts? = null
+
+    /** Títulos parecidos («Más como esto» y «Porque viste…»). */
+    suspend fun similar(item: CatalogItem): List<CatalogItem> = emptyList()
+
+    /** Id y título de las filas de catálogo de [filter], en su orden de fábrica (para ordenarlas en Ajustes). */
+    fun homeRowTitles(filter: HomeFilter): List<Pair<String, String>> = emptyList()
 
     suspend fun getItem(type: MediaType, id: String): CatalogItem?
 

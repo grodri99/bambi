@@ -1,5 +1,7 @@
 package com.shieldstream.tv.player
 
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -61,6 +63,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
@@ -218,28 +221,80 @@ internal object PqToSdr {
     }
 }
 
+/**
+ * Las miniaturas abren un segundo decodificador de vídeo mientras el principal está en pausa. En algunas TV box eso
+ * tumba el proceso entero (falta de memoria o el decodificador) y desde dentro no se puede evitar, así que se deja una
+ * marca al abrirlas y se quita al cerrarlas: si al volver sigue ahí, la app murió con ellas abiertas.
+ */
+internal class ThumbnailGuard(context: Context) {
+    private val prefs = context.getSharedPreferences("seek_thumbnails_guard", Context.MODE_PRIVATE)
+
+    // commit y no apply: tiene que estar en el disco antes de abrir el decodificador.
+    fun opening() {
+        prefs.edit().putBoolean(OPEN, true).commit()
+    }
+
+    fun closed() = prefs.edit().remove(OPEN).apply()
+
+    /** True (una sola vez) si la app se cerró de golpe con las miniaturas abiertas. */
+    fun consumeCrash(): Boolean = prefs.getBoolean(OPEN, false).also { if (it) closed() }
+
+    private companion object {
+        const val OPEN = "open"
+    }
+}
+
+/** El aparato admite a la vez otro decodificador de [mimeType] (muchas cajas baratas solo tienen uno). */
+@OptIn(UnstableApi::class)
+private fun canDecodeTwice(mimeType: String?): Boolean = mimeType == null || runCatching {
+    HardwareWithoutDolbyVision.getDecoderInfos(mimeType, false, false).firstOrNull()?.let { it.maxSupportedInstances != 1 } ?: false
+}.getOrDefault(true)
+
 @Composable
-internal fun rememberSeekThumbnails(uri: Uri?, pqHdr: Boolean, active: Boolean): SeekThumbnails? {
+internal fun rememberSeekThumbnails(uri: Uri?, pqHdr: Boolean, mimeType: String?, active: Boolean): SeekThumbnails? {
     val context = LocalContext.current
+    val guard = remember { ThumbnailGuard(context.applicationContext) }
     var thumbs by remember(uri, pqHdr) { mutableStateOf<SeekThumbnails?>(null) }
+    fun close() {
+        val open = thumbs ?: return
+        thumbs = null
+        open.release()
+        guard.closed()
+    }
     LaunchedEffect(uri, pqHdr, active) {
         if (uri == null) return@LaunchedEffect
         if (active) {
             if (thumbs == null) {
+                // Lo que pesa (tabla de color, consulta de decodificadores, marca en disco), fuera de la interfaz.
+                val allowed = withContext(Dispatchers.IO) {
+                    if (pqHdr) PqToSdr.lut
+                    canDecodeTwice(mimeType).also { if (it) guard.opening() }
+                }
+                if (!allowed) {
+                    Log.i("SeekThumbs", "Un solo decodificador de $mimeType: sin miniaturas")
+                    return@LaunchedEffect
+                }
                 thumbs = runCatching { SeekThumbnails(context, uri, pqHdr) }
-                    .onFailure { Log.w("SeekThumbs", "No se pudo crear el extractor: ${it.message}") }
+                    .onFailure {
+                        Log.w("SeekThumbs", "No se pudo crear el extractor: ${it.message}")
+                        guard.closed()
+                    }
                     .getOrNull()
             }
         } else if (thumbs != null) {
             delay(IDLE_RELEASE_MS)
-            thumbs?.release()
-            thumbs = null
+            close()
         }
+    }
+    // Al salir a Inicio con la barra abierta nadie las cerraba: con la app parada, Compose no avisa.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+        close()
+        guard.closed()
     }
     DisposableEffect(uri, pqHdr) {
         onDispose {
-            thumbs?.release()
-            thumbs = null
+            close()
+            guard.closed()
         }
     }
     return thumbs
@@ -296,13 +351,13 @@ private fun ThumbCard(bitmap: Bitmap?, label: String?, visible: Boolean, highlig
         Spacer(Modifier.size(width, height))
         return
     }
-    val shape = RoundedCornerShape(6.dp)
+    val shape = AppShapes.Image
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(width, height)
             .clip(shape)
-            .background(Color(0xFF15161E))
+            .background(AppColors.Dialog)
             .border(if (highlighted) 2.dp else 1.dp, if (highlighted) Color.White else Color.White.copy(alpha = 0.15f), shape),
     ) {
         if (bitmap != null) {

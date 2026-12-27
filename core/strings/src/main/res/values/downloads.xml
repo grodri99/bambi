@@ -36,7 +36,6 @@
     <string name="downloads_started_many">%1$d downloads queued. You can keep using Bambi.</string>
     <string name="downloads_download_options">Download…</string>
     <string name="downloads_download_movie">Download the movie</string>
-    <string name="downloads_option_episode">This episode (%1$s)</string>
     <string name="downloads_option_next">The next %1$d</string>
     <string name="downloads_option_season">Whole season %1$d</string>
     <string name="downloads_option_unwatched">Season %1$d: only unwatched</string>
@@ -49,4 +48,15 @@
     <string name="downloads_season_all_done">All of season %1$d is already downloaded or queued.</string>
     <string name="downloads_download_several">Download several…</string>
     <string name="downloads_options_hint">The next ones, the whole season, choose quality…</string>
+    <string name="downloads_pick_hint">You choose the source</string>
+    <string name="downloads_choose_source">Choose what to download</string>
+    <string name="downloads_only_ready">Only sources that are ready to download are listed.</string>
+    <string name="downloads_recommended">Recommended</string>
+    <string name="downloads_free">%1$s free</string>
+    <string name="downloads_ready_title">Ready to watch</string>
+    <string name="downloads_pause_all">Pause all</string>
+    <string name="downloads_resume_all">Resume all</string>
+    <string name="downloads_options">Options</string>
+    <string name="downloads_left_minutes">%1$d min left</string>
+    <string name="downloads_left_hours">%1$d h %2$d min left</string>
 </resources>

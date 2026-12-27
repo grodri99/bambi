@@ -73,7 +73,7 @@ class SharedComponentsLocaleTest {
 
         composeRule.onNodeWithText("NUEVO").assertExists()
         composeRule.onNodeWithText("3 NUEVOS").assertExists()
-        composeRule.onNodeWithText("2 EPISODIOS NUEVOS").assertExists()
+        composeRule.onNodeWithText("2 NUEVOS").assertExists()
         composeRule.onNodeWithText("PRÓXIMAMENTE").assertExists()
     }
 
@@ -84,7 +84,7 @@ class SharedComponentsLocaleTest {
 
         composeRule.onNodeWithText("NEW").assertExists()
         composeRule.onNodeWithText("3 NEW").assertExists()
-        composeRule.onNodeWithText("2 NEW EPISODES").assertExists()
+        composeRule.onNodeWithText("2 NEW").assertExists()
         composeRule.onNodeWithText("COMING SOON").assertExists()
     }
 

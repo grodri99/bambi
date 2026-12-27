@@ -20,6 +20,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
@@ -166,8 +167,27 @@ fun IntroScreen(
 
     // Las piezas se decodifican fuera del hilo principal: el primer fotograma (el rojo) sale sin esperar a nada.
     val context = LocalContext.current
+    // Si las piezas no cargan en este aparato, se entra sin intro en vez de quedarse en negro o cerrarse (#13).
+    var imagesFailed by remember { mutableStateOf(false) }
     val images by produceState<IntroImages?>(null) {
-        value = withContext(Dispatchers.IO) { IntroImages.load(context).also { warmUp() } }
+        value = withContext(Dispatchers.IO) {
+            runCatching { IntroImages.load(context).also { warmUp() } }
+                .onFailure { android.util.Log.w("BambiStartup", "Intro sin imágenes, se salta", it) }
+                .getOrNull()
+        }
+        if (value == null) imagesFailed = true
+    }
+    var finished by remember { mutableStateOf(false) }
+    fun finishOnce() {
+        if (finished) return
+        finished = true
+        onFinished()
+    }
+    LaunchedEffect(imagesFailed) {
+        if (imagesFailed) {
+            onReveal(1f)
+            finishOnce()
+        }
     }
 
     fun skip() {
@@ -237,7 +257,7 @@ fun IntroScreen(
             },
         ).awaitAll()
         onReveal(1f)
-        onFinished()
+        finishOnce()
     }
 
     val ribbon = remember { FilmRibbon() }
@@ -315,7 +335,13 @@ private class IntroImages(
                     inPreferredConfig = android.graphics.Bitmap.Config.HARDWARE
                 }
             }
-            fun img(id: Int) = BitmapFactory.decodeResource(context.resources, id, options).asImageBitmap().also { it.prepareToDraw() }
+            // Algunos TV box devuelven null (o fallan) al decodificar como "hardware": entonces, bitmap normal.
+            fun img(id: Int): ImageBitmap {
+                val bitmap = runCatching { BitmapFactory.decodeResource(context.resources, id, options) }.getOrNull()
+                    ?: BitmapFactory.decodeResource(context.resources, id)
+                    ?: error("No se pudo decodificar la imagen $id de la intro")
+                return bitmap.asImageBitmap().also { it.prepareToDraw() }
+            }
             return IntroImages(
                 body = img(R.drawable.intro_body),
                 tail = img(R.drawable.intro_tail),

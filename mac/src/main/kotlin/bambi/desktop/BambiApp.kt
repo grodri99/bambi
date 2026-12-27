@@ -75,6 +75,10 @@ fun BambiApp(
     val settings = graph.settings()
     val active by profiles.active.collectAsState()
     LaunchedEffect(active.theme) { AppColors.applyTheme(active.theme) }
+    remember { AppColors.applySkin(settings.currentSkin) }
+    val skin by settings.skin.collectAsState(initial = settings.currentSkin)
+    LaunchedEffect(skin) { AppColors.applySkin(skin) }
+    val extras by settings.extras.collectAsState(initial = settings.currentExtras)
     // Como la tele al arrancar: busca una versión nueva (como mucho cada 6 h) y la avisa con el diálogo de siempre.
     LaunchedEffect(Unit) { graph.updates().check(manual = false) }
     val lightweight by settings.lightweightUi.collectAsState(initial = settings.lightweightUiEnabled)
@@ -130,7 +134,7 @@ fun BambiApp(
                     }
                 }
                 Box(
-                    Modifier.fillMaxSize().background(Color.Black).inputRoot()
+                    Modifier.fillMaxSize().background(AppColors.Canvas).inputRoot()
                         .onKeyEvent { GlobalKeys.handle(it) }
                         .onFocusChanged { rootHasFocus = it.hasFocus }
                         .focusRequester(rootFocus)
@@ -141,6 +145,7 @@ fun BambiApp(
                     if (showGlobalBack(route)) {
                         BackArrow(Modifier.align(Alignment.TopStart)) { BackDispatcher.dispatch() }
                     }
+                    AmbientOverlay(extras.screensaverMinutes * 60_000L, allowed = route != null && route !in NO_SCREENSAVER_ROUTES)
                     if (!available || saveFailed) KeychainNotice(Modifier.align(Alignment.BottomCenter), saveFailed = available)
                 }
             }

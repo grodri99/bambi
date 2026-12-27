@@ -12,14 +12,15 @@ class PlaybackPolicyProvider @Inject constructor(
 ) {
     val capabilities: DeviceCapabilities get() = deviceCapabilities.capabilities
 
-    fun automatic(): PlaybackPolicy = PlaybackPolicy.automatic(capabilities.heapLimitBytes)
+    fun automatic(): PlaybackPolicy = capabilities.let { PlaybackPolicy.automatic(it.heapLimitBytes, it.totalRamBytes) }
 
     fun resolve(
         optimization: DeviceOptimization,
         customBufferSeconds: Int,
-        customSeekThumbnails: Boolean,
+        seekThumbnails: Boolean?,
     ): PlaybackPolicy = when (optimization) {
-        DeviceOptimization.AUTOMATIC -> automatic()
-        DeviceOptimization.CUSTOM -> PlaybackPolicy.custom(customBufferSeconds, customSeekThumbnails)
+        // Como el original: el modo de avance es una preferencia aparte; el automático solo pone el valor por defecto.
+        DeviceOptimization.AUTOMATIC -> automatic().let { auto -> auto.copy(seekThumbnails = seekThumbnails ?: auto.seekThumbnails) }
+        DeviceOptimization.CUSTOM -> PlaybackPolicy.custom(customBufferSeconds, seekThumbnails ?: true)
     }
 }

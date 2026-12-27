@@ -48,7 +48,9 @@ class SettingsRepositoryImpl @Inject constructor(
     private val maxBufferFlow = MutableStateFlow(
         prefs.getInt(KEY_BUFFER, DeviceProfile.defaultBufferSeconds(Build.MODEL)),
     )
-    private val seekThumbnailsFlow = MutableStateFlow(prefs.getBoolean(KEY_SEEK_THUMBNAILS, true))
+    private val seekThumbnailsFlow = MutableStateFlow<Boolean?>(
+        if (prefs.contains(KEY_SEEK_THUMBNAILS)) prefs.getBoolean(KEY_SEEK_THUMBNAILS, true) else null,
+    )
     private val lightweightUiFlow = MutableStateFlow(
         prefs.getBoolean(KEY_LIGHTWEIGHT_UI, DeviceProfile.lightweightUiDefault(Build.MODEL)),
     )
@@ -69,6 +71,15 @@ class SettingsRepositoryImpl @Inject constructor(
         introAlwaysFlow.value = enabled
     }
 
+    private val skinFlow = MutableStateFlow(com.shieldstream.tv.model.AppSkin.fromName(prefs.getString(KEY_SKIN, null)))
+    override val skin: Flow<com.shieldstream.tv.model.AppSkin> = skinFlow
+    override val currentSkin: com.shieldstream.tv.model.AppSkin get() = skinFlow.value
+
+    override suspend fun setSkin(skin: com.shieldstream.tv.model.AppSkin) {
+        prefs.edit().putString(KEY_SKIN, skin.name).apply()
+        skinFlow.value = skin
+    }
+
     private val softBackdropsFlow = MutableStateFlow(prefs.getBoolean(KEY_SOFT_BACKDROPS, false))
     override val softBackdrops: Flow<Boolean> = softBackdropsFlow
     override val softBackdropsEnabled: Boolean get() = softBackdropsFlow.value
@@ -87,6 +98,31 @@ class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setHighResBackdrops(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_HIGH_RES_BACKDROPS, enabled).apply()
         highResBackdropsFlow.value = enabled
+    }
+
+    private val infiniteCatalogFlow = MutableStateFlow(prefs.getBoolean(KEY_INFINITE_CATALOG, false))
+    override val infiniteCatalog: Flow<Boolean> = infiniteCatalogFlow
+
+    override suspend fun setInfiniteCatalog(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_INFINITE_CATALOG, enabled).apply()
+        infiniteCatalogFlow.value = enabled
+    }
+
+    private val addonsOnlyFlow = MutableStateFlow(prefs.getBoolean(KEY_ADDONS_ONLY, false))
+    override val addonsOnlySources: Flow<Boolean> = addonsOnlyFlow
+
+    override suspend fun setAddonsOnlySources(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ADDONS_ONLY, enabled).apply()
+        addonsOnlyFlow.value = enabled
+    }
+
+    private val onlyReleasedFlow = MutableStateFlow(prefs.getBoolean(KEY_ONLY_RELEASED, true))
+    override val onlyReleased: Flow<Boolean> = onlyReleasedFlow
+    override val onlyReleasedEnabled: Boolean get() = onlyReleasedFlow.value
+
+    override suspend fun setOnlyReleased(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ONLY_RELEASED, enabled).apply()
+        onlyReleasedFlow.value = enabled
     }
 
     private val billboardTrailersFlow = MutableStateFlow(prefs.getBoolean(KEY_BILLBOARD_TRAILERS, true))
@@ -163,6 +199,50 @@ class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setSwitchFromPickedSource(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SWITCH_PICKED_SOURCE, enabled).apply()
         switchPickedFlow.value = enabled
+    }
+
+    private val voiceBoostFlow = MutableStateFlow(prefs.getInt(KEY_VOICE_BOOST, 0))
+    override val voiceBoost: Flow<Int> = voiceBoostFlow
+
+    override suspend fun setVoiceBoost(level: Int) {
+        val value = level.coerceIn(0, 2)
+        prefs.edit().putInt(KEY_VOICE_BOOST, value).apply()
+        voiceBoostFlow.value = value
+    }
+
+    private val equalizerFlow = MutableStateFlow(
+        runCatching { com.shieldstream.tv.model.EqualizerPreset.valueOf(prefs.getString(KEY_EQUALIZER, null) ?: "OFF") }
+            .getOrDefault(com.shieldstream.tv.model.EqualizerPreset.OFF),
+    )
+    override val equalizerPreset: Flow<com.shieldstream.tv.model.EqualizerPreset> = equalizerFlow
+
+    override suspend fun setEqualizerPreset(preset: com.shieldstream.tv.model.EqualizerPreset) {
+        prefs.edit().putString(KEY_EQUALIZER, preset.name).apply()
+        equalizerFlow.value = preset
+    }
+
+    private val externalPlayerFlow = MutableStateFlow(prefs.getBoolean(KEY_EXTERNAL_PLAYER, false))
+    override val externalPlayer: Flow<Boolean> = externalPlayerFlow
+
+    override suspend fun setExternalPlayer(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_EXTERNAL_PLAYER, enabled).apply()
+        externalPlayerFlow.value = enabled
+    }
+
+    private val autoSoftwareAudioFlow = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SOFTWARE_AUDIO, true))
+    override val autoSoftwareAudio: Flow<Boolean> = autoSoftwareAudioFlow
+
+    override suspend fun setAutoSoftwareAudio(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_SOFTWARE_AUDIO, enabled).apply()
+        autoSoftwareAudioFlow.value = enabled
+    }
+
+    private val softwareAudioDecodingFlow = MutableStateFlow(prefs.getBoolean(KEY_SOFTWARE_AUDIO_DECODING, false))
+    override val softwareAudioDecoding: Flow<Boolean> = softwareAudioDecodingFlow
+
+    override suspend fun setSoftwareAudioDecoding(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SOFTWARE_AUDIO_DECODING, enabled).apply()
+        softwareAudioDecodingFlow.value = enabled
     }
 
     private val autoSkipIntroFlow = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SKIP_INTRO, false))
@@ -307,6 +387,34 @@ class SettingsRepositoryImpl @Inject constructor(
         debridFlow.value = service
     }
 
+    private val extrasFlow = MutableStateFlow(
+        com.shieldstream.tv.model.ExtraPrefs().let { d ->
+            com.shieldstream.tv.model.ExtraPrefs(
+                resumeRewindSeconds = prefs.getInt(KEY_RESUME_REWIND, d.resumeRewindSeconds),
+                screensaverMinutes = prefs.getInt(KEY_SCREENSAVER, d.screensaverMinutes),
+                hideSpoilers = prefs.getBoolean(KEY_HIDE_SPOILERS, d.hideSpoilers),
+                backupDebrid = prefs.getString(KEY_BACKUP_DEBRID, null),
+                audioDelayMs = prefs.getInt(KEY_AUDIO_DELAY, d.audioDelayMs),
+                askRating = prefs.getBoolean(KEY_ASK_RATING, d.askRating),
+            ).normalized()
+        },
+    )
+    override val extras: Flow<com.shieldstream.tv.model.ExtraPrefs> = extrasFlow
+    override val currentExtras: com.shieldstream.tv.model.ExtraPrefs get() = extrasFlow.value
+
+    override suspend fun updateExtras(transform: (com.shieldstream.tv.model.ExtraPrefs) -> com.shieldstream.tv.model.ExtraPrefs) {
+        val next = transform(extrasFlow.value).normalized()
+        prefs.edit()
+            .putInt(KEY_RESUME_REWIND, next.resumeRewindSeconds)
+            .putInt(KEY_SCREENSAVER, next.screensaverMinutes)
+            .putBoolean(KEY_HIDE_SPOILERS, next.hideSpoilers)
+            .putString(KEY_BACKUP_DEBRID, next.backupDebrid)
+            .putInt(KEY_AUDIO_DELAY, next.audioDelayMs)
+            .putBoolean(KEY_ASK_RATING, next.askRating)
+            .apply()
+        extrasFlow.value = next
+    }
+
     override val language: AppLanguage get() = Lang.current
 
     override suspend fun setLanguage(language: AppLanguage) {
@@ -317,7 +425,7 @@ class SettingsRepositoryImpl @Inject constructor(
     override val catalogProvider: Flow<CatalogProvider> = catalogProviderFlow
     override val deviceOptimization: Flow<DeviceOptimization> = deviceOptimizationFlow
     override val maxBufferSeconds: Flow<Int> = maxBufferFlow
-    override val seekThumbnails: Flow<Boolean> = seekThumbnailsFlow
+    override val seekThumbnails: Flow<Boolean?> = seekThumbnailsFlow
 
     override suspend fun setDeviceOptimization(optimization: DeviceOptimization) {
         prefs.edit().putString(KEY_DEVICE_OPTIMIZATION, optimization.name).apply()
@@ -345,20 +453,35 @@ class SettingsRepositoryImpl @Inject constructor(
     }
 
     private companion object {
+        const val KEY_RESUME_REWIND = "resume_rewind_seconds"
+        const val KEY_SCREENSAVER = "screensaver_minutes"
+        const val KEY_HIDE_SPOILERS = "hide_spoilers"
+        const val KEY_BACKUP_DEBRID = "backup_debrid"
+        const val KEY_AUDIO_DELAY = "audio_delay_ms"
+        const val KEY_ASK_RATING = "ask_rating"
         const val KEY_PROVIDER = "catalog_provider"
         const val KEY_DEVICE_OPTIMIZATION = "device_optimization"
         const val KEY_BUFFER = "max_buffer_seconds"
         const val KEY_SEEK_THUMBNAILS = "seek_thumbnails"
         const val KEY_LIGHTWEIGHT_UI = "lightweight_ui"
+        const val KEY_SKIN = "app_skin"
         const val KEY_SOFT_BACKDROPS = "soft_backdrops"
         const val KEY_INTRO_ALWAYS = "intro_always"
         const val KEY_HIGH_RES_BACKDROPS = "high_res_backdrops"
         const val KEY_BILLBOARD_TRAILERS = "billboard_trailers"
+        const val KEY_ONLY_RELEASED = "only_released"
+        const val KEY_ADDONS_ONLY = "addons_only_sources"
+        const val KEY_INFINITE_CATALOG = "infinite_catalog"
         const val KEY_SEARCH_QWERTY = "search_qwerty"
         const val KEY_AUTO_NEXT = "auto_next_episode"
         const val KEY_SWITCH_PICKED_SOURCE = "switch_from_picked_source"
         const val KEY_VIDEO_FIT = "video_fit"
         const val KEY_AUTO_SKIP_INTRO = "auto_skip_intro"
+        const val KEY_SOFTWARE_AUDIO_DECODING = "software_audio_decoding"
+        const val KEY_AUTO_SOFTWARE_AUDIO = "auto_software_audio"
+        const val KEY_EXTERNAL_PLAYER = "external_player"
+        const val KEY_VOICE_BOOST = "voice_boost"
+        const val KEY_EQUALIZER = "equalizer_preset"
         const val KEY_SHOW_CAST = "show_cast"
         const val KEY_TRACKS_PANEL_CARD = "tracks_panel_card"
         const val KEY_PREFERRED_QUALITY = "preferred_quality"

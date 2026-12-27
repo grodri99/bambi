@@ -65,7 +65,10 @@
     <string name="details_season_number">Season %1$d</string>
     <string name="details_watched_count">%1$d / %2$d episodes watched</string>
     <string name="details_watched_count_short">%1$d/%2$d watched</string>
-    <string name="details_source_count">%1$d sources</string>
+    <plurals name="details_source_count">
+        <item quantity="one">%1$d source</item>
+        <item quantity="other">%1$d sources</item>
+    </plurals>
     <string name="details_sources_filtered_count">%1$d shown · %2$d total</string>
     <string name="details_show_all">Show all</string>
     <string name="details_hide_excluded">Apply exclusions</string>
@@ -93,4 +96,8 @@
     <string name="details_more_series">Show</string>
     <string name="details_plays_on_play">▶ PLAYS WHEN YOU PRESS PLAY</string>
     <string name="details_picked_source_failed">That source doesn\'t work: %1$s Pick another one.</string>
+    <string name="details_trakt_lists">Trakt lists</string>
+    <string name="details_trakt_lists_in">In %1$d</string>
+    <string name="details_trakt_lists_saving">Saving to Trakt…</string>
+    <string name="details_trakt_lists_failed">Trakt refused it; try again</string>
 </resources>

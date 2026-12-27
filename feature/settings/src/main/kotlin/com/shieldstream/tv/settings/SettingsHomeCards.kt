@@ -1,5 +1,6 @@
 package com.shieldstream.tv.settings
 
+import com.shieldstream.tv.ui.theme.cardOutline
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import android.Manifest
@@ -10,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.shieldstream.tv.model.AppLanguage
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,7 +56,7 @@ internal fun FamilyRequestsCard(count: Int, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .background(if (focused) CardFocused else CardColor, CardShape)
-            .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else Color.White.copy(alpha = 0.08f), CardShape)
+            .cardOutline(focused, CardShape)
             .onFocusChanged { focused = it.isFocused }
             .tvClickable(onClick = onClick)
             .padding(horizontal = 24.dp, vertical = 18.dp),
@@ -204,6 +204,42 @@ internal fun HighResBackdropsCard(viewModel: SettingsViewModel = hiltViewModel()
         summary = localizedStringResource(StringsR.string.settings_high_res_backdrops_summary),
         enabled = enabled,
         onChange = viewModel::setHighResBackdrops,
+    )
+}
+
+/** Catálogo infinito: las filas siguen cargando títulos al llegar al final. */
+@Composable
+internal fun InfiniteCatalogCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val enabled by viewModel.infiniteCatalog.collectAsStateWithLifecycle()
+    OnOffCard(
+        title = localizedStringResource(StringsR.string.settings_infinite_catalog),
+        summary = localizedStringResource(StringsR.string.settings_infinite_catalog_summary),
+        enabled = enabled,
+        onChange = viewModel::setInfiniteCatalog,
+    )
+}
+
+/** Fuentes solo de los addons de Stremio (#15): para quien no tiene servicio debrid. */
+@Composable
+internal fun AddonsOnlySourcesCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val enabled by viewModel.addonsOnlySources.collectAsStateWithLifecycle()
+    OnOffCard(
+        title = localizedStringResource(StringsR.string.settings_addons_only),
+        summary = localizedStringResource(StringsR.string.settings_addons_only_summary),
+        enabled = enabled,
+        onChange = viewModel::setAddonsOnlySources,
+    )
+}
+
+/** Fuera del Inicio lo que aún no se puede ver: estrenos futuros y películas que solo están en cines. */
+@Composable
+internal fun OnlyReleasedCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val enabled by viewModel.onlyReleased.collectAsStateWithLifecycle()
+    OnOffCard(
+        title = localizedStringResource(StringsR.string.settings_only_released),
+        summary = localizedStringResource(StringsR.string.settings_only_released_summary),
+        enabled = enabled,
+        onChange = viewModel::setOnlyReleased,
     )
 }
 

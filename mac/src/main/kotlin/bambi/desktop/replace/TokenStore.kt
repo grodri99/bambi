@@ -61,22 +61,39 @@ class TokenStore @Inject constructor(private val store: SecretStore) {
         if (!ok) Log.w("TokenStore", "No se pudo guardar en el llavero")
     }
 
+    /** Todos los secretos (claves de servicios, sesiones de Trakt…), para llevarlos a otro dispositivo. */
+    fun exportSecrets(): Map<String, String> = synchronized(lock) { memory.toMap() }
+
+    /** Sustituye los secretos por los de una copia de otro dispositivo (si el llavero no está disponible, nada). */
+    fun importSecrets(values: Map<String, String>) {
+        synchronized(lock) {
+            if (!_available.value) return
+            memory.clear()
+            memory.putAll(values)
+            persist()
+        }
+    }
+
     var token: String?
         get() = getSecret(RD_TOKEN)
         set(value) = setSecret(RD_TOKEN, value)
 
     val tmdbKey: String? get() = getSecret(TMDB_KEY)
     val subdlKey: String? get() = getSecret(SUBDL_KEY)
+    val openSubtitlesKey: String? get() = getSecret(OPENSUBTITLES_KEY)
 
     companion object {
         const val RD_TOKEN = "rd_token"
         const val TMDB_KEY = "tmdb_key"
         const val SUBDL_KEY = "subdl_key"
+        const val OPENSUBTITLES_KEY = "opensubtitles_key"
 
         fun keyNameFor(service: ApiService): String = when (service) {
             ApiService.REAL_DEBRID -> RD_TOKEN
             ApiService.TMDB -> TMDB_KEY
             ApiService.SUBDL -> SUBDL_KEY
+            ApiService.OPENSUBTITLES -> OPENSUBTITLES_KEY
+            ApiService.MDBLIST -> "mdblist_key"
             ApiService.AIOSTREAMS -> "aiostreams_url"
             ApiService.TORBOX -> "torbox_key"
             ApiService.PREMIUMIZE -> "premiumize_key"

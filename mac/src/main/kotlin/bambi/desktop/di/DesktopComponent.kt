@@ -25,6 +25,7 @@ interface DesktopGraph {
     fun torrentioLinkResolver(): TorrentioLinkResolver
     fun apiKeys(): ApiKeysRepository
     fun settings(): SettingsRepository
+    fun remoteBridge(): com.shieldstream.tv.domain.RemoteBridge
     fun realDebrid(): RealDebridRepository
     fun catalog(): CatalogRepository
     fun episodeTracking(): EpisodeTrackingRepository

@@ -1,11 +1,12 @@
 package com.shieldstream.tv.settings
 
+import com.shieldstream.tv.ui.theme.cardOutline
+import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.model.SubtitleColor
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,13 +41,13 @@ import com.shieldstream.tv.ui.theme.DisplayFont
 
 // Piezas comunes de Ajustes: colores, títulos de sección y tarjetas genéricas.
 
-internal val SettingsBackground = Brush.verticalGradient(listOf(Color(0xFF151622), Color.Black))
+internal val SettingsBackground: Brush get() = AppColors.ScreenGradient
 
-internal val CardColor = Color(0xFF1A1C27)
+internal val CardColor: Color get() = AppColors.Surface
 
-internal val CardFocused = Color(0xFF2A2D3D)
+internal val CardFocused: Color get() = AppColors.SurfaceFocused
 
-internal val CardShape = RoundedCornerShape(14.dp)
+internal val CardShape: androidx.compose.ui.graphics.Shape get() = AppShapes.Control
 
 internal val SettingsMuted = Color.White.copy(alpha = 0.6f)
 
@@ -78,11 +79,7 @@ internal fun FocusCard(
         modifier
             .fillMaxWidth()
             .background(if (focused) CardFocused else CardColor, CardShape)
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) Color.White else Color.White.copy(alpha = 0.08f),
-                shape = CardShape,
-            )
+            .cardOutline(focused, CardShape)
             .onFocusChanged { focused = it.isFocused }
             .tvClickable(onClick = onClick ?: {})
             .padding(horizontal = 24.dp, vertical = 18.dp),

@@ -24,9 +24,11 @@ object UpNext {
         return all.entries.mapNotNull { (key, progress) -> parse(key, progress) }
             .groupBy { it.showId }
             .values
-            .mapNotNull { episodes -> episodes.maxByOrNull { it.updatedAt } }
+            .mapNotNull { episodes -> episodes.maxWithOrNull(compareBy({ it.updatedAt }, { it.season }, { it.episode })) }
             .filter { candidate ->
-                all[WatchProgress.episodeKey(candidate.showId, candidate.season, candidate.episode)]?.isWatched == true
+                // A medias por segunda vez: ya sale en Seguir viendo.
+                all[WatchProgress.episodeKey(candidate.showId, candidate.season, candidate.episode)]
+                    ?.let { it.isWatched && !it.isResumable } == true
             }
             .sortedByDescending { it.updatedAt }
             .take(maxItems)
@@ -50,7 +52,8 @@ object UpNext {
         val numbers = episodes
             .filter { it.season == season.number && it.number > 0 }
             .mapTo(mutableSetOf()) { it.number }
-        return numbers.size == season.episodeCount && (1..season.episodeCount).all { it in numbers }
+        // Seguidos y todos, empiecen en el 1 o no (el anime de numeración corrida: la temporada 2 va del 13 al 24).
+        return numbers.size == season.episodeCount && numbers.max() - numbers.min() + 1 == season.episodeCount
     }
 
     fun nextEpisode(

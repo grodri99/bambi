@@ -19,6 +19,7 @@ class ProfileDataCleaner @Inject constructor(
             WatchProgressRepositoryImpl.prefsNameFor(profileId),
             MyListRepositoryImpl.prefsNameFor(profileId),
             EpisodeTrackingRepositoryImpl.prefsNameFor(profileId),
+            "track_memory_$profileId",
         )) {
             if (Build.VERSION.SDK_INT >= 24) {
                 context.deleteSharedPreferences(name)
@@ -36,6 +37,7 @@ class ProfileDataCleaner @Inject constructor(
             .remove("last_$profileId")
             .remove("remote_$profileId")
             .remove("wl_$profileId")
+            .remove("lists_$profileId")
             .apply()
     }
 }

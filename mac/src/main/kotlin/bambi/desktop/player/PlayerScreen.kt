@@ -93,6 +93,8 @@ fun PlayerScreen(
                 val down = e.type == KeyEventType.KeyDown
                 when (e.key) {
                     Key.Spacebar -> { if (down) session.togglePause(); true }
+                    // OK del móvil cuando hace de mando.
+                    Key.Enter, Key.NumPadEnter -> { if (down && bambi.desktop.input.KeyRepeat.repeatCountOf(e.nativeKeyEvent) == 0) session.togglePause(); true }
                     Key.DirectionRight -> { if (down) session.seekBy(10_000); true }
                     Key.DirectionLeft -> { if (down) session.seekBy(-10_000); true }
                     Key.DirectionUp -> { if (down) session.setVolume(session.volume.value + 5); true }
@@ -186,6 +188,12 @@ private fun PlayerControls(
                 Text(formatClock(st.positionMs), color = Color.White, fontSize = 13.sp, modifier = Modifier.width(60.dp))
                 BarSlider(if (st.durationMs > 0) st.positionMs.toFloat() / st.durationMs else 0f, { session.seekTo((it * st.durationMs).toLong()) }, Modifier.weight(1f).testTag("seekbar"))
                 Text(formatClock(st.durationMs), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, modifier = Modifier.width(60.dp).padding(start = 8.dp))
+            }
+            val chapter = chapterLabel(st.chapters, Chapters.indexAt(st.chapters, st.positionMs))
+            val endsAt = com.shieldstream.tv.ui.component.rememberEndsAt(((st.durationMs - st.positionMs) / speed).toLong().takeIf { st.durationMs > 0 })
+                ?.let { localizedStringResource(StringsR.string.details_ends_at, it) }
+            listOfNotNull(chapter.takeIf { it.isNotBlank() }, endsAt).takeIf { it.isNotEmpty() }?.let {
+                Text(it.joinToString("  ·  "), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 60.dp).testTag("ends_at"))
             }
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

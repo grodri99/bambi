@@ -1,5 +1,7 @@
 package com.shieldstream.tv.settings
 
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.strings.keyNameResource
@@ -120,7 +122,9 @@ private fun ServiceLogo(service: ApiService) {
         ApiService.DEBRID_LINK -> "DL" to Color(0xFF2F7DE1)
         ApiService.OFFCLOUD -> "OC" to Color(0xFF1FA58E)
         ApiService.TMDB -> "TM" to Color(0xFF01B4E4)
+        ApiService.OPENSUBTITLES -> "OS" to Color(0xFF3A8DDE)
         ApiService.SUBDL -> "SD" to Color(0xFFF08A24)
+        ApiService.MDBLIST -> "MD" to Color(0xFF4C8DF6)
         ApiService.AIOSTREAMS -> "+" to Color(0xFF8E5CF7)
     }
     Box(
@@ -136,7 +140,8 @@ private fun StatusPill(status: ServiceStatus) {
     val (color, text) = when (status) {
         ServiceStatus.Missing -> SettingsAmber to localizedStringResource(StringsR.string.settings_not_set_up)
         ServiceStatus.Checking -> SettingsMuted to localizedStringResource(StringsR.string.settings_checking)
-        is ServiceStatus.Ok -> SettingsGreen to (status.detail ?: localizedStringResource(StringsR.string.settings_connected))
+        is ServiceStatus.Ok -> (if (status.warning) SettingsAmber else SettingsGreen) to
+            (status.detail ?: localizedStringResource(StringsR.string.settings_connected))
         is ServiceStatus.Bad -> SettingsRed to status.message
     }
     Row(
@@ -299,8 +304,8 @@ internal fun KeyEditorDialog(
         Column(
             Modifier
                 .width(if (editor.service == ApiService.ALLDEBRID) 1040.dp else 720.dp)
-                .background(Color(0xFF1B1D29), RoundedCornerShape(20.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(20.dp))
+                .background(AppColors.Surface, AppShapes.Dialog)
+                .border(1.dp, Color.White.copy(alpha = 0.1f), AppShapes.Dialog)
                 .padding(36.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -367,11 +372,11 @@ internal fun KeyEditorDialog(
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF101119), RoundedCornerShape(10.dp))
+                            .background(AppColors.Inset, AppShapes.Field)
                             .border(
                                 width = if (fieldFocused) 2.dp else 1.dp,
                                 color = if (fieldFocused) Color.White else Color.White.copy(alpha = 0.2f),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = AppShapes.Field,
                             )
                             .padding(horizontal = 18.dp, vertical = 16.dp),
                     ) {

@@ -15,23 +15,14 @@ class TrailerPreviewTest {
     private val ratio = 16f / 9f
 
     @Test
-    fun `embed autoplays muted without controls and loops the same video`() {
-        assertEquals(
-            "https://www.youtube-nocookie.com/embed/abc123?autoplay=1&mute=1&controls=0&modestbranding=1" +
-                "&rel=0&iv_load_policy=3&playsinline=1&loop=1&playlist=abc123&disablekb=1&fs=0&cc_load_policy=0",
-            embedUrl("abc123"),
-        )
-    }
-
-    @Test
-    fun `embed never asks for sound and hides the YouTube chrome`() {
-        val url = embedUrl("xyz")
-        assertTrue(url.contains("mute=1"))
-        assertTrue(url.contains("loop=1&playlist=xyz"))
-        assertTrue(url.contains("controls=0"))
-        // Sin `enablejsapi` no hace falta cargar la API de IFrame: solo se lee el <video> por JS.
-        assertFalse(url.contains("enablejsapi"))
-        assertFalse(url.contains("cc_load_policy=1"))
+    fun `trailer page autoplays muted without controls and loops the same video`() {
+        val html = trailerHtml("abc123")
+        assertTrue(html.contains("videoId: 'abc123'"))
+        assertTrue(html.contains("autoplay:1, mute:1, controls:0"))
+        assertTrue(html.contains("loop:1, playlist:'abc123'"))
+        assertTrue(html.contains("origin:'$TrailerOrigin'"))
+        assertTrue(html.contains("https://www.youtube.com/iframe_api"))
+        assertFalse(html.contains("cc_load_policy:1"))
     }
 
     @Test
@@ -68,34 +59,24 @@ class TrailerPreviewTest {
     }
 
     @Test
-    fun `key is sanitised before going into the embed URL`() {
-        val url = embedUrl("ab&c?d/e f#g")
+    fun `key is sanitised before going into the trailer page`() {
+        val html = trailerHtml("ab&c?d/e f#g'x")
 
-        // Solo letras, números, `-` y `_`: un `&` en la clave no puede añadir parámetros.
-        assertEquals(
-            "https://www.youtube-nocookie.com/embed/abcdefg?autoplay=1&mute=1&controls=0&modestbranding=1" +
-                "&rel=0&iv_load_policy=3&playsinline=1&loop=1&playlist=abcdefg&disablekb=1&fs=0&cc_load_policy=0",
-            url,
-        )
-        assertFalse(url.contains("&c?"))
-    }
-
-    @Test
-    fun `safe YouTube key characters are kept`() {
-        val url = embedUrl("ab-c_D123")
-
-        assertTrue(url.contains("/embed/ab-c_D123?"))
-        assertTrue(url.contains("playlist=ab-c_D123&"))
+        // Solo letras, números, `-` y `_`: la clave no puede salirse de la cadena de JavaScript.
+        assertTrue(html.contains("videoId: 'abcdefgx'"))
+        assertFalse(html.contains("&c?"))
+        assertTrue(trailerHtml("ab-c_D123").contains("videoId: 'ab-c_D123'"))
     }
 
     @Test
     fun `playback probe mutes and reports whether the video is running`() {
-        assertTrue(PlaybackProbe.contains("v.muted=true"))
-        assertTrue(PlaybackProbe.contains("v.volume=0"))
-        assertTrue(PlaybackProbe.contains("v.play()"))
+        assertTrue(PlaybackProbe.contains("p.mute()"))
+        assertTrue(PlaybackProbe.contains("p.playVideo()"))
+        assertTrue(PlaybackProbe.contains("getPlayerState()===1"))
         assertTrue(PlaybackProbe.contains("'yes'"))
         assertTrue(PlaybackProbe.contains("'no'"))
-        assertEquals(20, ProbeAttempts)
+        assertTrue(PlaybackProbe.contains("getCurrentTime()>=4"))
+        assertEquals(40, ProbeAttempts)
         assertEquals(400L, ProbeIntervalMs)
     }
 

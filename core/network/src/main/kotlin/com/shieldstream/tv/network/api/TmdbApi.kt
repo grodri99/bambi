@@ -115,7 +115,14 @@ interface TmdbApi {
     suspend fun search(
         @Query("api_key") key: String,
         @Query("query") query: String,
+        @Query("page") page: Int = 1,
     ): TmdbSearchResponse
+
+    @GET("3/movie/{id}/release_dates")
+    suspend fun movieReleaseDates(
+        @Path("id") id: Int,
+        @Query("api_key") key: String,
+    ): com.shieldstream.tv.network.dto.TmdbReleaseDatesDto
 
     @GET("3/movie/{id}")
     suspend fun movieDetails(
@@ -154,6 +161,15 @@ interface TmdbApi {
         @Query("api_key") key: String,
         @Query("append_to_response") append: String = "combined_credits",
     ): TmdbPersonDto
+
+    /** «Más como esto»: [kind] es `movie` o `tv`; [list], `recommendations` o `similar`. */
+    @GET("3/{kind}/{id}/{list}")
+    suspend fun related(
+        @Path("kind") kind: String,
+        @Path("id") id: Int,
+        @Path("list") list: String,
+        @Query("api_key") key: String,
+    ): TmdbSearchResponse
 
     @GET("3/movie/{id}/external_ids")
     suspend fun movieExternalIds(

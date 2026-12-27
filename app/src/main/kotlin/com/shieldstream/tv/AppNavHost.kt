@@ -60,6 +60,8 @@ fun AppNavHost(
     onWatchNextHandled: (WatchNextRequest) -> Unit,
     resumeIntro: StateFlow<ResumeIntro?>,
     onResumeIntroDone: (ResumeIntro) -> Unit,
+    screensaverMinutes: Int = 0,
+    remote: com.shieldstream.tv.domain.RemoteBridge? = null,
 ) {
     val navController = rememberNavController()
     val gate: SetupGateViewModel = hiltViewModel()
@@ -121,6 +123,15 @@ fun AppNavHost(
         } else {
             onWatchNextHandled(pending)
         }
+    }
+    // Búsqueda escrita en el móvil: se vuelve a Inicio, que abre el buscador con ella.
+    val remoteSearch by (remote?.search ?: remember { kotlinx.coroutines.flow.MutableStateFlow(null) }).collectAsState()
+    var handledRemoteSearch by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
+    LaunchedEffect(remoteSearch?.id) {
+        val id = remoteSearch?.id ?: return@LaunchedEffect
+        if (id == handledRemoteSearch) return@LaunchedEffect
+        handledRemoteSearch = id
+        navController.popBackStack("main", inclusive = false)
     }
     val toMainFresh = {
         navController.navigate("main") { popUpTo(navController.graph.id) { inclusive = true } }
@@ -239,6 +250,7 @@ fun AppNavHost(
                     }
                 },
                 onOpenSettings = { navController.navigate("settings") },
+                remoteSearchId = remoteSearch?.id,
             )
             UpdatePrompt()
         }
@@ -248,7 +260,7 @@ fun AppNavHost(
                 onBack = { if (entry.isVisible()) navController.popBackStack() },
                 onPlay = { if (entry.isVisible()) navController.navigate("player") },
                 onOpenPerson = { id -> if (entry.isVisible()) navController.navigate("person/$id") },
-                onOpenTrailer = { keys -> if (entry.isVisible()) com.shieldstream.tv.player.TrailerActivity.start(context, keys) },
+                onOpenTrailer = { keys, foreign -> if (entry.isVisible()) com.shieldstream.tv.player.TrailerActivity.start(context, keys, foreign) },
                 onOpenItem = { item ->
                     if (entry.isVisible()) {
                         holder.selectItem(item)
@@ -286,6 +298,7 @@ fun AppNavHost(
                 onOpenSetup = { navController.navigate("setup_again") },
                 onOpenPhoneConfig = { navController.navigate("phone_config") },
                 onOpenAddons = { navController.navigate("addons") },
+                onOpenPhoneRemote = { navController.navigate("phone_remote") },
                 onOpenRequests = { navController.navigate("requests") },
             )
         }
@@ -297,6 +310,9 @@ fun AppNavHost(
         }
         composable("phone_config") { entry ->
             PhoneConfigScreen(onDone = { if (entry.isVisible()) navController.popBackStack() })
+        }
+        composable("phone_remote") { entry ->
+            com.shieldstream.tv.settings.remote.PhoneRemoteScreen(onDone = { if (entry.isVisible()) navController.popBackStack() })
         }
         composable("phone_setup") { entry ->
             val context = LocalContext.current
@@ -347,6 +363,11 @@ fun AppNavHost(
         )
     } else {
         ResumeIntroOverlay(resumeIntro, currentEntry?.destination?.route, intro, onResumeIntroDone) { reveal = it }
+        val route = currentEntry?.destination?.route
+        com.shieldstream.tv.ambient.AmbientOverlay(
+            minutes = screensaverMinutes,
+            allowed = route != null && route !in NO_SCREENSAVER_ROUTES,
+        )
     }
     }
 }
@@ -384,6 +405,11 @@ private fun ResumeIntroOverlay(
 private const val ICON_WARM_DELAY_MS = 8_000L
 
 private val NO_RESUME_INTRO_ROUTES = setOf("intro", "player", "setup", "phone_setup", "profile_loading")
+
+/** Donde no sale el salvapantallas: vídeos y pantallas con un QR o una clave que hay que tener a la vista. */
+private val NO_SCREENSAVER_ROUTES = setOf(
+    "player", "setup", "setup_again", "phone_setup", "phone_setup_again", "phone_config", "phone_remote", "trakt_connect/{id}", "profile_loading",
+)
 
 private val WATCH_NEXT_INTERRUPT_ROUTES = setOf("details", "player", "settings")
 

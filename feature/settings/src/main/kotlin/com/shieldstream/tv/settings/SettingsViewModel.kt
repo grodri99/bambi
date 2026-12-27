@@ -41,7 +41,7 @@ import javax.inject.Inject
 sealed interface ServiceStatus {
     data object Missing : ServiceStatus
     data object Checking : ServiceStatus
-    data class Ok(val detail: String?) : ServiceStatus
+    data class Ok(val detail: String?, val warning: Boolean = false) : ServiceStatus
     data class Bad(val message: String) : ServiceStatus
 }
 
@@ -60,7 +60,7 @@ data class KeyEditor(
 
 private data class PlaybackSettings(
     val bufferSeconds: Int,
-    val seekThumbnails: Boolean,
+    val seekThumbnails: Boolean?,
     val debrid: DebridService,
     val optimization: DeviceOptimization,
     val experimentalSubtitleSync: Boolean,
@@ -97,6 +97,9 @@ class SettingsViewModel @Inject constructor(
     private val statuses = MutableStateFlow<Map<ApiService, ServiceStatus>>(emptyMap())
     private val editor = MutableStateFlow<KeyEditor?>(null)
 
+    /** La clave de cada servicio que ya se ha comprobado (o se está comprobando). */
+    private val checkedKeys = HashMap<ApiService, String?>()
+
     private val playback = combine(
         settings.maxBufferSeconds,
         settings.seekThumbnails,
@@ -124,7 +127,9 @@ class SettingsViewModel @Inject constructor(
                 ServiceUi(
                     service = service,
                     maskedKey = if (service == ApiService.AIOSTREAMS) {
-                        texts.get(StringsR.string.settings_addons_count, StremioAddons.parse(key.orEmpty()).size)
+                        StremioAddons.parse(key.orEmpty()).size.let { n ->
+                            if (n == 1) texts.get(StringsR.string.settings_addons_count_one) else texts.get(StringsR.string.settings_addons_count, n)
+                        }
                     } else {
                         key?.let(::mask)
                     },
@@ -143,14 +148,23 @@ class SettingsViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState.Loading)
 
     init {
-        apiKeys.keys.value.forEach { (service, key) ->
-            if (!key.isNullOrBlank()) {
-                viewModelScope.launch {
-                    val result = apiKeys.check(service, key).toStatus()
-                    statuses.update { it + (service to result) }
+        // También al cambiar una clave con Ajustes abiertos (desde el móvil o en Addons): si no, se quedaba en
+        // «Comprobando…» o con el resultado de la clave anterior.
+        viewModelScope.launch {
+            apiKeys.keys.collect { keys ->
+                keys.forEach { (service, key) ->
+                    if (checkedKeys[service] == key) return@forEach
+                    checkedKeys[service] = key
+                    statuses.update { it - service }
+                    if (!key.isNullOrBlank()) launch { checkKey(service, key) }
                 }
             }
         }
+    }
+
+    private suspend fun checkKey(service: ApiService, key: String) {
+        val result = apiKeys.check(service, key).toStatus()
+        if (apiKeys.keys.value[service] == key) statuses.update { it + (service to result) }
     }
 
     fun setLanguage(language: AppLanguage, onSaved: () -> Unit) {
@@ -175,6 +189,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setIntroAlways(enabled) }
     }
 
+    val skin: StateFlow<com.shieldstream.tv.model.AppSkin> =
+        settings.skin.stateIn(viewModelScope, SharingStarted.Eagerly, settings.currentSkin)
+
+    fun setSkin(skin: com.shieldstream.tv.model.AppSkin) {
+        viewModelScope.launch { settings.setSkin(skin) }
+    }
+
     val softBackdrops: StateFlow<Boolean> =
         settings.softBackdrops.stateIn(viewModelScope, SharingStarted.Eagerly, settings.softBackdropsEnabled)
 
@@ -187,6 +208,27 @@ class SettingsViewModel @Inject constructor(
 
     fun setHighResBackdrops(enabled: Boolean) {
         viewModelScope.launch { settings.setHighResBackdrops(enabled) }
+    }
+
+    val infiniteCatalog: StateFlow<Boolean> =
+        settings.infiniteCatalog.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setInfiniteCatalog(enabled: Boolean) {
+        viewModelScope.launch { settings.setInfiniteCatalog(enabled) }
+    }
+
+    val addonsOnlySources: StateFlow<Boolean> =
+        settings.addonsOnlySources.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setAddonsOnlySources(enabled: Boolean) {
+        viewModelScope.launch { settings.setAddonsOnlySources(enabled) }
+    }
+
+    val onlyReleased: StateFlow<Boolean> =
+        settings.onlyReleased.stateIn(viewModelScope, SharingStarted.Eagerly, settings.onlyReleasedEnabled)
+
+    fun setOnlyReleased(enabled: Boolean) {
+        viewModelScope.launch { settings.setOnlyReleased(enabled) }
     }
 
     val billboardTrailers: StateFlow<Boolean> =
@@ -303,8 +345,9 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = apiKeys.check(current.service, key)) {
                 is KeyCheck.Valid -> {
+                    checkedKeys[current.service] = key
                     apiKeys.set(current.service, key)
-                    statuses.update { it + (current.service to ServiceStatus.Ok(result.detail)) }
+                    statuses.update { it + (current.service to ServiceStatus.Ok(result.detail, result.warning)) }
                     editor.value = null
                 }
                 is KeyCheck.Invalid -> editor.value = current.copy(busy = false, error = result.message)
@@ -352,6 +395,41 @@ class SettingsViewModel @Inject constructor(
 
     fun setSwitchFromPickedSource(enabled: Boolean) {
         viewModelScope.launch { settings.setSwitchFromPickedSource(enabled) }
+    }
+
+    val voiceBoost: StateFlow<Int> = settings.voiceBoost.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    fun shiftVoiceBoost(delta: Int) {
+        viewModelScope.launch { settings.setVoiceBoost(Math.floorMod(voiceBoost.value + delta, 3)) }
+    }
+
+    val equalizerPreset: StateFlow<com.shieldstream.tv.model.EqualizerPreset> =
+        settings.equalizerPreset.stateIn(viewModelScope, SharingStarted.Eagerly, com.shieldstream.tv.model.EqualizerPreset.OFF)
+
+    fun shiftEqualizer(delta: Int) {
+        val all = com.shieldstream.tv.model.EqualizerPreset.entries
+        viewModelScope.launch { settings.setEqualizerPreset(all[Math.floorMod(all.indexOf(equalizerPreset.value) + delta, all.size)]) }
+    }
+
+    val autoSoftwareAudio: StateFlow<Boolean> =
+        settings.autoSoftwareAudio.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun setAutoSoftwareAudio(enabled: Boolean) {
+        viewModelScope.launch { settings.setAutoSoftwareAudio(enabled) }
+    }
+
+    val externalPlayer: StateFlow<Boolean> = settings.externalPlayer
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setExternalPlayer(enabled: Boolean) {
+        viewModelScope.launch { settings.setExternalPlayer(enabled) }
+    }
+
+    val softwareAudioDecoding: StateFlow<Boolean> = settings.softwareAudioDecoding
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setSoftwareAudioDecoding(enabled: Boolean) {
+        viewModelScope.launch { settings.setSoftwareAudioDecoding(enabled) }
     }
 
     val autoSkipIntro: StateFlow<Boolean> = settings.autoSkipIntro
@@ -403,7 +481,6 @@ class SettingsViewModel @Inject constructor(
 
     fun setSeekThumbnails(enabled: Boolean) {
         viewModelScope.launch {
-            if (settings.deviceOptimization.first() == DeviceOptimization.AUTOMATIC) return@launch
             settings.setSeekThumbnails(enabled)
         }
     }
@@ -417,7 +494,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun KeyCheck.toStatus(): ServiceStatus = when (this) {
-        is KeyCheck.Valid -> ServiceStatus.Ok(detail)
+        is KeyCheck.Valid -> ServiceStatus.Ok(detail, warning)
         is KeyCheck.Invalid -> ServiceStatus.Bad(message)
     }
 

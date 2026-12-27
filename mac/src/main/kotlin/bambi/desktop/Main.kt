@@ -116,7 +116,7 @@ fun main() {
             title = "Bambi",
             onPreviewKeyEvent = { e ->
                 KeyRepeat.onKey(e.nativeKeyEvent, e.type == KeyEventType.KeyDown)
-                false
+                AmbientGate.onKey(released = e.type == KeyEventType.KeyUp)
             },
             // Atajos aunque ningún elemento tenga el foco (Esc, ⌘[, ⌘F, ⌘, y ⌃⌘F).
             onKeyEvent = { GlobalKeys.handle(it) },

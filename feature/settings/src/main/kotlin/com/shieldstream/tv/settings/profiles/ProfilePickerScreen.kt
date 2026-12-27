@@ -53,7 +53,7 @@ import com.shieldstream.tv.ui.component.onBackKey
 import com.shieldstream.tv.ui.component.tvClickable
 import kotlinx.coroutines.delay
 
-internal val ProfileBackground = Brush.verticalGradient(listOf(Color(0xFF14151F), Color.Black))
+internal val ProfileBackground: Brush get() = AppColors.ScreenGradient
 internal val ProfileMuted = Color.White.copy(alpha = 0.55f)
 
 @Composable
@@ -65,7 +65,7 @@ fun ProfilePickerScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val ready = state as? ProfilesUiState.Ready ?: run {
-        Box(Modifier.fillMaxSize().background(Color.Black))
+        Box(Modifier.fillMaxSize().background(AppColors.Canvas))
         return
     }
     var manage by remember { mutableStateOf(false) }

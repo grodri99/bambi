@@ -4,8 +4,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
+import com.shieldstream.tv.model.AppSkin
 import com.shieldstream.tv.model.ProfileTheme
 
 /**
@@ -13,23 +17,64 @@ import com.shieldstream.tv.model.ProfileTheme
  * Bambi marca progreso, selección, novedades y los indicadores activos.
  */
 object AppColors {
+    private var skin by mutableStateOf(Skins.of(AppSkin.BAMBI))
+
+    /** Tema visual activo. Todo lo de abajo que dependa de él se lee como estado de Compose. */
+    internal val Skin: SkinTokens get() = skin
+
+    /** Fondo de las pantallas de catálogo y final de los degradados sobre las imágenes. */
+    val Canvas: Color get() = skin.canvas
+
     /** Full-screen canvas. */
-    val Background = Color(0xFF0E0E10)
+    val Background: Color get() = skin.background
 
     /** Top stop of subtle full-screen gradients and image placeholders behind backdrops. */
-    val BackgroundRaised = Color(0xFF151622)
+    val BackgroundRaised: Color get() = skin.backgroundRaised
+
+    /** Degradado de pantalla completa (Inicio, Ajustes, perfiles). */
+    val ScreenGradient: Brush
+        get() = Brush.verticalGradient(
+            listOf(if (skin.accentGlow > 0f) lerp(skin.canvas, AccentDark, skin.accentGlow) else skin.backgroundRaised, skin.canvas),
+        )
 
     /** Panels, cards, dialogs, and unfocused controls. */
-    val Surface = Color(0xFF1A1C27)
+    val Surface: Color get() = skin.surface
 
     /** Focused panel rows when the control does not invert to white. */
-    val SurfaceFocused = Color(0xFF2A2D3D)
+    val SurfaceFocused: Color get() = skin.surfaceFocused
 
     /** Text fields and inset areas inside a [Surface]. */
-    val Field = Color(0xFF101012)
+    val Field: Color get() = skin.field
+
+    /** Campos de texto de Ajustes, algo más oscuros que su tarjeta. */
+    val Inset: Color get() = skin.inset
+
+    /** Ventanas pequeñas sobre el vídeo o sobre otra pantalla. */
+    val Dialog: Color get() = skin.dialog
+
+    /** Teclas y campo del buscador, con su borde. */
+    val Key: Color get() = skin.key
+    val KeyOutline: Color get() = skin.keyOutline
+
+    /** Botones de categoría de Inicio (degradado). */
+    val Chip: Brush get() = Brush.verticalGradient(listOf(skin.chipTop, skin.chipBottom))
 
     /** Image and skeleton placeholders. */
-    val Placeholder = Color(0xFF232327)
+    val Placeholder: Color get() = skin.placeholder
+    val Skeleton: Color get() = skin.skeleton
+
+    /** Borde fino de tarjetas y paneles sin foco. */
+    val Outline: Color get() = skin.outline
+
+    /** Borde de cristal (más claro arriba) de carátulas, botones y tarjetas; null si el tema no lo lleva. */
+    val Rim: Brush? get() = skin.rim
+
+    /** El menú de arriba va dentro de una píldora flotante. */
+    val FloatingTopBar: Boolean get() = skin.floatingTopBar
+
+    fun applySkin(value: AppSkin) {
+        skin = Skins.of(value)
+    }
 
     /** Acento del perfil activo: progreso, selección e indicadores activos. */
     var Accent by mutableStateOf(Color(0xFFE50914))
@@ -69,16 +114,40 @@ object AppColors {
     }
 }
 
-/** Shared corner radii. Use these instead of ad-hoc `RoundedCornerShape` values. */
+/** Esquinas compartidas; dependen del tema. Úsalas en vez de `RoundedCornerShape` sueltos. */
 object AppShapes {
     /** Small labels: age ratings, media badges, "new" tags, checkboxes, skeleton text. */
-    val Badge = RoundedCornerShape(4.dp)
+    val Badge: Shape get() = AppColors.Skin.badge
 
-    /** Buttons, cards, posters, list rows, keys, and text fields. */
-    val Control = RoundedCornerShape(14.dp)
+    /** Teclas y campo del buscador. */
+    val Key: Shape get() = AppColors.Skin.keyShape
+
+    /** Carátulas, miniaturas de capítulo y filas finas. */
+    val Image: Shape get() = AppColors.Skin.image
+
+    /** Botones principales ([com.shieldstream.tv.ui.component.TvButton]). */
+    val Button: Shape get() = AppColors.Skin.button
+
+    /** Piezas pequeñas dentro de un panel. */
+    val Small: Shape get() = AppColors.Skin.small
+
+    /** Campos de texto y botones medianos. */
+    val Field: Shape get() = AppColors.Skin.fieldShape
+
+    /** Filas de los asistentes. */
+    val Row: Shape get() = AppColors.Skin.row
+
+    /** Buttons, cards, list rows. */
+    val Control: Shape get() = AppColors.Skin.control
 
     /** Panels, sheets, and dialogs. */
-    val Panel = RoundedCornerShape(16.dp)
+    val Panel: Shape get() = AppColors.Skin.panel
+
+    /** Tarjetas grandes: portada, ventanas de conexión. */
+    val Card: Shape get() = AppColors.Skin.card
+
+    /** Ventanas emergentes. */
+    val Dialog: Shape get() = AppColors.Skin.dialogShape
 
     /** Chips, pills, and progress bars. */
     val Pill = RoundedCornerShape(50)

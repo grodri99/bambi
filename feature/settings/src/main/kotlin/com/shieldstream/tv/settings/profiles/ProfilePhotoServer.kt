@@ -61,8 +61,11 @@ internal class ProfilePhotoServer(
         val dir = File(context.filesDir, DIR).apply { mkdirs() }
         val file = File(dir, "${profileId}_${System.currentTimeMillis()}.jpg")
         file.writeBytes(bytes)
-        // Solo la última foto de cada perfil.
-        dir.listFiles()?.filter { it.name.startsWith("${profileId}_") && it != file }?.forEach { it.delete() }
+        // Se guardan las últimas: si se sale sin guardar el perfil, la foto de antes tiene que seguir ahí.
+        dir.listFiles()?.filter { it.name.startsWith("${profileId}_") }
+            ?.sortedByDescending { it.name }
+            ?.drop(KEPT_PHOTOS)
+            ?.forEach { it.delete() }
         return Uri.fromFile(file).toString()
     }
 
@@ -122,6 +125,7 @@ internal class ProfilePhotoServer(
 
     companion object {
         const val DIR = "profile_photos"
+        private const val KEPT_PHOTOS = 3
         private const val SESSION_MS = 10 * 60 * 1000L
         private const val MAX_BYTES = 4 * 1024 * 1024
     }

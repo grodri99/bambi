@@ -1,5 +1,7 @@
 package com.shieldstream.tv.ui.component
 
+import com.shieldstream.tv.ui.theme.AppShapes
+import com.shieldstream.tv.ui.theme.glassRim
 import com.shieldstream.tv.ui.theme.AppColors
 import androidx.annotation.StringRes
 import com.shieldstream.tv.strings.localizedStringResource
@@ -101,7 +103,18 @@ fun TopBar(
             )
         }
         Row(
-            modifier = Modifier.align(Alignment.Center),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .then(
+                    if (AppColors.FloatingTopBar) {
+                        Modifier
+                            .background(AppColors.Surface.copy(alpha = 0.78f), AppShapes.Pill)
+                            .glassRim(AppShapes.Pill)
+                            .padding(horizontal = 5.dp, vertical = 4.dp)
+                    } else {
+                        Modifier
+                    },
+                ),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -182,9 +195,10 @@ private fun TopBarItem(
     // Como en Bambi: pastilla blanca al enfocar y gris translúcida en la pestaña activa.
     val background = when {
         focused -> Color.White
-        selected -> Color.White.copy(alpha = 0.18f)
+        selected -> if (AppColors.FloatingTopBar) AppColors.Accent.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.18f)
         else -> Color.Transparent
     }
+    val selectedRing = selected && !focused && AppColors.FloatingTopBar
     val foreground = when {
         focused -> Color.Black
         selected -> Color.White
@@ -198,6 +212,7 @@ private fun TopBarItem(
             }
             // Fondo dibujado ya redondeado (sin clip): en la Shield el clip de una capa escalada se perdía.
             .background(background, RoundedCornerShape(50))
+            .then(if (selectedRing) Modifier.border(1.dp, AppColors.Accent, AppShapes.Pill) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .tvClickable(onClick = onClick)
             .padding(horizontal = if (label != null) 18.dp else 10.dp, vertical = 7.dp),

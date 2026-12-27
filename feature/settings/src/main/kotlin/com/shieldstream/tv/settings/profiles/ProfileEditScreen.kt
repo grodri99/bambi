@@ -1,5 +1,8 @@
 package com.shieldstream.tv.settings.profiles
 
+import com.shieldstream.tv.ui.theme.cardOutline
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import androidx.compose.foundation.background
@@ -201,6 +204,17 @@ fun ProfileEditScreen(
                             onClick = { viewModel.setKids(!profile.kids) },
                             modifier = Modifier.focusProperties { down = saveRequester },
                         )
+                        if (profile.kids) {
+                            OptionChip(
+                                text = localizedStringResource(
+                                    StringsR.string.settings_kids_max_age,
+                                    if (profile.kidsMaxAge > 0) "${profile.kidsMaxAge}+" else localizedStringResource(StringsR.string.settings_kids_all_ages),
+                                ),
+                                highlighted = true,
+                                onClick = viewModel::cycleKidsMaxAge,
+                                modifier = Modifier.focusProperties { down = saveRequester },
+                            )
+                        }
                         OptionChip(
                             text = when {
                                 !profile.locked -> localizedStringResource(StringsR.string.settings_set_pin)
@@ -364,11 +378,11 @@ private fun NameField(value: String, onValueChange: (String) -> Unit, modifier: 
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF101119), RoundedCornerShape(10.dp))
+                    .background(AppColors.Inset, AppShapes.Field)
                     .border(
                         width = if (focused) 2.dp else 1.dp,
                         color = if (focused) Color.White else Color.White.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = AppShapes.Field,
                     )
                     .padding(horizontal = 20.dp, vertical = 16.dp),
             ) {
@@ -461,7 +475,7 @@ private fun ColorChoice(initial: String, avatar: Int, selected: Boolean, onClick
                     selected -> Color.White.copy(alpha = 0.55f)
                     else -> Color.Transparent
                 },
-                shape = RoundedCornerShape(10.dp),
+                shape = AppShapes.Field,
             )
             .padding(4.dp)
             .onFocusChanged { focused = it.isFocused }
@@ -494,12 +508,8 @@ private fun TraktCard(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (focused) Color(0xFF2A2D3D) else Color(0xFF1A1C27), RoundedCornerShape(14.dp))
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) Color.White else Color.White.copy(alpha = 0.08f),
-                shape = RoundedCornerShape(14.dp),
-            )
+            .background(if (focused) AppColors.SurfaceFocused else AppColors.Surface, AppShapes.Control)
+            .cardOutline(focused, AppShapes.Control)
             .onFocusChanged {
                 focused = it.isFocused
                 if (!it.isFocused) onFocusLost()

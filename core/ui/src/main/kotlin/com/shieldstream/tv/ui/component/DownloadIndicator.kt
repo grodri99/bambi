@@ -1,5 +1,6 @@
 package com.shieldstream.tv.ui.component
 
+import com.shieldstream.tv.ui.theme.AppShapes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -67,7 +68,7 @@ val DownloadIndicatorState.busy: Boolean get() = active > 0 || preparing != null
 fun DownloadIndicator(state: DownloadIndicatorState, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val fg = if (focused) Color.Black else Color.White
-    val shape = RoundedCornerShape(10.dp)
+    val shape = AppShapes.Field
     Column(
         modifier = modifier
             .onFocusChanged { focused = it.isFocused }

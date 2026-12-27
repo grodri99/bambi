@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Bambi</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; min-height: 100dvh; background: linear-gradient(#17171f, #000); color: #fff; font: 16px system-ui, sans-serif;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; gap: 20px; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+form { display: flex; gap: 10px; width: 100%; max-width: 380px; }
+input { flex: 1; min-width: 0; height: 50px; border-radius: 25px; border: 1px solid #ffffff2e; background: #ffffff14; color: #fff; padding: 0 20px; font-size: 16px; }
+button { border: 1px solid #ffffff1f; background: #ffffff14; color: #fff; font: inherit; cursor: pointer; display: grid; place-items: center; }
+button:active { background: #fff; color: #000; }
+button svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+form button { width: 50px; height: 50px; border-radius: 50%; background: #e50914; border: 0; }
+.pad { position: relative; width: min(74vw, 290px); aspect-ratio: 1; border-radius: 50%; background: #ffffff0d; border: 1px solid #ffffff1f; }
+.pad button { position: absolute; width: 30%; height: 30%; border: 0; background: none; border-radius: 50%; }
+.pad button:active { background: #ffffff2e; color: #fff; }
+.up { top: 2%; left: 35%; } .down { bottom: 2%; left: 35%; } .left { left: 2%; top: 35%; } .right { right: 2%; top: 35%; }
+.pad .ok { left: 32%; top: 32%; width: 36%; height: 36%; background: #ffffff1f; font-weight: 700; font-size: 20px; }
+.pad .ok:active { background: #fff; color: #000; }
+.row { display: flex; gap: 14px; }
+.row button { width: 64px; height: 64px; border-radius: 50%; }
+.wide button { width: 138px; border-radius: 32px; }
+p { margin: 0; min-height: 20px; color: #ff8a80; text-align: center; }
+</style>
+</head>
+<body>
+<form id="search"><input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search in Bambi" aria-label="Search in Bambi"><button aria-label="Search in Bambi"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M15.5 15.5 20 20"/></svg></button></form>
+<div class="pad">
+<button class="up" data-k="UP" aria-label="Up"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+<button class="left" data-k="LEFT" aria-label="Left"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+<button class="ok" data-k="OK">OK</button>
+<button class="right" data-k="RIGHT" aria-label="Right"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+<button class="down" data-k="DOWN" aria-label="Down"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+</div>
+<div class="row">
+<button data-k="REWIND" aria-label="Rewind"><svg viewBox="0 0 24 24"><path d="m11 7-6 5 6 5zM19 7l-6 5 6 5z"/></svg></button>
+<button data-k="PLAY" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path d="m5 6 7 6-7 6zM16 6v12M20 6v12"/></svg></button>
+<button data-k="FORWARD" aria-label="Fast forward"><svg viewBox="0 0 24 24"><path d="m13 7 6 5-6 5zM5 7l6 5-6 5z"/></svg></button>
+</div>
+<div class="row wide">
+<button data-k="BACK">Back</button>
+<button data-k="MENU">Audio & subs</button>
+</div>
+<p id="status" role="status"></p>
+<script>
+var token = location.hash.slice(1), status = document.getElementById('status');
+function send(path, body) {
+  return fetch(path, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'text/plain; charset=utf-8' }, body: body })
+    .then(function (r) { status.textContent = r.ok ? '' : 'Code expired: scan the QR on the TV again.'; })
+    .catch(function () { status.textContent = 'Can\u2019t reach the TV. Is Bambi open?'; });
+}
+document.querySelectorAll('[data-k]').forEach(function (b) {
+  var timer, repeat = /UP|DOWN|LEFT|RIGHT/.test(b.dataset.k) && b.dataset.k;
+  function stop() { clearInterval(timer); clearTimeout(timer); }
+  b.addEventListener('pointerdown', function (e) {
+    e.preventDefault(); stop();
+    if (navigator.vibrate) navigator.vibrate(8);
+    send('/key', b.dataset.k);
+    if (repeat) timer = setTimeout(function () { timer = setInterval(function () { send('/key', b.dataset.k); }, 160); }, 420);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { b.addEventListener(n, stop); });
+  b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+});
+document.getElementById('search').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var q = document.getElementById('q'), text = q.value.trim();
+  if (text) { send('/search', text); q.blur(); }
+});
+</script>
+</body>
+</html>
