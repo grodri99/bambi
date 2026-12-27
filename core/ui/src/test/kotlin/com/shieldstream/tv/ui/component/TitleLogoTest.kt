@@ -15,6 +15,8 @@ class TitleLogoTest {
         assertTrue(isDarkLogo(IntArray(100) { if (it < 60) clear else black }))
         assertFalse(isDarkLogo(IntArray(100) { if (it < 60) clear else white }))
         assertFalse(isDarkLogo(IntArray(100) { if (it % 2 == 0) black else red }))
+        assertFalse(isDarkLogo(IntArray(100) { red }))
+        assertTrue(isDarkLogo(IntArray(100) { 0xFF46556B.toInt() }))
         assertFalse(isDarkLogo(IntArray(100) { clear }))
     }
 }

@@ -79,7 +79,7 @@ internal fun HomeSkeleton() {
             .fillMaxSize()
             .background(AppColors.Background)
             .graphicsLayer { this.alpha = alpha }
-            .padding(start = ContentStart, top = 340.dp),
+            .padding(start = ContentStart, top = 350.dp),
     ) {
         repeat(2) {
             Box(

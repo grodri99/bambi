@@ -55,7 +55,7 @@ internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
         text = text,
         color = Color.White,
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        modifier = modifier.padding(start = 56.dp, bottom = 4.dp),
+        modifier = modifier.padding(start = DetailsMargin, bottom = 4.dp),
     )
 }
 
@@ -73,9 +73,9 @@ internal fun PeopleRow(
     returnId: Int? = null,
     returnRequester: FocusRequester? = null,
 ) {
-    ProvidePivotScroll(leading = 56.dp) {
+    ProvidePivotScroll(leading = DetailsMargin) {
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 56.dp, vertical = 14.dp),
+            contentPadding = PaddingValues(horizontal = DetailsMargin, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(people, key = { it.id }) { person ->
@@ -187,10 +187,10 @@ internal fun PosterStrip(
     returnKey: String? = null,
     returnRequester: FocusRequester? = null,
 ) {
-    ProvidePivotScroll(leading = 56.dp) {
+    ProvidePivotScroll(leading = DetailsMargin) {
         LazyRow(
             modifier = modifier,
-            contentPadding = PaddingValues(horizontal = 56.dp, vertical = 14.dp),
+            contentPadding = PaddingValues(horizontal = DetailsMargin, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(items, key = { it.key }) { item ->

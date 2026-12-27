@@ -17,6 +17,9 @@ import com.shieldstream.tv.network.dto.TmdbMovieDetailDto
 import com.shieldstream.tv.network.dto.TmdbMovieDto
 import com.shieldstream.tv.network.dto.TmdbPaginated
 import com.shieldstream.tv.network.dto.TmdbSearchResultDto
+import com.shieldstream.tv.network.dto.TmdbTranslationDataDto
+import com.shieldstream.tv.network.dto.TmdbTranslationDto
+import com.shieldstream.tv.network.dto.TmdbTranslationsDto
 import com.shieldstream.tv.network.dto.TmdbTvDetailDto
 import com.shieldstream.tv.network.dto.TmdbVideoDto
 import com.shieldstream.tv.network.dto.TmdbVideosDto
@@ -252,9 +255,20 @@ class HomeExtrasSourceTest {
         val tmdb = mockk<TmdbApi>()
         val store = mockk<TokenStore>()
         every { store.tmdbKey } returns "tmdb-key"
-        coEvery { tmdb.movieDetails(7, "tmdb-key", append = "images,release_dates", imageLanguages = any(), videoLanguages = any()) } returns
-            TmdbMovieDetailDto(id = 7, runtime = 135, genres = listOf(TmdbGenreDto(1, "Drama")))
-        coEvery { tmdb.tvDetails(8, "tmdb-key", append = "images,content_ratings", imageLanguages = any(), videoLanguages = any()) } returns
+        coEvery { tmdb.movieDetails(7, "tmdb-key", append = "images,release_dates,translations", imageLanguages = any(), videoLanguages = any()) } returns
+            TmdbMovieDetailDto(
+                id = 7,
+                runtime = 135,
+                genres = listOf(TmdbGenreDto(1, "Drama")),
+                translations = TmdbTranslationsDto(
+                    listOf(
+                        TmdbTranslationDto("tr", TmdbTranslationDataDto(overview = "Bir adam")),
+                        TmdbTranslationDto("en", TmdbTranslationDataDto(overview = "A man")),
+                        TmdbTranslationDto("es", TmdbTranslationDataDto(overview = "")),
+                    ),
+                ),
+            )
+        coEvery { tmdb.tvDetails(8, "tmdb-key", append = "images,content_ratings,translations", imageLanguages = any(), videoLanguages = any()) } returns
             TmdbTvDetailDto(
                 id = 8,
                 genres = listOf(TmdbGenreDto(2, "Sci-Fi & Fantasy")),
@@ -263,7 +277,9 @@ class HomeExtrasSourceTest {
         val source = HomeExtrasSource(tmdb, context, store, mockk<Texts>(relaxed = true))
         fun item(id: String, type: MediaType) = CatalogItem(id, null, type, "t", "", null, null, null, null)
 
-        assertEquals("2 h 15 min", source.titleFacts(item("7", MediaType.MOVIE))?.duration)
+        val movie = source.titleFacts(item("7", MediaType.MOVIE))
+        assertEquals("2 h 15 min", movie?.duration)
+        assertEquals("A man", movie?.overview) // Sin sinopsis en español: la inglesa antes que ninguna.
         val show = source.titleFacts(item("8", MediaType.TV))
         assertEquals("16+", show?.ageRating)
         assertEquals(listOf("Ciencia ficción y fantasía"), show?.genres)

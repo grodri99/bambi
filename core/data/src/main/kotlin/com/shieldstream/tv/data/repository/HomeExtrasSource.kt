@@ -223,25 +223,29 @@ class HomeExtrasSource @Inject constructor(
     suspend fun titleFacts(item: CatalogItem): TitleFacts? {
         val id = item.id.toIntOrNull() ?: return null
         val cacheKey = "${item.key}:${Lang.current.code}"
-        factsCache.get(cacheKey)?.let { return it }
+        val needsOverview = item.overview.isBlank()
+        factsCache.get(cacheKey)?.takeIf { !needsOverview || it.overview != null }?.let { return it }
+        val extra = if (needsOverview) ",translations" else ""
         // Sin las imágenes "sin idioma": de los títulos conocidos hay cientos y aquí solo hace falta el logo.
         val languages = if (Lang.isEnglish) "en" else "es,en"
         val facts = try {
             if (item.type == MediaType.TV) {
-                val d = tmdb.tvDetails(id, key, append = "images,content_ratings", imageLanguages = languages)
+                val d = tmdb.tvDetails(id, key, append = "images,content_ratings$extra", imageLanguages = languages)
                 TitleFacts(
                     ageRating = ageRatings.tv(d.content_ratings),
                     duration = seasonsText(d.seasons.count { it.season_number > 0 && it.episode_count > 0 }.takeIf { it > 0 } ?: d.number_of_seasons),
                     genres = d.genres.map { tvGenreName(it.name) },
                     logoUrl = pickLogo(d.images),
+                    overview = if (needsOverview) fallbackOverview(d.translations, Lang.current.code).orEmpty() else null,
                 )
             } else {
-                val d = tmdb.movieDetails(id, key, append = "images,release_dates", imageLanguages = languages)
+                val d = tmdb.movieDetails(id, key, append = "images,release_dates$extra", imageLanguages = languages)
                 TitleFacts(
                     ageRating = ageRatings.movie(d.release_dates),
                     duration = d.runtime?.takeIf { it > 0 }?.let { formatRuntime(it) },
                     genres = d.genres.map { it.name },
                     logoUrl = pickLogo(d.images),
+                    overview = if (needsOverview) fallbackOverview(d.translations, Lang.current.code).orEmpty() else null,
                 )
             }
         } catch (e: CancellationException) {

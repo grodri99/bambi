@@ -76,6 +76,10 @@
     <string name="details_trailer">Tráiler</string>
     <string name="details_cast">Reparto y equipo</string>
     <string name="details_collection">%1$s</string>
+    <string name="details_more_episodes">Más episodios</string>
+    <string name="details_similar">Similares</string>
+    <string name="details_cast_names">Reparto: %1$s</string>
+    <string name="details_more_options">Más opciones</string>
     <string name="details_directed_by">Dirigida por %1$s</string>
     <string name="details_created_by">Creada por %1$s</string>
     <string name="details_random_episode">Episodio al azar</string>

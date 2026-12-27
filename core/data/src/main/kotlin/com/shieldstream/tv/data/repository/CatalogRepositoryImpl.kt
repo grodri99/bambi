@@ -420,7 +420,7 @@ class CatalogRepositoryImpl @Inject constructor(
             CatalogDetails(
                 item = item.copy(
                     imdbId = d.external_ids?.imdb_id ?: item.imdbId,
-                    overview = d.overview.ifBlank { item.overview },
+                    overview = d.overview.ifBlank { item.overview }.ifBlank { fallbackOverview(d.translations, Lang.current.code).orEmpty() },
                     backdropUrl = d.backdrop_path?.let { backdrop(it) } ?: item.backdropUrl,
                 ),
                 logoUrl = pickLogo(d.images),
@@ -445,7 +445,7 @@ class CatalogRepositoryImpl @Inject constructor(
             CatalogDetails(
                 item = item.copy(
                     imdbId = d.imdb_id ?: item.imdbId,
-                    overview = d.overview.ifBlank { item.overview },
+                    overview = d.overview.ifBlank { item.overview }.ifBlank { fallbackOverview(d.translations, Lang.current.code).orEmpty() },
                     backdropUrl = d.backdrop_path?.let { backdrop(it) } ?: item.backdropUrl,
                 ),
                 logoUrl = pickLogo(d.images),

@@ -9,6 +9,12 @@
 - **Portada:** al enfocarla salen la sinopsis y los botones Reproducir y Más información, y el fondo coge su color.
 - **Seguir viendo** lleva la barra debajo de la carátula, y el **Top 10** los números al lado.
 - Los logos se guardan: al volver a abrir la app salen al momento. Los que son negros se pintan en blanco.
+- **Menú de arriba** más pequeño y con las pestañas centradas en la pantalla.
+- **Avisos** en las carátulas y sobre la fila: «N.º 2 en películas», «Recién llegada»…
+- **Sinopsis siempre que exista:** si no está en español sale en otro idioma en vez de quedarse el hueco. También en
+  Seguir viendo.
+- **Ficha nueva:** la imagen arriba a la derecha y las opciones en una lista, con «Más episodios» y «Similares» que
+  bajan directos. «Desde el inicio» ya no va pegado a Reanudar.
 
 ## [1.0.10] - Bambi
 

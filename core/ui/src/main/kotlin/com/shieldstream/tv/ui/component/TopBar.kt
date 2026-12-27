@@ -23,10 +23,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -93,43 +94,65 @@ fun TopBar(
                 avatar = profileAvatar,
                 image = profileImage,
                 onClick = onProfile,
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = 45.dp),
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 34.dp),
             )
         }
-        Row(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .then(
-                    if (AppColors.FloatingTopBar) {
-                        Modifier
-                            .background(AppColors.Surface.copy(alpha = 0.78f), AppShapes.Pill)
-                            .glassRim(AppShapes.Pill)
-                            .padding(horizontal = 5.dp, vertical = 4.dp)
-                    } else {
-                        Modifier
-                    },
-                ),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TopTab.entries.forEach { tab ->
-                TopBarItem(
-                    icon = if (tab == TopTab.SEARCH) AppIcons.Search else null,
-                    label = if (tab == TopTab.SEARCH) null else localizedStringResource(tab.labelResource),
-                    selected = tab == selected,
-                    badgeCount = if (tab == TopTab.EPISODES) newEpisodeCount else 0,
-                    onClick = { onSelect(tab) },
-                    modifier = if (tab == selected) Modifier.focusRequester(selectedRequester) else Modifier,
-                )
+        // Las pestañas van centradas en la pantalla ellas solas; la lupa cuelga a su izquierda sin moverlas.
+        Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
+            TopBarItem(
+                icon = AppIcons.Search,
+                label = localizedStringResource(TopTab.SEARCH.labelResource),
+                iconOnly = true,
+                selected = selected == TopTab.SEARCH,
+                onClick = { onSelect(TopTab.SEARCH) },
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = -SearchSpace)
+                    .then(
+                        if (AppColors.FloatingTopBar) {
+                            Modifier.background(AppColors.Surface.copy(alpha = 0.78f), AppShapes.Pill).glassRim(AppShapes.Pill)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .then(if (selected == TopTab.SEARCH) Modifier.focusRequester(selectedRequester) else Modifier),
+            )
+            Row(
+                modifier = if (AppColors.FloatingTopBar) {
+                    Modifier
+                        .background(AppColors.Surface.copy(alpha = 0.78f), AppShapes.Pill)
+                        .glassRim(AppShapes.Pill)
+                        .padding(horizontal = 5.dp, vertical = 4.dp)
+                } else {
+                    Modifier
+                },
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TopTab.entries.filter { it != TopTab.SEARCH }.forEach { tab ->
+                    TopBarItem(
+                        icon = null,
+                        label = localizedStringResource(tab.labelResource),
+                        selected = tab == selected,
+                        badgeCount = if (tab == TopTab.EPISODES) newEpisodeCount else 0,
+                        onClick = { onSelect(tab) },
+                        modifier = if (tab == selected) Modifier.focusRequester(selectedRequester) else Modifier,
+                    )
+                }
             }
         }
         Row(
-            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 40.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (downloads != null) {
-                DownloadIndicator(state = downloads, onClick = onDownloads)
+                // Con algo en marcha, su progreso; si no, solo el acceso, igual que Ajustes.
+                if (downloads.busy) {
+                    DownloadIndicator(state = downloads, onClick = onDownloads)
+                } else {
+                    TopBarItem(icon = LineIcons.Download, label = null, selected = false, onClick = onDownloads)
+                }
             }
             TopBarItem(
                 icon = AppIcons.Settings,
@@ -141,7 +164,7 @@ fun TopBar(
             Image(
                 painter = painterResource(R.drawable.bambi_logo),
                 contentDescription = "Bambi",
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(28.dp),
             )
         }
     }
@@ -174,7 +197,7 @@ private fun ProfileButton(initial: String, avatar: Int, image: String?, onClick:
                 )
                 .padding(3.dp),
         ) {
-            ProfileAvatar(initial = initial, avatar = avatar, size = 32.dp, shape = RoundedCornerShape(6.dp), image = image)
+            ProfileAvatar(initial = initial, avatar = avatar, size = 26.dp, shape = RoundedCornerShape(5.dp), image = image)
         }
         Spacer(Modifier.width(6.dp))
         // Flechita de "cambiar de perfil".
@@ -199,6 +222,8 @@ private fun TopBarItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     badgeCount: Int = 0,
+    /** Solo el icono; [label] queda como descripción. */
+    iconOnly: Boolean = label == null,
 ) {
     var focused by remember { mutableStateOf(false) }
     val scale = if (LocalLightweightUi.current) {
@@ -229,28 +254,32 @@ private fun TopBarItem(
             .then(if (selectedRing) Modifier.border(1.dp, AppColors.Accent, AppShapes.Pill) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .tvClickable(onClick = onClick)
-            .padding(horizontal = if (label != null) 18.dp else 10.dp, vertical = 7.dp),
+            .padding(horizontal = if (iconOnly) 7.dp else TabPadding, vertical = if (iconOnly) 7.dp else 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = label, tint = foreground, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = label, tint = foreground, modifier = Modifier.size(18.dp))
         } else if (label != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = label,
                     color = foreground,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium,
-                    ),
+                    // El mismo grosor siempre: si cambiara, el menú se movería al pasar por él.
+                    fontSize = 14.sp,
+                    letterSpacing = 0.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                 )
-                // Hay novedades: un punto rojo, sin número (como en Netflix).
+                // Hay novedades: un punto rojo, sin número (como en Netflix) y sin ocupar sitio, para no descentrar.
                 if (badgeCount > 0) {
-                    Spacer(Modifier.width(5.dp))
                     Box(
                         Modifier
                             .align(Alignment.Top)
-                            .padding(top = 2.dp)
-                            .size(8.dp)
+                            .width(0.dp)
+                            .wrapContentWidth(Alignment.Start, unbounded = true)
+                            .padding(start = 3.dp, top = 2.dp)
+                            .size(7.dp)
                             .background(AppColors.Alert, CircleShape),
                     )
                 }
@@ -258,3 +287,8 @@ private fun TopBarItem(
         }
     }
 }
+
+private val TabPadding = 13.dp
+
+/** Lo que hay de la lupa a la primera pestaña. */
+private val SearchSpace = 36.dp

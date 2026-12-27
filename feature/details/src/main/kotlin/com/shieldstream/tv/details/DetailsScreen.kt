@@ -4,6 +4,15 @@ import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.domain.TraktRatingTarget
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.sp
+import com.shieldstream.tv.ui.component.LineIcons
+import com.shieldstream.tv.ui.component.TitleLogo
+import com.shieldstream.tv.ui.component.tvClickable
+import com.shieldstream.tv.ui.theme.DisplayFont
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -12,7 +21,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,7 +33,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -81,7 +88,6 @@ import com.shieldstream.tv.model.HdrType
 import com.shieldstream.tv.model.WatchProgress
 import com.shieldstream.tv.ui.component.AppIcons
 import com.shieldstream.tv.ui.component.ProvideMinimalScroll
-import com.shieldstream.tv.ui.component.TvButton
 import com.shieldstream.tv.ui.component.formatEpisodeDate
 import com.shieldstream.tv.ui.component.onBackKey
 
@@ -201,6 +207,10 @@ private fun DetailsContent(
     // Al abrir un parecido (o una persona) y volver, el foco sigue en esa tarjeta en vez de saltar a Reproducir.
     var openedCard by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val openedRequester = remember { FocusRequester() }
+    val firstSimilarRequester = remember { FocusRequester() }
+    // "Similares" va al parecido que se abrió la última vez o, si no, al primero.
+    val similarKey = openedCard?.takeIf { it.startsWith("similar:") }?.removePrefix("similar:")?.takeIf { key -> state.similar.any { it.key == key } }
+    val similarRequester = if (similarKey != null) openedRequester else firstSimilarRequester
     val returning = remember { openedCard != null }
     var returned by remember { mutableStateOf(!returning) }
     LaunchedEffect(Unit) {
@@ -228,26 +238,7 @@ private fun DetailsContent(
     }
 
     Box(Modifier.fillMaxSize().onBackKey(enabled = panelOpen && !actionsOpen) { panelOpen = false }) {
-        AsyncImage(
-            model = item.backdropUrl ?: item.posterUrl,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(
-                    0f to AppColors.Canvas,
-                    0.40f to AppColors.Canvas.copy(alpha = 0.85f),
-                    0.75f to Color.Transparent,
-                ),
-            ),
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0.40f to Color.Transparent, 1f to AppColors.Canvas),
-            ),
-        )
+        DetailsArt(item.backdropUrl ?: item.posterUrl)
 
         val pageScroll = rememberScrollState()
         val pageScope = rememberCoroutineScope()
@@ -256,7 +247,7 @@ private fun DetailsContent(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(pageScroll)
-                .padding(top = 44.dp, bottom = 72.dp),
+                .padding(top = 34.dp, bottom = 72.dp),
         ) {
             // Reproducir, Desde el principio y Fuentes van con el último capítulo enfocado, no con el primero:
             // al pasar por el 4 y subir, el botón dice «Reproducir T1:E4» y reproduce ese.
@@ -276,10 +267,13 @@ private fun DetailsContent(
                 },
                 onOpenActions = { actionsOpen = true },
                 onTrailer = state.details.trailerKey?.let { first -> { onOpenTrailer(state.details.trailerKeys.ifEmpty { listOf(first) }, state.details.foreignTrailerKeys) } },
-                // Al volver a los botones desde abajo, la página sube del todo: si no, la sinopsis quedaba cortada.
-                modifier = Modifier
-                    .padding(start = 56.dp, end = 56.dp)
-                    .onFocusChanged { if (it.hasFocus && pageScroll.value > 0) pageScope.launch { pageScroll.scrollToTopFirmly() } },
+                onEpisodes = (state.episodes as? EpisodesState.Ready)?.episodes?.takeIf { state.isSeries && it.isNotEmpty() }?.let { episodes ->
+                    { episodeFocusReturn = menuState.selectedEpisode?.takeIf { it in episodes } ?: episodes.first() }
+                },
+                onSimilar = if (state.similar.isEmpty()) null else ({ pageScope.launch { similarRequester.requestFocusWithRetry() } }),
+                // Al volver a Reproducir desde abajo, la página sube del todo: si no, el título quedaba cortado.
+                onPlayFocused = { if (pageScroll.value > 0) pageScope.launch { pageScroll.scrollToTopFirmly() } },
+                modifier = Modifier.padding(horizontal = DetailsMargin),
             )
 
             if (state.isSeries) {
@@ -327,8 +321,8 @@ private fun DetailsContent(
                             onOpenItem(it)
                         }
                     },
-                    returnKey = openedCard?.takeIf { it.startsWith("similar:") }?.removePrefix("similar:"),
-                    returnRequester = openedRequester,
+                    returnKey = similarKey ?: state.similar.first().key,
+                    returnRequester = similarRequester,
                 )
             }
             val people = if (state.showCast) state.details.directors + state.details.cast else emptyList()
@@ -517,6 +511,33 @@ private fun DetailsContent(
     }
 }
 
+/**
+ * Imagen del título arriba a la derecha, fundida con el fondo por la izquierda y por abajo: el texto y los botones van
+ * sobre fondo liso.
+ */
+@Composable
+private fun BoxScope.DetailsArt(url: String?) {
+    Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).aspectRatio(16f / 9f)) {
+        AsyncImage(
+            model = url,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        val canvas = AppColors.Canvas
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(0f to canvas, 0.16f to canvas.copy(alpha = 0.82f), 0.5f to Color.Transparent),
+            ),
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(0.42f to Color.Transparent, 0.75f to canvas.copy(alpha = 0.72f), 1f to canvas),
+            ),
+        )
+    }
+}
+
 @Composable
 private fun InfoBlock(
     details: CatalogDetails,
@@ -528,173 +549,187 @@ private fun InfoBlock(
     onOpenSources: () -> Unit,
     onOpenActions: () -> Unit,
     onTrailer: (() -> Unit)?,
+    /** Baja a los capítulos o a los parecidos; null si no hay. */
+    onEpisodes: (() -> Unit)?,
+    onSimilar: (() -> Unit)?,
+    onPlayFocused: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val item = details.item
-    Column(modifier.widthIn(max = 600.dp)) {
-        if (details.logoUrl != null) {
-            AsyncImage(
-                model = details.logoUrl,
-                contentDescription = item.title,
-                contentScale = ContentScale.Fit,
-                alignment = Alignment.CenterStart,
-                modifier = Modifier.heightIn(max = 110.dp).widthIn(max = 420.dp),
-            )
-        } else {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-
-        MetaRow(details, state)
-        RatingsAndEndRow(details, state)
-        if (details.genres.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Text(details.genres.take(4).joinToString("  ·  "), color = Grey, style = MaterialTheme.typography.bodyMedium)
-        }
-        if (details.directors.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = localizedStringResource(
-                    if (item.type == com.shieldstream.tv.model.MediaType.TV) StringsR.string.details_created_by else StringsR.string.details_directed_by,
-                    details.directors.take(2).joinToString(", ") { it.name },
-                ),
-                color = Grey,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        details.nextEpisode?.let { next ->
-            val nextCode = next.localizedCode()
-            val release = remember(next, nextCode) {
-                listOf(nextCode, next.title, formatEpisodeDate(next.airDate, includeYear = true))
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · ")
+    val progress = state.mainProgress?.takeIf { it.isResumable }
+    Column(modifier) {
+        Column(Modifier.width(InfoWidth)) {
+            val logo = details.logoUrl
+            if (logo != null) {
+                TitleLogo(
+                    url = logo,
+                    contentDescription = item.title,
+                    alignment = Alignment.CenterStart,
+                    modifier = Modifier.heightIn(max = 76.dp).widthIn(max = 360.dp),
+                )
+            } else {
+                Text(
+                    text = item.title.uppercase(Lang.locale),
+                    fontFamily = DisplayFont,
+                    fontSize = 46.sp,
+                    lineHeight = 45.sp,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            MetaRow(details, state)
+            RatingsAndEndRow(details, state)
+            details.nextEpisode?.let { next ->
+                val nextCode = next.localizedCode()
+                val release = remember(next, nextCode) {
+                    listOf(nextCode, next.title, formatEpisodeDate(next.airDate, includeYear = true))
+                        .filter { it.isNotBlank() }
+                        .joinToString(" · ")
+                }
+                Spacer(Modifier.height(6.dp))
+                InfoLine(localizedStringResource(StringsR.string.details_coming_soon, release), color = Color.White, weight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))
-            Text(
-                text = localizedStringResource(StringsR.string.details_coming_soon, release),
-                color = Color.White,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            ScrollingSynopsis(item.overview.ifBlank { details.tagline.orEmpty() }, lines = if (progress != null) 3 else 4)
+            Spacer(Modifier.height(8.dp))
+            if (state.showCast && details.cast.isNotEmpty()) {
+                InfoLine(localizedStringResource(StringsR.string.details_cast_names, details.cast.take(3).joinToString(", ") { it.name }))
+            }
+            if (details.directors.isNotEmpty()) {
+                InfoLine(
+                    localizedStringResource(
+                        if (item.type == com.shieldstream.tv.model.MediaType.TV) StringsR.string.details_created_by else StringsR.string.details_directed_by,
+                        details.directors.take(2).joinToString(", ") { it.name },
+                    ),
+                )
+            }
+            progress?.let { p ->
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    WatchBar(fraction = p.fraction, modifier = Modifier.width(200.dp))
+                    Spacer(Modifier.width(12.dp))
+                    InfoLine(
+                        text = buildString {
+                            state.selectedEpisode?.takeIf { state.isSeries }?.let { append(it.localizedCode()).append(" · ") }
+                            val left = formatRuntime(((p.remainingMs + 59_999) / 60_000).toInt())
+                            append(localizedStringResource(StringsR.string.details_remaining, left))
+                        },
+                        color = Color.White,
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(12.dp))
-        ScrollingSynopsis(item.overview.ifBlank { details.tagline.orEmpty() })
-        Spacer(Modifier.height(20.dp))
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true),
-        ) {
-            val progress = state.mainProgress
-            val resumable = progress?.isResumable == true
-            val episodeCode = state.selectedEpisode?.takeIf { state.isSeries }?.let { " ${it.localizedCode()}" }.orEmpty()
-            val playLabel = when {
-                state.pendingPlay -> localizedStringResource(StringsR.string.details_preparing)
-                resumable -> localizedStringResource(StringsR.string.details_resume_episode, episodeCode)
-                else -> localizedStringResource(StringsR.string.details_play_episode, episodeCode)
-            }
-            TvButton(
-                text = playLabel,
-                icon = AppIcons.Play,
-                onClick = onPlay,
-                enabled = interactive,
-                modifier = Modifier.focusRequester(playRequester),
-            )
-            if (resumable && !state.pendingPlay) {
-                TvButton(
-                    text = localizedStringResource(StringsR.string.details_from_the_beginning),
-                    onClick = onPlayFromStart,
-                    enabled = interactive,
-                )
-            }
-            TvButton(
-                text = localizedStringResource(StringsR.string.details_sources),
-                icon = AppIcons.List,
-                onClick = onOpenSources,
-                enabled = interactive,
-            )
-            if (onTrailer != null) {
-                TvButton(
-                    text = localizedStringResource(StringsR.string.details_trailer),
-                    icon = AppIcons.Movie,
-                    onClick = onTrailer,
-                    enabled = interactive,
-                )
-            }
-            if (detailsMoreVisible(state.pendingPlay)) {
-                TvButton(
-                    text = localizedStringResource(StringsR.string.details_more),
-                    onClick = onOpenActions,
-                    enabled = interactive,
-                )
-            }
+        val episodeCode = state.selectedEpisode?.takeIf { state.isSeries }?.let { " ${it.localizedCode()}" }.orEmpty()
+        val playLabel = when {
+            state.pendingPlay -> localizedStringResource(StringsR.string.details_preparing)
+            progress != null -> localizedStringResource(StringsR.string.details_resume_episode, episodeCode)
+            else -> localizedStringResource(StringsR.string.details_play_episode, episodeCode)
         }
-        state.mainProgress?.takeIf { it.isResumable }?.let { p ->
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                WatchBar(fraction = p.fraction, modifier = Modifier.width(240.dp))
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = buildString {
-                        state.selectedEpisode?.takeIf { state.isSeries }?.let { append(it.localizedCode()).append(" · ") }
-                        val left = formatRuntime(((p.remainingMs + 59_999) / 60_000).toInt())
-                        append(localizedStringResource(StringsR.string.details_remaining, left))
-                    },
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+        InfoAction(
+            text = playLabel,
+            icon = AppIcons.Play,
+            onClick = onPlay,
+            enabled = interactive,
+            modifier = Modifier
+                .onFocusChanged { if (it.isFocused) onPlayFocused() }
+                .focusRequester(playRequester),
+        )
+        if (onEpisodes != null) {
+            InfoAction(localizedStringResource(StringsR.string.details_more_episodes), LineIcons.Episodes, onEpisodes, interactive)
         }
-        Spacer(Modifier.height(12.dp))
-        SourcesStatus(state)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            InfoAction(localizedStringResource(StringsR.string.details_sources), AppIcons.List, onOpenSources, interactive)
+            Spacer(Modifier.width(16.dp))
+            // Cuántas hay, si se están buscando o el último aviso.
+            Box(Modifier.widthIn(max = 420.dp)) { SourcesStatus(state) }
+        }
+        // No va pegado a Reanudar: pulsarlo sin querer pierde por dónde ibas.
+        if (progress != null && !state.pendingPlay) {
+            InfoAction(localizedStringResource(StringsR.string.details_from_the_beginning), AppIcons.Replay, onPlayFromStart, interactive)
+        }
+        if (onTrailer != null) {
+            InfoAction(localizedStringResource(StringsR.string.details_trailer), AppIcons.Movie, onTrailer, interactive)
+        }
+        if (onSimilar != null) {
+            InfoAction(localizedStringResource(StringsR.string.details_similar), AppIcons.Grid, onSimilar, interactive)
+        }
+        if (detailsMoreVisible(state.pendingPlay)) {
+            InfoAction(localizedStringResource(StringsR.string.details_more_options), AppIcons.More, onOpenActions, interactive)
+        }
+    }
+}
+
+/** Opción de la ficha: en lista, sin fondo hasta que se enfoca. */
+@Composable
+private fun InfoAction(text: String, icon: ImageVector, onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val color = if (focused) Color.Black else Color.White
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .width(360.dp)
+            .height(33.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .clip(AppShapes.Pill)
+            .background(if (focused) Color.White else Color.Transparent)
+            .tvClickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(13.dp))
+        Text(text, color = color, fontSize = 15.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
+private fun InfoLine(text: String, color: Color = Grey, weight: FontWeight = FontWeight.Normal) {
+    Text(
+        text = text,
+        color = color,
+        fontSize = 12.5.sp,
+        letterSpacing = 0.sp,
+        lineHeight = 17.sp,
+        fontWeight = weight,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** Margen a los lados de la ficha. */
+internal val DetailsMargin = 40.dp
+private val InfoWidth = 410.dp
+
+/** "2025 • Drama • 7 temporadas  [4K] [HDR10]" */
+@Composable
 private fun MetaRow(details: CatalogDetails, state: DetailsUiState.Content) {
-    val item = details.item
+    val duration = when {
+        state.isSeries && details.seasons.isNotEmpty() ->
+            if (details.seasons.size == 1) localizedStringResource(StringsR.string.details_1_season) else localizedStringResource(StringsR.string.details_season_count, details.seasons.size)
+        else -> details.runtimeMinutes?.let { formatRuntime(it) }
+    }
+    val text = listOfNotNull(details.item.year?.toString(), details.genres.take(2).joinToString(", ").ifEmpty { null }, duration).joinToString("  •  ")
     Row(verticalAlignment = Alignment.CenterVertically) {
-        item.rating?.takeIf { it > 0f }?.let {
-            Text(
-                text = localizedStringResource(StringsR.string.details_rating, (it * 10).toInt()),
-                color = Green,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-            )
-            Spacer(Modifier.width(14.dp))
-        }
-        item.year?.let {
-            Text(it.toString(), color = Color.White, style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.width(14.dp))
-        }
-        val duration = when {
-            state.isSeries && details.seasons.isNotEmpty() ->
-                if (details.seasons.size == 1) localizedStringResource(StringsR.string.details_1_season) else localizedStringResource(StringsR.string.details_season_count, details.seasons.size)
-            else -> details.runtimeMinutes?.let { formatRuntime(it) }
-        }
-        duration?.let {
-            Text(it, color = Color.White, style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.width(14.dp))
-        }
-        details.ageRating?.let {
-            AgeRatingBadge(it)
-            Spacer(Modifier.width(14.dp))
-        }
+        Text(
+            text = text,
+            color = Color.White,
+            fontSize = 13.5.sp,
+            letterSpacing = 0.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
         (state.sources as? SourcesState.Ready)?.sources?.firstOrNull {
             !state.sourceExclusions.excludes(it) && (!state.spanishOnly || it.advertisesSpanishAudio)
         }?.let { best ->
+            Spacer(Modifier.width(9.dp))
             Badge(best.quality.label)
             if (best.hdrType != HdrType.SDR) {
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Badge(best.hdrType.label)
             }
         }
@@ -709,14 +744,30 @@ private fun RatingsAndEndRow(details: CatalogDetails, state: DetailsUiState.Cont
     val remainingMs = state.mainProgress?.takeIf { it.isResumable }?.remainingMs ?: runtime?.times(60_000L)
     val endsAt = rememberEndsAt(remainingMs)
     val ratings = state.externalRatings
-    if (ratings == null && endsAt == null) return
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+    val rating = details.item.rating?.takeIf { it > 0f }
+    if (ratings == null && endsAt == null && details.ageRating == null && rating == null) return
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 7.dp)) {
+        details.ageRating?.let {
+            AgeRatingBadge(it)
+            Spacer(Modifier.width(12.dp))
+        }
+        rating?.let {
+            Text(
+                text = localizedStringResource(StringsR.string.details_rating, (it * 10).toInt()),
+                color = Green,
+                fontSize = 13.sp,
+                letterSpacing = 0.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(12.dp))
+        }
         ratings?.imdb?.let { RatingTag("IMDb", String.format(Lang.locale, "%.1f", it), Color(0xFFF5C518), Color.Black) }
         ratings?.rottenTomatoes?.let { RatingTag("RT", "$it%", Color(0xFFD93A20), Color.White) }
         ratings?.metacritic?.let { RatingTag("MC", it.toString(), Color(0xFF2E7D6B), Color.White) }
         ratings?.letterboxd?.let { RatingTag("LB", String.format(Lang.locale, "%.1f", it), Color(0xFF3D6FA8), Color.White) }
         endsAt?.let {
-            Text(localizedStringResource(StringsR.string.details_ends_at, it), color = Grey, style = MaterialTheme.typography.bodyMedium)
+            Text(localizedStringResource(StringsR.string.details_ends_at, it), color = Grey, fontSize = 12.5.sp, letterSpacing = 0.sp, maxLines = 1)
         }
     }
 }
@@ -792,12 +843,12 @@ private suspend fun androidx.compose.foundation.ScrollState.scrollToTopFirmly() 
 }
 
 /**
- * Sinopsis en el hueco de 4 líneas de siempre, pero entera: si no cabe, a los pocos segundos baja despacio hasta el
+ * Sinopsis en un hueco de [lines] líneas, pero entera: si no cabe, a los pocos segundos baja despacio hasta el
  * final, se queda un rato y vuelve arriba (en vez de cortarse con puntos suspensivos). Solo se mueve el texto.
  */
 @Composable
-private fun ScrollingSynopsis(text: String) {
-    val style = MaterialTheme.typography.bodyLarge
+private fun ScrollingSynopsis(text: String, lines: Int) {
+    val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp, lineHeight = 20.sp, letterSpacing = 0.sp)
     val lineHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
         (if (style.lineHeight.isSpecified) style.lineHeight else style.fontSize * 1.4f).toDp()
     }
@@ -818,7 +869,7 @@ private fun ScrollingSynopsis(text: String) {
         color = Color.White.copy(alpha = 0.9f),
         style = style,
         modifier = Modifier
-            .heightIn(max = lineHeight * 4)
+            .heightIn(max = lineHeight * lines)
             .verticalScroll(scroll, enabled = false),
     )
 }

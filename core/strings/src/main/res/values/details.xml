@@ -76,6 +76,10 @@
     <string name="details_trailer">Trailer</string>
     <string name="details_cast">Cast &amp; crew</string>
     <string name="details_collection">%1$s</string>
+    <string name="details_more_episodes">More episodes</string>
+    <string name="details_similar">More like this</string>
+    <string name="details_cast_names">Cast: %1$s</string>
+    <string name="details_more_options">More options</string>
     <string name="details_directed_by">Directed by %1$s</string>
     <string name="details_created_by">Created by %1$s</string>
     <string name="details_random_episode">Random episode</string>

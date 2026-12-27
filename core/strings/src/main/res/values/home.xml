@@ -39,6 +39,8 @@
     <string name="home_new_episodes">New episodes</string>
     <string name="home_my_list_f0348a">My list</string>
     <string name="home_recommended_for_you">Recommended for you</string>
+    <string name="home_rank_movies">#%1$d in movies</string>
+    <string name="home_rank_series">#%1$d in TV shows</string>
     <string name="home_up_next">Up next</string>
     <string name="home_new_episode">New episode</string>
     <string name="home_new_season">New season</string>

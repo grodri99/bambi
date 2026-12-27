@@ -57,8 +57,13 @@ internal fun isDarkLogo(pixels: IntArray): Boolean {
     for (pixel in pixels) {
         if (pixel ushr 24 < 0x80) continue
         visible++
-        val luminance = 0.299 * (pixel shr 16 and 0xFF) + 0.587 * (pixel shr 8 and 0xFF) + 0.114 * (pixel and 0xFF)
-        if (luminance < 62) dark++
+        val r = pixel shr 16 and 0xFF
+        val g = pixel shr 8 and 0xFF
+        val b = pixel and 0xFF
+        val luminance = 0.299 * r + 0.587 * g + 0.114 * b
+        // Un rojo o un azul vivos también son "oscuros", pero se leen: solo cuentan los negros y los grises apagados.
+        val muted = maxOf(r, g, b) - minOf(r, g, b) < 60
+        if (luminance < 40 || (muted && luminance < 105)) dark++
     }
     return visible > 0 && dark >= visible * 0.92
 }

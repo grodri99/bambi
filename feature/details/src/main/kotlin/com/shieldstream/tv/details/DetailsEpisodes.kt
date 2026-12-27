@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -119,7 +120,7 @@ internal fun SeasonsAndEpisodes(
         if (seasons.size > 1) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 56.dp),
+                modifier = Modifier.padding(horizontal = DetailsMargin),
             ) {
                 ProvidePivotScroll(leading = 0.dp) {
                     LazyRow(
@@ -141,7 +142,7 @@ internal fun SeasonsAndEpisodes(
         } else {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(start = 56.dp, bottom = 10.dp),
+                modifier = Modifier.padding(start = DetailsMargin, bottom = 10.dp),
             ) {
                 Text(
                     text = localizedStringResource(StringsR.string.details_episodes),
@@ -165,22 +166,29 @@ internal fun SeasonsAndEpisodes(
                     text = localizedStringResource(StringsR.string.details_watched_count_short, watched, loadedEpisodes.size),
                     color = WatchedCountColor,
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(start = 56.dp, bottom = 2.dp),
+                    modifier = Modifier.padding(start = DetailsMargin, bottom = 2.dp),
                 )
             }
             Text(
                 text = localizedStringResource(StringsR.string.details_hold_ok_for_episode_options),
                 color = Color.White.copy(alpha = 0.38f),
                 style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(start = 56.dp),
+                modifier = Modifier.padding(start = DetailsMargin),
             )
         }
         when (val eps = state.episodes) {
-            EpisodesState.Loading -> Text(localizedStringResource(StringsR.string.details_loading_episodes), color = Grey, modifier = Modifier.padding(start = 56.dp))
-            is EpisodesState.Error -> Text(eps.message, color = Grey, modifier = Modifier.padding(start = 56.dp))
-            is EpisodesState.Ready -> ProvidePivotScroll(leading = 56.dp) {
+            EpisodesState.Loading -> Text(localizedStringResource(StringsR.string.details_loading_episodes), color = Grey, modifier = Modifier.padding(start = DetailsMargin))
+            is EpisodesState.Error -> Text(eps.message, color = Grey, modifier = Modifier.padding(start = DetailsMargin))
+            is EpisodesState.Ready -> ProvidePivotScroll(leading = DetailsMargin) {
+                val listState = rememberLazyListState()
+                // Para devolverle el foco, el capítulo tiene que estar en la parte de la fila que se ve.
+                LaunchedEffect(restoreFocusTo, eps.episodes) {
+                    val index = restoreFocusTo?.let { target -> eps.episodes.indexOfFirst { it.season == target.season && it.number == target.number } } ?: -1
+                    if (index >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == index }) listState.scrollToItem(index)
+                }
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 56.dp, vertical = 12.dp),
+                    state = listState,
+                    contentPadding = PaddingValues(horizontal = DetailsMargin, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(eps.episodes, key = { "${it.season}_${it.number}" }) { ep ->

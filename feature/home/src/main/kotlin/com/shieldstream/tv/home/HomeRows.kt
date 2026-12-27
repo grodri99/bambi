@@ -34,10 +34,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.CatalogRow
 import com.shieldstream.tv.model.ContinueInfo
 import com.shieldstream.tv.model.Episode
+import com.shieldstream.tv.model.MediaType
 import com.shieldstream.tv.model.RowStyle
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedCode
@@ -154,7 +156,7 @@ private fun UpNextActions(
 )
 
 /** Título de la fila y su hueco: lo que hay entre lo alto de la fila y sus carátulas. */
-internal val RowHeaderHeight = 32.dp
+internal val RowHeaderHeight = 26.dp
 
 /** Capítulo del que habla la fila (nuevo, por llegar o el que toca), con su fecha; null si la fila no va de eso. */
 @Composable
@@ -169,9 +171,9 @@ internal fun episodeLine(row: CatalogRow, item: CatalogItem): String? {
         .joinToString(" · ")
 }
 
-/** Etiqueta de la carátula: capítulos nuevos, temporada nueva o "Próximamente". */
+/** Etiqueta de la carátula: capítulos nuevos, temporada nueva, "Próximamente" o su puesto en el Top 10. */
 @Composable
-private fun cardPill(row: CatalogRow, item: CatalogItem): String? {
+private fun cardPill(row: CatalogRow, item: CatalogItem, rank: Int?): String? {
     val count = row.newEpisodeCounts[item.key]
     return when {
         row.style == RowStyle.UP_NEXT -> when (upNextBadge(row.upNext[item.key])) {
@@ -183,7 +185,23 @@ private fun cardPill(row: CatalogRow, item: CatalogItem): String? {
         row.style == RowStyle.NEW_EPISODES || (count ?: 0) > 0 -> (count ?: 1).let {
             localizedPluralResource(StringsR.plurals.poster_new_episodes, it, it)
         }
+        // En su propia fila ya lleva el número al lado.
+        rank != null && row.style != RowStyle.TOP10 -> rankLabel(item, rank)
         else -> null
+    }
+}
+
+/** "N.º 2 en películas". */
+@Composable
+internal fun rankLabel(item: CatalogItem, rank: Int): String = localizedStringResource(
+    if (item.type == MediaType.TV) StringsR.string.home_rank_series else StringsR.string.home_rank_movies,
+    rank,
+)
+
+/** Puesto de cada título en las filas de Top 10. */
+internal fun topRanks(rows: List<CatalogRow>): Map<String, Int> = buildMap {
+    rows.filter { it.style == RowStyle.TOP10 }.forEach { row ->
+        row.items.forEachIndexed { index, item -> if (item.key !in this) put(item.key, index + 1) }
     }
 }
 
@@ -195,6 +213,8 @@ private fun cardPill(row: CatalogRow, item: CatalogItem): String? {
 internal fun CatalogRowView(
     row: CatalogRow,
     facts: CardFacts,
+    /** Puestos del Top 10 ([topRanks]). */
+    ranks: Map<String, Int>,
     /** Carátula a la que hay que volver ([restoreRequester]) tras un menú o un cambio de la fila. */
     focusKey: String,
     restoreRequester: FocusRequester,
@@ -209,14 +229,16 @@ internal fun CatalogRowView(
     onMenu: (RowMenu) -> Unit,
 ) {
     val leading = if (row.style == RowStyle.TOP10) ContentStart + Top10NumberWidth else ContentStart
-    Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 7.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = ContentStart, bottom = 6.dp).height(RowHeaderHeight - 6.dp),
+            modifier = Modifier.padding(start = ContentStart, bottom = 5.dp).height(RowHeaderHeight - 5.dp),
         ) {
             Text(
                 text = row.title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                fontSize = 15.sp,
+                letterSpacing = 0.sp,
+                fontWeight = FontWeight.Bold,
                 color = Color.White,
                 maxLines = 1,
             )
@@ -244,7 +266,7 @@ internal fun CatalogRowView(
                             // Las filas que no dan la vuelta también llegan con la última hasta el marco.
                             end = if (row.loops()) ContentStart else (screenWidth - leading - LandscapeWidth).coerceAtLeast(ContentStart),
                         ),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(CardGap),
                         modifier = Modifier.onFocusChanged { focused = it.hasFocus },
                     ) {
                         loopingItems(row.items, row.loops()) { virtual, index, item ->
@@ -258,6 +280,7 @@ internal fun CatalogRowView(
                                 index = index,
                                 item = item,
                                 facts = facts,
+                                rank = ranks[item.key],
                                 modifier = itemModifier,
                                 onFocused = {
                                     stopped = virtual
@@ -290,6 +313,7 @@ private fun FocusFrame(modifier: Modifier) {
 }
 
 private val FrameGap = 3.dp
+private val CardGap = 6.dp
 
 @Composable
 private fun RowCard(
@@ -297,6 +321,7 @@ private fun RowCard(
     index: Int,
     item: CatalogItem,
     facts: CardFacts,
+    rank: Int?,
     modifier: Modifier,
     onFocused: () -> Unit,
     onItemClick: (CatalogItem) -> Unit,
@@ -306,7 +331,9 @@ private fun RowCard(
     onMenu: () -> Unit,
 ) {
     val art = facts.art(item)
-    val pill = cardPill(row, item)
+    val pill = cardPill(row, item, rank)
+    // El punto rojo es para lo nuevo; el puesto en el Top 10 va sin él.
+    val pillDot = pill != null && (row.newEpisodeCounts[item.key] ?: if (row.style == RowStyle.UP_NEXT) 1 else 0) > 0
     when (row.style) {
         RowStyle.CONTINUE -> {
             val info = row.progress[item.key]
@@ -315,6 +342,7 @@ private fun RowCard(
                 art = art,
                 fraction = info?.fraction ?: 0f,
                 pill = pill,
+                pillDot = pillDot,
                 onClick = { if (info == null || onContinueClick == null) onItemClick(item) else onContinueClick(item, info) },
                 onLongClick = onMenu,
                 onFocused = onFocused,
@@ -337,7 +365,7 @@ private fun RowCard(
                 item = item,
                 art = art,
                 pill = pill,
-                pillDot = pill != null && row.newEpisodeCounts[item.key] != 0,
+                pillDot = pillDot,
                 onClick = {
                     when {
                         newEpisode != null && onNewEpisodeClick != null -> onNewEpisodeClick(item, newEpisode)

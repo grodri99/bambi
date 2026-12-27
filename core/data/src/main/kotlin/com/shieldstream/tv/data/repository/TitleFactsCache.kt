@@ -69,6 +69,7 @@ internal class TitleFactsCache(
                                     duration = o.text("duration"),
                                     genres = o.optJSONArray("genres")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
                                     logoUrl = o.text("logo"),
+                                    overview = o.text("overview"),
                                 ),
                             )
                         }
@@ -89,6 +90,7 @@ internal class TitleFactsCache(
                         putOpt("age", entry.facts.ageRating)
                         putOpt("duration", entry.facts.duration)
                         putOpt("logo", entry.facts.logoUrl)
+                        putOpt("overview", entry.facts.overview)
                         put("genres", JSONArray(entry.facts.genres))
                     },
                 )

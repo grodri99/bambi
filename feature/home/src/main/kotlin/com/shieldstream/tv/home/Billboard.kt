@@ -105,6 +105,8 @@ internal fun FeaturedCarousel(
     modifier: Modifier = Modifier,
     /** El destacado que se ve, para teñir el fondo con su color. */
     onCurrent: (FeaturedItem) -> Unit = {},
+    /** Sinopsis de cada destacado (en otro idioma si no la hay en español). */
+    overview: (CatalogItem) -> String = { it.overview },
 ) {
     var index by rememberSaveable { mutableIntStateOf(0) }
     if (index >= items.size) index = 0
@@ -144,7 +146,7 @@ internal fun FeaturedCarousel(
     Box(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = ContentStart)
+            .padding(horizontal = HeroMargin)
             .clip(CardShape)
             .border(1.5.dp, Color.White.copy(alpha = if (focused) 0.75f else 0.12f), CardShape)
             .onFocusChanged { focused = it.isFocused }
@@ -167,6 +169,7 @@ internal fun FeaturedCarousel(
             FeaturedSlide(
                 featured = featured,
                 trailerKey = trailerKey.takeIf { featured.item.key == current.item.key },
+                overview = overview(featured.item),
                 focused = focused,
                 button = button,
             )
@@ -201,7 +204,7 @@ internal fun heroMove(index: Int, button: HeroButton, step: Int, size: Int): Pai
 }
 
 @Composable
-private fun FeaturedSlide(featured: FeaturedItem, trailerKey: String?, focused: Boolean, button: HeroButton) {
+private fun FeaturedSlide(featured: FeaturedItem, trailerKey: String?, overview: String, focused: Boolean, button: HeroButton) {
     val item = featured.item
     Box(Modifier.fillMaxSize().background(AppColors.Placeholder)) {
         AsyncImage(
@@ -223,8 +226,8 @@ private fun FeaturedSlide(featured: FeaturedItem, trailerKey: String?, focused: 
         Box(
             Modifier.fillMaxSize().background(
                 Brush.horizontalGradient(
-                    0f to Color.Black.copy(alpha = 0.85f),
-                    0.45f to Color.Black.copy(alpha = 0.35f),
+                    0f to Color.Black.copy(alpha = 0.72f),
+                    0.45f to Color.Black.copy(alpha = 0.3f),
                     0.75f to Color.Transparent,
                 ),
             ),
@@ -235,7 +238,7 @@ private fun FeaturedSlide(featured: FeaturedItem, trailerKey: String?, focused: 
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth(0.6f)
-                .padding(start = 32.dp, bottom = 28.dp),
+                .padding(start = 18.dp, bottom = 16.dp),
         ) {
             val logo = featured.logoUrl
             if (logo != null) {
@@ -267,15 +270,17 @@ private fun FeaturedSlide(featured: FeaturedItem, trailerKey: String?, focused: 
             )
             HeroDetails(visible = focused) {
                 Column {
-                    if (item.overview.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
+                    if (overview.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
                         Text(
-                            text = item.overview,
+                            text = overview,
                             color = Color.White.copy(alpha = 0.92f),
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 3,
+                            fontSize = 14.5.sp,
+                            letterSpacing = 0.sp,
+                            lineHeight = 20.sp,
+                            maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 430.dp),
+                            modifier = Modifier.widthIn(max = 400.dp),
                         )
                     }
                     Spacer(Modifier.height(14.dp))
@@ -286,9 +291,9 @@ private fun FeaturedSlide(featured: FeaturedItem, trailerKey: String?, focused: 
                 }
             }
         }
-        BadgeChip(
+        HighlightChip(
             badge = featured.badge,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 28.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 18.dp),
         )
     }
 }
@@ -346,7 +351,9 @@ internal fun TitleMeta(
         Text(
             text = text,
             color = Color.White,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            fontSize = 13.5.sp,
+            letterSpacing = 0.sp,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
         ageRating?.let {
@@ -355,36 +362,45 @@ internal fun TitleMeta(
         }
         rating?.takeIf { it > 0f }?.let {
             Spacer(Modifier.width(12.dp))
-            Text("★", color = Color(0xFFFFC94A), style = MaterialTheme.typography.titleSmall)
+            Text("★", color = Color(0xFFFFC94A), fontSize = 13.5.sp)
             Spacer(Modifier.width(4.dp))
             Text(
                 text = String.format(UiLocale, "%.1f", it),
                 color = Color.White,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                fontSize = 13.5.sp,
+                letterSpacing = 0.sp,
+                fontWeight = FontWeight.Bold,
             )
         }
     }
 }
 
+/** Aviso sobre la imagen ("Recién llegada", "N.º 2 en series"), con su icono. */
 @Composable
-private fun BadgeChip(badge: FeaturedBadge, modifier: Modifier = Modifier) {
+internal fun HighlightChip(badge: FeaturedBadge, modifier: Modifier = Modifier, label: String? = null) {
     val (icon, tint) = badgeIcon(badge)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .background(Color.Black.copy(alpha = 0.65f), AppShapes.Field)
-            .border(1.dp, Color.White.copy(alpha = 0.15f), AppShapes.Field)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .height(27.dp)
+            .background(Color.Black.copy(alpha = 0.62f), AppShapes.Image)
+            .padding(horizontal = 9.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(6.dp))
         Text(
-            text = badge.localizedLabel(),
+            text = label ?: badge.localizedLabel(),
             color = Color.White,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            fontSize = 12.sp,
+            letterSpacing = 0.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
         )
     }
 }
+
+/** La portada es algo más ancha que las filas. */
+private val HeroMargin = 32.dp
 
 private fun badgeIcon(badge: FeaturedBadge): Pair<ImageVector, Color> = when (badge) {
     FeaturedBadge.NEW -> AppIcons.Bolt to AppColors.Accent
@@ -482,7 +498,7 @@ private fun CategoryChip(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .height(ChipHeight)
-            .widthIn(min = 116.dp)
+            .widthIn(min = 122.dp)
             // Sin clip: el fondo se dibuja ya con la forma (ver TopBarItem).
             .background(brush = if (focused) FocusedChip else RestingChip, shape = shape)
             .border(if (focused) 2.5.dp else 1.dp, Color.White.copy(alpha = if (focused) 1f else 0.1f), shape)
@@ -501,7 +517,7 @@ private fun CategoryChip(
             Text(
                 text = label.uppercase(UiLocale),
                 fontFamily = DisplayFont,
-                fontSize = 22.sp,
+                fontSize = 21.sp,
                 letterSpacing = 0.5.sp,
                 color = Color.White,
                 maxLines = 1,
@@ -510,7 +526,7 @@ private fun CategoryChip(
     }
 }
 
-internal val ChipHeight = 60.dp
+internal val ChipHeight = 72.dp
 
 private val RestingChip = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.17f), Color.White.copy(alpha = 0.08f)))
 private val FocusedChip = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.16f)))

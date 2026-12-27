@@ -4,7 +4,6 @@ import com.shieldstream.tv.ui.component.LandscapeWidth
 import com.shieldstream.tv.ui.component.LandscapeHeight
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppShapes
-import com.shieldstream.tv.ui.theme.AppSpacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,7 +37,8 @@ import com.shieldstream.tv.model.FeaturedItem
 import com.shieldstream.tv.model.Episode
 import com.shieldstream.tv.model.HomeFilter
 
-internal val ContentStart = AppSpacing.ScreenEdge
+/** Margen a los lados de la página del Inicio. */
+internal val ContentStart = 40.dp
 
 internal val RowBackground: Color get() = AppColors.Canvas
 
@@ -220,15 +220,15 @@ internal fun ColumnScope.BillboardSkeleton() {
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = ContentStart)
+                .padding(horizontal = 32.dp)
                 .background(SkeletonColor, AppShapes.Card),
         )
-        Box(Modifier.padding(start = ContentStart, top = 20.dp).size(190.dp, 14.dp).background(SkeletonColor, AppShapes.Badge))
+        Box(Modifier.padding(start = ContentStart, top = 12.dp).size(190.dp, 14.dp).background(SkeletonColor, AppShapes.Badge))
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(start = ContentStart, top = 12.dp).height(LandscapeHeight / 2),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(start = ContentStart, top = 9.dp).height(LandscapeHeight * 0.4f),
         ) {
-            repeat(6) { Box(Modifier.size(LandscapeWidth, LandscapeHeight / 2).background(SkeletonColor, AppShapes.Image)) }
+            repeat(7) { Box(Modifier.size(LandscapeWidth, LandscapeHeight).background(SkeletonColor, AppShapes.Image)) }
         }
     }
 }

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +57,7 @@ import com.shieldstream.tv.model.CatalogRow
 import com.shieldstream.tv.model.Category
 import com.shieldstream.tv.model.ContinueInfo
 import com.shieldstream.tv.model.Episode
+import com.shieldstream.tv.model.FeaturedBadge
 import com.shieldstream.tv.model.FeaturedItem
 import com.shieldstream.tv.model.Lang
 import com.shieldstream.tv.model.RowStyle
@@ -97,9 +97,11 @@ internal class HomeTop(
 
 /** Alturas a las que se para cada cosa al enfocarla. */
 private class PageGeometry(val height: Dp) {
-    val heroTop = 64.dp
-    val heroHeight = height - ROWS_FROM_BOTTOM
-    val chipsTop = 106.dp
+    val heroTop = 58.dp
+
+    /** Debajo de la portada asoman el título de la primera fila y lo alto de sus carátulas. */
+    val heroHeight = height - heroTop - 74.dp
+    val chipsTop = 92.dp
 
     /** Parte de arriba de las carátulas de la fila enfocada. */
     val rowCards = height - ROWS_FROM_BOTTOM
@@ -108,7 +110,7 @@ private class PageGeometry(val height: Dp) {
     val columnHeight = height + 160.dp
 
     private companion object {
-        val ROWS_FROM_BOTTOM = 168.dp
+        val ROWS_FROM_BOTTOM = 164.dp
     }
 }
 
@@ -129,6 +131,9 @@ internal class CardFacts(private val load: suspend (CatalogItem) -> TitleFacts?)
         val entry = state(item).value ?: return CardArt.Pending
         return entry.facts?.logoUrl?.let { CardArt.Logo(it) } ?: CardArt.Title
     }
+
+    /** La sinopsis del catálogo o, si no la trae en español, la de otro idioma. */
+    fun overview(item: CatalogItem): String = item.overview.ifBlank { state(item).value?.facts?.overview.orEmpty() }
 
     suspend fun ensure(item: CatalogItem) {
         val state = state(item)
@@ -183,6 +188,7 @@ internal fun HomePage(
     val sections = remember(rows, hasHero, hasChips) { pageSections(rows.map { it.id }, hasHero, hasChips) }
     if (sections.isEmpty()) return
     val rowsById = remember(rows) { rows.associateBy { it.id } }
+    val ranks = remember(rows) { topRanks(rows) }
 
     // Dónde está el foco: la sección (portada, categorías o fila) y, en las filas, la carátula.
     var section by rememberSaveable { mutableStateOf(sections.first()) }
@@ -272,6 +278,9 @@ internal fun HomePage(
     }
 
     var currentHero by remember { mutableStateOf<FeaturedItem?>(null) }
+    LaunchedEffect(top?.featured) {
+        top?.featured.orEmpty().filter { it.item.overview.isBlank() }.forEach { cardFacts.ensure(it.item) }
+    }
     val inRow = section in rowsById
 
     BoxWithConstraints(
@@ -304,8 +313,17 @@ internal fun HomePage(
                 data = data,
                 visible = panelVisible && inRow,
                 modifier = Modifier
-                    .height(geometry.rowCards - RowHeaderHeight - 12.dp)
+                    .height(geometry.rowCards - RowHeaderHeight - 14.dp)
                     .padding(start = ContentStart, top = geometry.heroTop + 8.dp),
+                overview = cardFacts.overview(data.item),
+            )
+            TitleHighlight(
+                data = data,
+                rank = ranks[data.item.key],
+                visible = panelVisible && inRow,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = geometry.rowCards - RowHeaderHeight - 42.dp, end = ContentStart),
             )
         }
 
@@ -341,8 +359,9 @@ internal fun HomePage(
                                 onPlay = { top?.onPlay?.invoke(it) },
                                 trailersEnabled = top?.trailersEnabled == true,
                                 onCurrent = { currentHero = it },
+                                overview = cardFacts::overview,
                                 modifier = Modifier
-                                    .padding(bottom = 14.dp)
+                                    .padding(bottom = 8.dp)
                                     .height(geometry.heroHeight)
                                     .focusRequester(requesterOf(key))
                                     .onFocusChanged { if (it.isFocused) enter(key, geometry.heroTop) },
@@ -355,13 +374,14 @@ internal fun HomePage(
                                     onPlaySomething = it.onPlaySomething,
                                     requester = requesterOf(key),
                                     onFocused = { enter(key, geometry.chipsTop) },
-                                    modifier = Modifier.padding(top = 4.dp, bottom = 22.dp),
+                                    modifier = Modifier.padding(top = 9.dp, bottom = 18.dp),
                                 )
                             }
                             else -> rowsById[key]?.let { row ->
                                 CatalogRowView(
                                     row = row,
                                     facts = cardFacts,
+                                    ranks = ranks,
                                     focusKey = restoreKey,
                                     restoreRequester = restoreRequester,
                                     rowRequester = requesterOf(key),
@@ -449,24 +469,19 @@ private fun Section(visible: Boolean, onUp: () -> Boolean, onDown: () -> Boolean
     ) { content() }
 }
 
-/** Logo y datos del título enfocado, siempre en el mismo sitio, encima de su fila. */
+/** Logo, datos y sinopsis del título enfocado, siempre en el mismo sitio, encima de su fila. */
 @Composable
-private fun TitlePanel(data: PanelData, visible: Boolean, modifier: Modifier = Modifier) {
-    val alpha by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = if (LocalLightweightUi.current) snap() else tween(if (visible) 200 else 80),
-        label = "panel",
-    )
+private fun TitlePanel(data: PanelData, overview: String, visible: Boolean, modifier: Modifier = Modifier) {
     val item = data.item
     val row = data.row
-    Column(modifier.graphicsLayer { this.alpha = alpha }, verticalArrangement = Arrangement.Bottom) {
+    Column(modifier.fadeWith(visible), verticalArrangement = Arrangement.Bottom) {
         val logo = data.facts?.logoUrl
         if (logo != null) {
             TitleLogo(
                 url = logo,
                 contentDescription = item.title,
                 alignment = Alignment.BottomStart,
-                modifier = Modifier.size(300.dp, 88.dp),
+                modifier = Modifier.size(320.dp, 84.dp),
             )
         } else {
             Text(
@@ -481,14 +496,6 @@ private fun TitlePanel(data: PanelData, visible: Boolean, modifier: Modifier = M
             )
         }
         Spacer(Modifier.height(10.dp))
-        val progress = row.progress[item.key].takeIf { row.style == RowStyle.CONTINUE }
-        if (progress != null) {
-            // "Seguir viendo": lo que importa es por dónde ibas.
-            PanelLine(item.title)
-            Spacer(Modifier.height(2.dp))
-            PanelLine(progress.label)
-            return@Column
-        }
         TitleMeta(
             type = item.type,
             genre = data.facts?.genres?.firstOrNull(),
@@ -497,36 +504,70 @@ private fun TitlePanel(data: PanelData, visible: Boolean, modifier: Modifier = M
             ageRating = data.facts?.ageRating,
             rating = item.rating,
         )
-        val episode = episodeLine(row, item)
-        if (episode != null) {
+        // Por dónde ibas ("Seguir viendo") o de qué capítulo habla la fila.
+        val line = row.progress[item.key]?.label?.takeIf { row.style == RowStyle.CONTINUE } ?: episodeLine(row, item)
+        if (line != null) {
             Spacer(Modifier.height(6.dp))
-            PanelLine(episode)
+            Text(
+                text = line,
+                color = Color.White,
+                fontSize = 13.5.sp,
+                letterSpacing = 0.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 460.dp),
+            )
         }
-        if (item.overview.isBlank()) return@Column
-        Spacer(Modifier.height(if (episode != null) 2.dp else 6.dp))
+        if (overview.isBlank()) return@Column
+        Spacer(Modifier.height(if (line != null) 3.dp else 6.dp))
         Text(
-            text = item.overview,
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.9f),
-            maxLines = if (episode != null) 2 else 3,
+            text = overview,
+            color = Color.White.copy(alpha = 0.92f),
+            fontSize = 13.5.sp,
+            letterSpacing = 0.sp,
+            lineHeight = 18.sp,
+            maxLines = if (line != null) 3 else 4,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 440.dp),
+            modifier = Modifier.widthIn(max = 400.dp),
         )
     }
 }
 
+/** Aviso a la derecha, encima de la fila: su puesto en el Top 10, si acaba de llegar o si gusta mucho. */
 @Composable
-private fun PanelLine(text: String) {
-    Text(
-        text = text,
-        color = Color.White,
-        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.widthIn(max = 460.dp),
-    )
+private fun TitleHighlight(data: PanelData, rank: Int?, visible: Boolean, modifier: Modifier = Modifier) {
+    val today = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) }
+    val badge = remember(data.item, rank, today) { highlightBadge(data.item, rank, today) } ?: return
+    val label = rank?.let { rankLabel(data.item, it) }
+    HighlightChip(badge, modifier.fadeWith(visible), label = label)
 }
 
+/** De qué avisar de [item]; null si no hay nada que destacar. */
+internal fun highlightBadge(item: CatalogItem, rank: Int?, today: String): FeaturedBadge? = when {
+    rank != null -> FeaturedBadge.POPULAR
+    item.releaseDate?.let { it <= today && daysBetween(it, today) in 0..RECENT_DAYS } == true -> FeaturedBadge.NEW
+    (item.rating ?: 0f) >= ACCLAIMED_RATING -> FeaturedBadge.ACCLAIMED
+    else -> null
+}
+
+private fun daysBetween(from: String, to: String): Long = runCatching {
+    val format = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+    (format.parse(to)!!.time - format.parse(from)!!.time) / 86_400_000L
+}.getOrDefault(-1L)
+
+@Composable
+private fun Modifier.fadeWith(visible: Boolean): Modifier {
+    val alpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = if (LocalLightweightUi.current) snap() else tween(if (visible) 200 else 80),
+        label = "panel",
+    )
+    return graphicsLayer { this.alpha = alpha }
+}
+
+private const val RECENT_DAYS = 45L
+private const val ACCLAIMED_RATING = 8.2f
 private const val PANEL_DELAY_MS = 90L
 private const val FACTS_WAIT_MS = 250L
 

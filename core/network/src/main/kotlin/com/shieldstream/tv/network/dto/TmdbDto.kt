@@ -198,6 +198,7 @@ data class TmdbTranslationDto(
 data class TmdbTranslationDataDto(
     val title: String? = null,
     val name: String? = null,
+    val overview: String? = null,
 )
 
 @Serializable

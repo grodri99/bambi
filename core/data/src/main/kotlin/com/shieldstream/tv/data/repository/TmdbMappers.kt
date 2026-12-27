@@ -6,6 +6,7 @@ import com.shieldstream.tv.network.dto.TmdbImageDto
 import com.shieldstream.tv.network.dto.TmdbImagesDto
 import com.shieldstream.tv.network.dto.TmdbMovieDto
 import com.shieldstream.tv.network.dto.TmdbSearchResultDto
+import com.shieldstream.tv.network.dto.TmdbTranslationsDto
 import com.shieldstream.tv.network.dto.TmdbTvDto
 
 internal object TmdbImages {
@@ -33,6 +34,19 @@ internal object TmdbImages {
         return best?.let { "$ROOT/w500${it.file_path}" }
     }
 }
+
+/** Sinopsis de otro idioma para los títulos que no la tienen en el de la app: español de otro país, inglés o la que haya. */
+internal fun fallbackOverview(translations: TmdbTranslationsDto?, languageCode: String): String? =
+    translations?.translations.orEmpty()
+        .filter { !it.data?.overview.isNullOrBlank() }
+        .minByOrNull {
+            when (it.iso_639_1) {
+                languageCode -> 0
+                "en" -> 1
+                else -> 2
+            }
+        }
+        ?.data?.overview
 
 internal fun TmdbMovieDto.toCatalogItem() = CatalogItem(
     id = id.toString(),

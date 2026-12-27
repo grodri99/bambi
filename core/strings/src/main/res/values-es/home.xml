@@ -39,6 +39,8 @@
     <string name="home_new_episodes">Nuevos episodios</string>
     <string name="home_my_list_f0348a">Mi lista</string>
     <string name="home_recommended_for_you">Recomendado para ti</string>
+    <string name="home_rank_movies">N.º %1$d en películas</string>
+    <string name="home_rank_series">N.º %1$d en series</string>
     <string name="home_up_next">A continuación</string>
     <string name="home_new_episode">Nuevo episodio</string>
     <string name="home_new_season">Nueva temporada</string>

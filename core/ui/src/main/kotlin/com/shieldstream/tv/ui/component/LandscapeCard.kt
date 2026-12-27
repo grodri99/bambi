@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,10 +46,10 @@ val LandscapeWidth: Dp = 144.dp
 val LandscapeHeight: Dp = 96.dp
 
 /** Hueco a la izquierda de la carátula para el número del Top 10. */
-val Top10NumberWidth: Dp = 58.dp
+val Top10NumberWidth: Dp = 47.dp
 
 /** Lo que ocupa la barra de "Seguir viendo", debajo de la carátula. */
-val ProgressBarSpace: Dp = 10.dp
+val ProgressBarSpace: Dp = 9.dp
 
 /** Lo que va escrito sobre la imagen: el logo del título o, si no tiene, su nombre. */
 sealed interface CardArt {
@@ -98,7 +97,7 @@ fun LandscapeCard(
             )
         }
         if (art != CardArt.Pending || pill != null) Box(Modifier.fillMaxSize().background(CardScrim))
-        val bottom = if (pill != null) 25.dp else 9.dp
+        val bottom = if (pill != null) 28.dp else 9.dp
         when (art) {
             CardArt.Pending -> Unit
             is CardArt.Logo -> TitleLogo(
@@ -165,9 +164,9 @@ fun Top10LandscapeCard(
         measurer.measure(
             text = rank.toString(),
             style = TextStyle(
-                fontSize = if (rank >= 10) 84.sp else 112.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = if (rank >= 10) (-12).sp else 0.sp,
+                fontFamily = DisplayFont,
+                fontSize = if (rank >= 10) 96.sp else 122.sp,
+                letterSpacing = if (rank >= 10) (-7).sp else 0.sp,
             ),
             softWrap = false,
         )
@@ -177,10 +176,10 @@ fun Top10LandscapeCard(
         Modifier
             .size(Top10NumberWidth + LandscapeWidth, LandscapeHeight)
             .drawBehind {
-                val overlap = 8.dp.toPx()
+                val overlap = 4.dp.toPx()
                 val topLeft = Offset(
                     x = Top10NumberWidth.toPx() + overlap - number.size.width,
-                    y = size.height - 8.dp.toPx() - number.firstBaseline,
+                    y = size.height - 5.dp.toPx() - number.firstBaseline,
                 )
                 drawText(number, color = fill, topLeft = topLeft)
                 drawText(number, color = NumberOutline, topLeft = topLeft, drawStyle = Stroke(width = 1.8.dp.toPx()))
@@ -208,6 +207,7 @@ fun ContinueLandscapeCard(
     modifier: Modifier = Modifier,
     onFocused: () -> Unit = {},
     pill: String? = null,
+    pillDot: Boolean = false,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         LandscapeCard(
@@ -217,7 +217,7 @@ fun ContinueLandscapeCard(
             onLongClick = onLongClick,
             onFocused = onFocused,
             pill = pill,
-            pillDot = pill != null,
+            pillDot = pillDot,
             modifier = modifier,
         )
         Spacer(Modifier.height(ProgressBarSpace - 3.dp))

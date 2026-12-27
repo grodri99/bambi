@@ -22,6 +22,7 @@ import com.shieldstream.tv.model.MediaType
 import com.shieldstream.tv.model.RowStyle
 import com.shieldstream.tv.model.TitleFacts
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -102,7 +103,7 @@ class HomePageTest {
         press(Key.DirectionRight)
         assertFocused("R0 2")
         val left = composeRule.onNode(isFocused()).fetchSemanticsNode().boundsInRoot.left
-        assertEquals(96f, left, 2f) // 48 dp: donde está quieto el marco.
+        assertEquals(80f, left, 2f) // 40 dp: donde está quieto el marco.
         press(Key.DirectionRight)
         assertFocused("R0 2")
         press(Key.DirectionDown)
@@ -119,6 +120,19 @@ class HomePageTest {
         assertEquals(2 to HeroButton.PLAY, heroMove(0, HeroButton.PLAY, -1, 3))
         assertEquals(0 to HeroButton.PLAY, heroMove(0, HeroButton.INFO, -1, 3))
         assertEquals(0 to HeroButton.INFO, heroMove(0, HeroButton.INFO, 1, 1))
+    }
+
+    @Test
+    fun `ranks and highlights`() {
+        val top = row("top", 3, RowStyle.TOP10)
+        assertEquals(mapOf("MOVIE_top0" to 1, "MOVIE_top1" to 2, "MOVIE_top2" to 3), topRanks(listOf(row("a", 2), top)))
+
+        val today = "2026-12-27"
+        val item = item("x", "X")
+        assertEquals(FeaturedBadge.POPULAR, highlightBadge(item, rank = 4, today))
+        assertEquals(FeaturedBadge.NEW, highlightBadge(item.copy(releaseDate = "2026-12-01"), null, today))
+        assertEquals(FeaturedBadge.ACCLAIMED, highlightBadge(item.copy(releaseDate = "2020-12-01", rating = 8.6f), null, today))
+        assertNull(highlightBadge(item.copy(releaseDate = "2027-02-01", rating = 7f), null, today))
     }
 
     @Test

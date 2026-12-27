@@ -37,6 +37,8 @@ data class TitleFacts(
     val genres: List<String> = emptyList(),
     /** Logo del título, sin fondo, para ponerlo sobre la imagen. */
     val logoUrl: String? = null,
+    /** Sinopsis en otro idioma, solo si el catálogo no la trae en el de la app. Vacía = tampoco hay. */
+    val overview: String? = null,
 )
 
 data class Person(
