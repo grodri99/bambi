@@ -15,6 +15,7 @@ import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.Episode
 import com.shieldstream.tv.model.Lang
 import com.shieldstream.tv.model.MediaType
+import com.shieldstream.tv.ui.component.CardFacts
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow

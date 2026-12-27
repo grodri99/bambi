@@ -17,6 +17,9 @@
   bajan directos. «Desde el inicio» ya no va pegado a Reanudar.
 - **Episodios, Mi lista y Buscar** con las mismas carátulas horizontales, su logo y los mismos márgenes que Inicio.
 - **«Próximamente»** en la ficha lleva la fecha delante y no sale si el capítulo ya se puede ver.
+- **Saga, «Más como esto» y la filmografía de cada actor**, también con carátulas horizontales y su logo.
+- **Ficha, capítulos:** la fila empieza en el que toca y, al pasar por ella, «Reproducir» ya no cambia al primero.
+- **Series populares** ya no trae telediarios, programas de entrevistas ni culebrones de otros países.
 
 ## [1.0.10] - Bambi
 

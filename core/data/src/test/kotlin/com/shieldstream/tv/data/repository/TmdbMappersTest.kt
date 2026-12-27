@@ -7,10 +7,23 @@ import com.shieldstream.tv.network.dto.TmdbMovieDto
 import com.shieldstream.tv.network.dto.TmdbSearchResultDto
 import com.shieldstream.tv.network.dto.TmdbTvDto
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TmdbMappersTest {
+
+    @Test
+    fun `popular shows leave out news, talk shows and foreign soaps`() {
+        fun show(language: String, vararg genres: Int) = TmdbTvDto(id = 1, genre_ids = genres.toList(), original_language = language)
+
+        assertFalse(show("de", 10763).isPopularSeries("es"))
+        assertFalse(show("en", 35, 10767).isPopularSeries("es"))
+        assertFalse(show("de", 10766, 18).isPopularSeries("es"))
+        assertTrue(show("es", 10766, 18).isPopularSeries("es"))
+        assertTrue(show("ko", 18).isPopularSeries("es"))
+    }
 
     @Test
     fun `movie and TV mappings share image URL and date rules`() {

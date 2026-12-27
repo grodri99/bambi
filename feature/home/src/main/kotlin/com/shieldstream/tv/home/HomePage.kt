@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +62,7 @@ import com.shieldstream.tv.model.FeaturedItem
 import com.shieldstream.tv.model.Lang
 import com.shieldstream.tv.model.RowStyle
 import com.shieldstream.tv.model.TitleFacts
-import com.shieldstream.tv.ui.component.CardArt
+import com.shieldstream.tv.ui.component.CardFacts
 import com.shieldstream.tv.ui.component.ProvideLivePivotScroll
 import com.shieldstream.tv.ui.component.TitleLogo
 import com.shieldstream.tv.ui.component.onBackKey
@@ -75,7 +74,6 @@ import com.shieldstream.tv.ui.theme.DisplayFont
 import com.shieldstream.tv.ui.theme.LocalLightweightUi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -119,34 +117,6 @@ private class PageGeometry(val height: Dp) {
 private class LivePivot {
     var px = 0f
     val read: () -> Float = { px }
-}
-
-/** Logo y datos de cada título de las filas, según van llegando. */
-internal class CardFacts(private val load: suspend (CatalogItem) -> TitleFacts?) {
-    private class Entry(val facts: TitleFacts?)
-
-    private val states = HashMap<String, MutableState<Entry?>>()
-
-    private fun state(item: CatalogItem) = states.getOrPut(item.key) { mutableStateOf(null) }
-
-    fun art(item: CatalogItem): CardArt {
-        val entry = state(item).value ?: return CardArt.Pending
-        return entry.facts?.logoUrl?.let { CardArt.Logo(it) } ?: CardArt.Title
-    }
-
-    /** La sinopsis del catálogo o, si no la trae en español, la de otro idioma. */
-    fun overview(item: CatalogItem): String = item.overview.ifBlank { state(item).value?.facts?.overview.orEmpty() }
-
-    suspend fun ensure(item: CatalogItem) {
-        val state = state(item)
-        if (state.value?.facts == null) state.value = Entry(load(item))
-    }
-
-    /** Los datos de [item] cuando los tenga su carátula; null si no hay. */
-    suspend fun await(item: CatalogItem): TitleFacts? {
-        val state = state(item)
-        return snapshotFlow { state.value }.first { it != null }?.facts
-    }
 }
 
 private data class PanelData(val item: CatalogItem, val row: CatalogRow, val facts: TitleFacts?)

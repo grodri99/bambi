@@ -1,5 +1,9 @@
 package com.shieldstream.tv.details
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.shieldstream.tv.ui.component.CardFacts
+import com.shieldstream.tv.ui.component.GridCard
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppShapes
 import android.content.ActivityNotFoundException
@@ -45,7 +49,6 @@ import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.Person
-import com.shieldstream.tv.ui.component.PosterCard
 import com.shieldstream.tv.ui.component.ProvidePivotScroll
 import com.shieldstream.tv.ui.component.tvClickable
 
@@ -176,10 +179,11 @@ internal fun PersonCard(person: Person, enabled: Boolean, onClick: () -> Unit, b
     }
 }
 
-/** Fila de carátulas (saga, filmografía). */
+/** Fila de carátulas (saga, parecidos, filmografía), horizontales y con su logo como en Inicio. */
 @Composable
 internal fun PosterStrip(
     items: List<CatalogItem>,
+    facts: CardFacts,
     onItem: (CatalogItem) -> Unit,
     highlightId: String? = null,
     modifier: Modifier = Modifier,
@@ -188,17 +192,20 @@ internal fun PosterStrip(
     returnRequester: FocusRequester? = null,
     /** Va en la primera: a ella se baja desde los botones. */
     entryRequester: FocusRequester? = null,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     ProvidePivotScroll(leading = DetailsMargin) {
         LazyRow(
+            state = listState,
             modifier = modifier,
-            contentPadding = PaddingValues(horizontal = DetailsMargin, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(horizontal = DetailsMargin, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(items, key = { it.key }) { item ->
                 Column {
-                    PosterCard(
+                    GridCard(
                         item = item,
+                        facts = facts,
                         onClick = { onItem(item) },
                         modifier = Modifier
                             .then(if (returnRequester != null && item.key == returnKey) Modifier.focusRequester(returnRequester) else Modifier)

@@ -70,8 +70,9 @@ internal fun HomeBackdrop(url: String?) {
             Brush.horizontalGradient(0f to canvas.copy(alpha = 0.78f), 0.32f to canvas.copy(alpha = 0.5f), 0.62f to Color.Transparent),
             // Menú arriba y filas abajo.
             Brush.verticalGradient(
-                0f to canvas.copy(alpha = 0.5f),
-                0.16f to Color.Transparent,
+                0f to canvas.copy(alpha = 0.78f),
+                0.1f to canvas.copy(alpha = 0.46f),
+                0.22f to Color.Transparent,
                 0.45f to Color.Transparent,
                 0.76f to canvas.copy(alpha = 0.72f),
                 1f to canvas.copy(alpha = 0.94f),

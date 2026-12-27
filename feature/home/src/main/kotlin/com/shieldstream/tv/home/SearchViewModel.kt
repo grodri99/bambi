@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.shieldstream.tv.domain.CatalogRepository
 import com.shieldstream.tv.domain.SettingsRepository
 import com.shieldstream.tv.model.CatalogItem
+import com.shieldstream.tv.ui.component.CardFacts
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay

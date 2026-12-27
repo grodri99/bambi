@@ -28,6 +28,8 @@ data class TmdbTvDto(
     val backdrop_path: String? = null,
     val first_air_date: String? = null,
     val vote_average: Double = 0.0,
+    val genre_ids: List<Int> = emptyList(),
+    val original_language: String = "",
 )
 
 @Serializable

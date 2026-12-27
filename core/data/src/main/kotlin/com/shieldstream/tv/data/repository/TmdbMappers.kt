@@ -61,6 +61,20 @@ internal fun TmdbMovieDto.toCatalogItem() = CatalogItem(
     releaseDate = release_date?.takeIf { it.isNotBlank() },
 )
 
+/**
+ * «Series populares» de TMDB mezcla telediarios, programas de entrevistas y culebrones diarios de cualquier país. Los dos
+ * primeros no son series; los culebrones solo valen en el idioma de la app.
+ */
+internal fun TmdbTvDto.isPopularSeries(languageCode: String): Boolean = when {
+    genre_ids.any { it == TV_NEWS || it == TV_TALK } -> false
+    TV_SOAP in genre_ids -> original_language == languageCode
+    else -> true
+}
+
+private const val TV_NEWS = 10763
+private const val TV_SOAP = 10766
+private const val TV_TALK = 10767
+
 internal fun TmdbTvDto.toCatalogItem() = CatalogItem(
     id = id.toString(),
     imdbId = null,

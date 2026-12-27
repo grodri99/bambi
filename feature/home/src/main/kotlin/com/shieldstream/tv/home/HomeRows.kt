@@ -46,6 +46,7 @@ import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.ui.component.ActionMenuDialog
 import com.shieldstream.tv.ui.component.ActionMenuItem
 import com.shieldstream.tv.ui.component.AppIcons
+import com.shieldstream.tv.ui.component.CardFacts
 import com.shieldstream.tv.ui.component.ContinueLandscapeCard
 import com.shieldstream.tv.ui.component.LandscapeCard
 import com.shieldstream.tv.ui.component.LandscapeHeight

@@ -1,5 +1,8 @@
 package com.shieldstream.tv.details
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
 import com.shieldstream.tv.ui.theme.glassRim
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppShapes
@@ -189,8 +192,25 @@ internal fun SeasonsAndEpisodes(
                     val index = restoreFocusTo?.let { target -> eps.episodes.indexOfFirst { it.season == target.season && it.number == target.number } } ?: -1
                     if (index >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == index }) listState.scrollToItem(index)
                 }
+                // La fila empieza en el capítulo que toca, y al pasar por ella con ▲ ▼ se cae en él (o en el último
+                // enfocado): si no, «Reproducir T2:E9» se quedaba en el primero que hubiera debajo.
+                var lastFocused by remember(eps.episodes) { mutableStateOf<Episode?>(null) }
+                val landing = lastFocused ?: state.selectedEpisode?.takeIf { it in eps.episodes } ?: eps.episodes.firstOrNull()
+                val landingRequester = remember { FocusRequester() }
+                LaunchedEffect(eps.episodes) {
+                    listState.scrollToItem(eps.episodes.indexOf(landing).coerceAtLeast(0))
+                }
                 LazyRow(
                     state = listState,
+                    modifier = Modifier
+                        .focusProperties {
+                            onEnter = {
+                                if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) {
+                                    runCatching { landingRequester.requestFocus() }
+                                }
+                            }
+                        }
+                        .focusGroup(),
                     contentPadding = PaddingValues(horizontal = DetailsMargin, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
@@ -204,7 +224,11 @@ internal fun SeasonsAndEpisodes(
                             enabled = interactive,
                             onClick = { onEpisode(ep) },
                             onLongClick = { onEpisodeLongPress(ep) },
-                            onFocused = { onEpisodeFocused(ep) },
+                            onFocused = {
+                                lastFocused = ep
+                                onEpisodeFocused(ep)
+                            },
+                            landingRequester = landingRequester.takeIf { ep == landing },
                             entryRequester = entryRequester.takeIf { seasons.size <= 1 && ep == (state.selectedEpisode?.takeIf { it in eps.episodes } ?: eps.episodes.first()) },
                             restoreFocus = restoreFocusTo?.let { it.season == ep.season && it.number == ep.number } == true,
                             onFocusRestored = onFocusRestored,
@@ -257,6 +281,7 @@ private fun EpisodeCard(
     restoreFocus: Boolean = false,
     onFocusRestored: () -> Unit = {},
     entryRequester: FocusRequester? = null,
+    landingRequester: FocusRequester? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(focused) { if (focused) onFocused() }
@@ -288,6 +313,7 @@ private fun EpisodeCard(
                 .then(if (focused) Modifier.border(2.dp, Color.White, shape) else Modifier.glassRim(shape))
                 .focusRequester(requester)
                 .then(if (entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
+                .then(if (landingRequester != null) Modifier.focusRequester(landingRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .then(if (enabled) Modifier.tvClickable(onLongClick = onLongClick, onClick = onClick) else Modifier.tvClickable(enabled = false) {}),
         ) {

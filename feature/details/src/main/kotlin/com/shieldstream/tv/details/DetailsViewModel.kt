@@ -1,5 +1,6 @@
 package com.shieldstream.tv.details
 
+import com.shieldstream.tv.ui.component.CardFacts
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import com.shieldstream.tv.strings.R as StringsR
@@ -65,6 +66,8 @@ class DetailsViewModel @Inject constructor(
     private val profiles: com.shieldstream.tv.domain.ProfileRepository? = null,
     private val requests: com.shieldstream.tv.domain.RequestRepository? = null,
 ) : ViewModel() {
+    internal val cardFacts = CardFacts { catalogRepository.titleFacts(it) }
+
 
     /** Descargas (para enseñar el estado en la ficha y reproducir lo descargado). */
     val downloadList: StateFlow<List<com.shieldstream.tv.model.Download>> = downloads.downloads

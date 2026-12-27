@@ -43,6 +43,7 @@ import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.ui.component.ActionMenuDialog
 import com.shieldstream.tv.ui.component.ActionMenuItem
 import com.shieldstream.tv.ui.component.AppIcons
+import com.shieldstream.tv.ui.component.GridCard
 import com.shieldstream.tv.ui.component.LineIcons
 import com.shieldstream.tv.ui.component.LandscapeWidth
 import com.shieldstream.tv.ui.component.tvClickable

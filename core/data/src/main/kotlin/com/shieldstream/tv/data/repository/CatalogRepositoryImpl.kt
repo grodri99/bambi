@@ -288,11 +288,14 @@ class CatalogRepositoryImpl @Inject constructor(
             .filter { it.items.isNotEmpty() }
     }
 
+    private suspend fun popularTv(page: Int): List<CatalogItem> =
+        tmdb.popularTv(key, page = page).results.filter { it.isPopularSeries(Lang.current.code) }.map { it.toCatalogItem() }
+
     private fun rowsFor(filter: HomeFilter): List<RowSpec> = when (filter) {
         HomeFilter.ALL -> listOf(
             RowSpec("top10_movies", texts.get(StringsR.string.data_top_10_movies_week), RowStyle.TOP10) { page -> tmdb.trendingMovies(key, page = page).results.map { it.toCatalogItem() } },
             RowSpec("popular_movies", texts.get(StringsR.string.data_popular_movies)) { page -> tmdb.popularMovies(key, page = page).results.map { it.toCatalogItem() } },
-            RowSpec("popular_tv", texts.get(StringsR.string.data_popular_tv_shows)) { page -> tmdb.popularTv(key, page = page).results.map { it.toCatalogItem() } },
+            RowSpec("popular_tv", texts.get(StringsR.string.data_popular_tv_shows)) { page -> popularTv(page) },
             RowSpec("top10_tv", texts.get(StringsR.string.data_top_10_tv_shows_week), RowStyle.TOP10) { page -> tmdb.trendingTv(key, page = page).results.map { it.toCatalogItem() } },
             RowSpec("watched_movies_month", texts.get(StringsR.string.data_most_watched_movies_month), initialPages = MAX_TRAKT_CHART_PAGES) { page -> traktChart(MediaType.MOVIE, "monthly", page) },
             RowSpec("watched_tv_month", texts.get(StringsR.string.data_most_watched_tv_month), initialPages = MAX_TRAKT_CHART_PAGES) { page -> traktChart(MediaType.TV, "monthly", page) },
@@ -319,7 +322,7 @@ class CatalogRepositoryImpl @Inject constructor(
         )
         HomeFilter.TV -> listOf(
             RowSpec("t_top10", texts.get(StringsR.string.data_top_10_tv_shows_week), RowStyle.TOP10) { page -> tmdb.trendingTv(key, page = page).results.map { it.toCatalogItem() } },
-            RowSpec("t_popular", texts.get(StringsR.string.data_popular)) { page -> tmdb.popularTv(key, page = page).results.map { it.toCatalogItem() } },
+            RowSpec("t_popular", texts.get(StringsR.string.data_popular)) { page -> popularTv(page) },
             RowSpec("t_watched_month", texts.get(StringsR.string.data_most_watched_month), initialPages = MAX_TRAKT_CHART_PAGES) { page -> traktChart(MediaType.TV, "monthly", page) },
             RowSpec("t_watched_all", texts.get(StringsR.string.data_most_watched_all), initialPages = MAX_TRAKT_CHART_PAGES) { page -> traktChart(MediaType.TV, "all", page) },
             RowSpec("t_drama", "Dramas") { page -> tmdb.discoverTv(key, "18", page = page).results.map { it.toCatalogItem() } },

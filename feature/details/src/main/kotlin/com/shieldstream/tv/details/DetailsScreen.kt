@@ -1,5 +1,15 @@
 package com.shieldstream.tv.details
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import com.shieldstream.tv.domain.NewEpisodes
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.strings.R as StringsR
@@ -37,6 +47,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -230,6 +241,7 @@ private fun DetailsContent(
     // "Similares" va al parecido que se abrió la última vez o, si no, al primero.
     val similarKey = openedCard?.takeIf { it.startsWith("similar:") }?.removePrefix("similar:")?.takeIf { key -> state.similar.any { it.key == key } }
     val similarRequester = if (similarKey != null) openedRequester else firstSimilarRequester
+    val similarList = rememberLazyListState()
     val returning = remember { openedCard != null }
     var returned by remember { mutableStateOf(!returning) }
     LaunchedEffect(Unit) {
@@ -258,12 +270,14 @@ private fun DetailsContent(
     }
 
     Box(Modifier.fillMaxSize().onBackKey(enabled = panelOpen && !actionsOpen) { panelOpen = false }) {
-        DetailsArt(item.backdropUrl ?: item.posterUrl)
-
         val pageScroll = rememberScrollState()
+        // La imagen sube con la página: quieta, asomaba un trozo suelto entre las filas de abajo.
+        DetailsArt(item.backdropUrl ?: item.posterUrl, Modifier.graphicsLayer { translationY = -pageScroll.value.toFloat() })
+
         val pageScope = rememberCoroutineScope()
         val density = LocalDensity.current
         var infoHeight by remember { mutableIntStateOf(0) }
+        val toTop = remember { mutableStateOf<Job?>(null) }
         // En los botones basta con que se vean: con el margen de las filas, llegar al último subía la página y cortaba el logo.
         val margin = remember(density) { { with(density) { (if (infoFocused) 8.dp else 72.dp).toPx() } } }
         ProvideLiveMinimalScroll(margin) {
@@ -271,6 +285,10 @@ private fun DetailsContent(
             Modifier
                 .fillMaxSize()
                 .onFocusChanged { pageFocused = it.hasFocus }
+                // Al abrir un panel los botones se apagan y el foco saltaba un instante a la fila de abajo, que movía
+                // la página por detrás: con un panel abierto aquí no entra.
+                .focusProperties { onEnter = { if (panelOpen || actionsOpen || episodeMenu != null) cancelFocusChange() } }
+                .focusGroup()
                 .verticalScroll(pageScroll)
                 .padding(top = InfoTop, bottom = 72.dp),
         ) {
@@ -302,7 +320,14 @@ private fun DetailsContent(
                 onEpisodes = (state.episodes as? EpisodesState.Ready)?.episodes?.takeIf { state.isSeries && it.isNotEmpty() }?.let { episodes ->
                     { episodeFocusReturn = menuState.selectedEpisode?.takeIf { it in episodes } ?: episodes.first() }
                 },
-                onSimilar = if (state.similar.isEmpty()) null else ({ pageScope.launch { similarRequester.requestFocusWithRetry() } }),
+                onSimilar = if (state.similar.isEmpty()) null else ({
+                    pageScope.launch {
+                        // Si la fila se quedó desplazada, su carátula no existe todavía y no podría coger el foco.
+                        val index = state.similar.indexOfFirst { it.key == similarKey }.coerceAtLeast(0)
+                        if (similarList.layoutInfo.visibleItemsInfo.none { it.index == index }) similarList.scrollToItem(index)
+                        similarRequester.requestFocusWithRetry()
+                    }
+                }),
                 // Al volver a los botones desde abajo, la página sube del todo: si no, el título quedaba cortado. En
                 // pantallas bajas no cabe entero y se deja donde está el foco.
                 modifier = Modifier
@@ -310,8 +335,14 @@ private fun DetailsContent(
                     .onSizeChanged { infoHeight = it.height }
                     .onFocusChanged {
                         infoFocused = it.hasFocus
-                        val fits = infoHeight + with(density) { InfoTop.roundToPx() } <= pageScroll.viewportSize
-                        if (it.hasFocus && fits && pageScroll.value > 0) pageScope.launch { pageScroll.scrollToTopFirmly() }
+                        toTop.value?.cancel()
+                        // Al cerrar el menú de un capítulo el foco pasa un instante por aquí antes de volver a él: si se
+                        // subía ya, la página se quedaba arriba y el capítulo enfocado, fuera de la vista.
+                        toTop.value = if (!it.hasFocus) null else pageScope.launch {
+                            delay(TO_TOP_DELAY_MS)
+                            val fits = infoHeight + with(density) { InfoTop.roundToPx() } <= pageScroll.viewportSize
+                            if (fits && pageScroll.value > 0) pageScroll.scrollToTopFirmly()
+                        }
                     },
             )
 
@@ -339,6 +370,7 @@ private fun DetailsContent(
                 SectionTitle(localizedStringResource(StringsR.string.details_collection, saga.name))
                 PosterStrip(
                     items = saga.parts,
+                    facts = viewModel.cardFacts,
                     highlightId = item.id,
                     onItem = {
                         if (interactive && it.id != item.id) {
@@ -356,6 +388,7 @@ private fun DetailsContent(
                 SectionTitle(localizedStringResource(StringsR.string.details_more_like_this))
                 PosterStrip(
                     items = state.similar,
+                    facts = viewModel.cardFacts,
                     onItem = {
                         if (interactive) {
                             openedCard = "similar:${it.key}"
@@ -364,6 +397,7 @@ private fun DetailsContent(
                     },
                     returnKey = similarKey ?: state.similar.first().key,
                     returnRequester = similarRequester,
+                    listState = similarList,
                     entryRequester = belowRequester.takeIf { !state.isSeries && state.collection == null },
                 )
             }
@@ -558,8 +592,8 @@ private fun DetailsContent(
  * sobre fondo liso.
  */
 @Composable
-private fun BoxScope.DetailsArt(url: String?) {
-    Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).aspectRatio(16f / 9f)) {
+private fun BoxScope.DetailsArt(url: String?, modifier: Modifier = Modifier) {
+    Box(modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).aspectRatio(16f / 9f)) {
         AsyncImage(
             model = url,
             contentDescription = null,
@@ -609,6 +643,7 @@ private fun InfoBlock(
         options = 2 + listOf(fromStart, onEpisodes != null, onTrailer != null, onSimilar != null, detailsMoreVisible(state.pendingPlay)).count { it },
         progress = progress != null,
         upcoming = upcoming != null,
+        screenHeight = LocalConfiguration.current.screenHeightDp,
     )
     Column(modifier) {
         Column(Modifier.width(InfoWidth)) {
@@ -768,11 +803,11 @@ internal data class InfoFit(val synopsisLines: Int, val creator: Boolean)
  * Cuánto texto cabe encima de los botones sin que el último se salga de la pantalla: con muchos ([options]), barra de
  * progreso y aviso de próximo capítulo, la sinopsis se acorta (se desplaza sola) y se quita quién la creó.
  */
-internal fun infoFit(options: Int, progress: Boolean, upcoming: Boolean): InfoFit {
+internal fun infoFit(options: Int, progress: Boolean, upcoming: Boolean, screenHeight: Int = SCREEN_HEIGHT): InfoFit {
     val fixed = 208 + (if (progress) 27 else 0) + (if (upcoming) 23 else 0) + options * ACTION_HEIGHT
-    val creator = fixed + CREATOR_HEIGHT + 2 * SYNOPSIS_LINE <= SCREEN_HEIGHT
-    val lines = (SCREEN_HEIGHT - fixed - (if (creator) CREATOR_HEIGHT else 0)) / SYNOPSIS_LINE
-    return InfoFit(synopsisLines = lines.coerceIn(2, 5), creator = creator)
+    val creator = fixed + CREATOR_HEIGHT + 2 * SYNOPSIS_LINE <= screenHeight
+    val lines = (screenHeight - fixed - (if (creator) CREATOR_HEIGHT else 0)) / SYNOPSIS_LINE
+    return InfoFit(synopsisLines = lines.coerceIn(2, 6), creator = creator)
 }
 
 private const val SCREEN_HEIGHT = 540
@@ -953,9 +988,37 @@ private fun ScrollingSynopsis(text: String, lines: Int) {
         style = style,
         modifier = Modifier
             .heightIn(max = lineHeight * lines)
+            .fadeCutLines(scroll)
             .verticalScroll(scroll, enabled = false),
     )
 }
 
+/** Funde el borde por el que el texto sigue, para que al desplazarse no se vean letras cortadas. */
+private fun Modifier.fadeCutLines(scroll: ScrollState): Modifier =
+    graphicsLayer { compositingStrategy = if (scroll.maxValue > 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
+        .drawWithContent {
+            drawContent()
+            val max = scroll.maxValue
+            if (max <= 0) return@drawWithContent
+            val edge = SynopsisFade.toPx()
+            // Se funde poco a poco al empezar y al terminar: parado arriba o abajo se lee entero.
+            val top = (scroll.value / edge).coerceIn(0f, 1f)
+            val bottom = ((max - scroll.value) / edge).coerceIn(0f, 1f)
+            if (scroll.value == 0) return@drawWithContent
+            drawRect(
+                Brush.verticalGradient(0f to Color.Black.copy(alpha = 1f - top), 1f to Color.Black, startY = 0f, endY = edge),
+                size = Size(size.width, edge),
+                blendMode = BlendMode.DstIn,
+            )
+            drawRect(
+                Brush.verticalGradient(0f to Color.Black, 1f to Color.Black.copy(alpha = 1f - bottom), startY = size.height - edge, endY = size.height),
+                topLeft = Offset(0f, size.height - edge),
+                size = Size(size.width, edge),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+
+private val SynopsisFade = 16.dp
+private const val TO_TOP_DELAY_MS = 120L
 private const val SYNOPSIS_PAUSE_MS = 4_000L
 private const val SYNOPSIS_MS_PER_PX = 45
