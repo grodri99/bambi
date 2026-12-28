@@ -87,15 +87,18 @@ private fun SkinSample(skin: AppSkin, selected: Boolean) {
                 .padding(8.dp),
         ) {
             Box(Modifier.size(width = 34.dp, height = 9.dp).background(AppColors.Accent, preview.button))
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                repeat(3) {
-                    Box(
-                        Modifier
-                            .size(width = 26.dp, height = 31.dp)
-                            .background(preview.surface, preview.image)
-                            .border(1.dp, preview.outline, preview.image),
-                    )
+            // Dos filas de carátulas horizontales, como en Inicio.
+            repeat(2) {
+                Spacer(Modifier.height(if (it == 0) 6.dp else 4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    repeat(3) {
+                        Box(
+                            Modifier
+                                .size(width = 26.dp, height = 13.dp)
+                                .background(preview.surface, preview.image)
+                                .border(1.dp, preview.outline, preview.image),
+                        )
+                    }
                 }
             }
         }

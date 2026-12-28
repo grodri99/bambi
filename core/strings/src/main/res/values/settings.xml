@@ -114,7 +114,7 @@
     <string name="settings_shown">Shown</string>
     <string name="settings_home">Home</string>
     <string name="settings_items_per_home_row">Items per home row</string>
-    <string name="settings_items_per_home_row_explanation">Maximum items in each row. Continue Watching always shows every item.</string>
+    <string name="settings_items_per_home_row_explanation">How many titles each row holds; with the endless catalog, how many it starts with. Continue Watching always shows every title.</string>
     <string name="settings_experimental_subtitle_sync">Experimental subtitle sync</string>
     <string name="settings_sync_demux_explanation">Uses embedded subtitles to align downloads. Turn off on slow devices; the best subtitle still downloads and attaches automatically.</string>
     <string name="settings_match_content_frame_rate">Match content frame rate</string>
@@ -147,12 +147,12 @@
     <string name="settings_skin_oled">OLED</string>
     <string name="settings_skin_glass">Glass</string>
     <string name="settings_soft_backdrops">Soft backgrounds</string>
-    <string name="settings_soft_backdrops_summary">Blurs the artwork behind the Home rows so titles stand out.</string>
+    <string name="settings_soft_backdrops_summary">Blurs the artwork behind the Home rows so titles stand out. The lightweight interface has no artwork there.</string>
     <string name="settings_high_res_backdrops">High-resolution backgrounds</string>
-    <string name="settings_high_res_backdrops_summary">Sharper full-screen artwork on Home. Uses more data and image memory; ignored with Lightweight UI.</string>
+    <string name="settings_high_res_backdrops_summary">Sharper background artwork on Home and title pages. Uses more data and image memory; ignored with the lightweight interface.</string>
     <string name="settings_billboard_trailers">Trailers on the billboard</string>
     <string name="settings_billboard_trailers_summary">Plays the muted trailer after 2.5 s with the featured title in focus, and stops when you move away. Ignored with Lightweight UI.</string>
-    <string name="settings_smaller_backdrops_no_automatic_rotation_or_focus">Smaller backdrops, no automatic rotation or focus animations. For low-power TV boxes.</string>
+    <string name="settings_smaller_backdrops_no_automatic_rotation_or_focus">No artwork behind the rows or trailers, smaller images and no animations. For low-power TV boxes.</string>
     <string name="settings_on">On</string>
     <string name="settings_off_9847b4">Off</string>
     <string name="settings_autoplay_next_episode">Autoplay next episode</string>

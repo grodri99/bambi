@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.shieldstream.tv.ui.component.CardFacts
 import com.shieldstream.tv.ui.component.GridCard
+import com.shieldstream.tv.ui.component.keepHorizontalFocus
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppShapes
 import android.content.ActivityNotFoundException
@@ -78,6 +79,7 @@ internal fun PeopleRow(
 ) {
     ProvidePivotScroll(leading = DetailsMargin) {
         LazyRow(
+            modifier = Modifier.keepHorizontalFocus(),
             contentPadding = PaddingValues(horizontal = DetailsMargin, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -197,7 +199,7 @@ internal fun PosterStrip(
     ProvidePivotScroll(leading = DetailsMargin) {
         LazyRow(
             state = listState,
-            modifier = modifier,
+            modifier = modifier.keepHorizontalFocus(),
             contentPadding = PaddingValues(horizontal = DetailsMargin, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

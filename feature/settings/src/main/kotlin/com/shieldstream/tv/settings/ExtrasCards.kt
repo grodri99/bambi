@@ -2,6 +2,7 @@ package com.shieldstream.tv.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +13,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -239,6 +243,14 @@ private fun HomeRowsDialog(viewModel: ExtrasViewModel, onClose: () -> Unit) {
     val first = remember { FocusRequester() }
     val firstId = remember { rows.firstOrNull()?.id }
     LaunchedEffect(Unit) { first.requestFocusWithRetry() }
+    // La fila que se mueve no se pierde de vista: la lista, por su cuenta, sigue a la que tenía arriba.
+    val list = rememberLazyListState()
+    var moved by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(rows) {
+        val index = rows.indexOfFirst { it.id == moved }
+        moved = null
+        if (index >= 0) list.keepInView(index)
+    }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier
@@ -251,12 +263,15 @@ private fun HomeRowsDialog(viewModel: ExtrasViewModel, onClose: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             Text(localizedStringResource(StringsR.string.settings_home_rows_hint), color = SettingsMuted, fontSize = 15.sp)
             Spacer(Modifier.height(14.dp))
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 320.dp)) {
+            LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 320.dp)) {
                 items(rows, key = { it.id }) { row ->
                     HomeRowItem(
                         row = row,
                         onToggle = { viewModel.toggleRow(row.id) },
-                        onMove = { viewModel.moveRow(row.id, it) },
+                        onMove = {
+                            moved = row.id
+                            viewModel.moveRow(row.id, it)
+                        },
                         modifier = Modifier.animateItem().then(if (row.id == firstId) Modifier.focusRequester(first) else Modifier),
                     )
                 }
@@ -267,6 +282,18 @@ private fun HomeRowsDialog(viewModel: ExtrasViewModel, onClose: () -> Unit) {
                 TvButton(localizedStringResource(StringsR.string.settings_home_rows_reset), onClick = viewModel::resetRows)
             }
         }
+    }
+}
+
+/** Desplaza lo justo para que se vea entera la fila [index]. */
+private suspend fun LazyListState.keepInView(index: Int) {
+    withFrameNanos { }
+    val shown = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+    val end = layoutInfo.viewportEndOffset
+    when {
+        index <= firstVisibleItemIndex -> animateScrollToItem(index)
+        shown == null -> animateScrollToItem(index, -(end - (layoutInfo.visibleItemsInfo.lastOrNull()?.size ?: 0)))
+        shown.offset + shown.size > end -> animateScrollBy((shown.offset + shown.size - end).toFloat())
     }
 }
 

@@ -32,6 +32,13 @@
 - **Episodios:** al descartar o quitar una serie, el foco pasa a la de al lado y no al menú.
 - **Ficha:** «Reproducir» ya no ofrece un capítulo sin estrenar por haber pasado por encima.
 - **Sin conexión** se conservan los logos guardados aunque sean antiguos.
+- **Final de una fila corta:** ▶ en la última carátula se queda en ella; antes el foco saltaba al menú de arriba.
+- **Ajustes, al día con el diseño nuevo:** «Fondos en alta resolución» y la interfaz ligera también cuentan en las fichas;
+  la interfaz ligera quita las animaciones que quedaban; si se ocultan todas las categorías dejan de salir (antes volvían
+  todas), y con «Ocultar spoilers» las descargas no enseñan la imagen del capítulo.
+- **Ajustes → Filas de Inicio:** la fila que se mueve ya no desaparece de la lista al subirla.
+- **Ajustes:** «Reparto y equipo» pasa a Apariencia, la muestra de cada tema enseña el Inicio nuevo y varios textos dicen lo
+  que hace ahora cada opción.
 
 ## [1.0.10] - Bambi
 

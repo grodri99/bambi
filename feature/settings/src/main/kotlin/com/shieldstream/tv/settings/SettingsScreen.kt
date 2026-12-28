@@ -326,6 +326,7 @@ private fun SettingsList(
             item { SkinCard() }
             item { ScreensaverCard() }
             item { HideSpoilersCard() }
+            item { ShowCastCard() }
             item { SectionTitle(localizedStringResource(StringsR.string.settings_home)) }
             item { HomeRowsCard() }
             item { HomeRowLimitCard() }
@@ -369,7 +370,6 @@ private fun SettingsList(
             item { SoftwareAudioDecodingCard() }
             item { AutoSoftwareAudioCard() }
             item { ExternalPlayerCard() }
-            item { ShowCastCard() }
             item { TracksPanelStyleCard() }
             item { DownloadStorageCard() }
             item { EpisodeNotificationsCard() }

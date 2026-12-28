@@ -1,8 +1,12 @@
 package com.shieldstream.tv.details
 
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
+import com.shieldstream.tv.ui.component.keepHorizontalFocus
+import com.shieldstream.tv.ui.theme.LocalLightweightUi
 import com.shieldstream.tv.ui.theme.glassRim
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppShapes
@@ -130,7 +134,7 @@ internal fun SeasonsAndEpisodes(
                 ProvidePivotScroll(leading = 0.dp) {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).keepHorizontalFocus(),
                     ) {
                         items(seasons, key = { it.number }) { season ->
                             SeasonChip(
@@ -203,6 +207,7 @@ internal fun SeasonsAndEpisodes(
                 LazyRow(
                     state = listState,
                     modifier = Modifier
+                        .keepHorizontalFocus()
                         .focusProperties {
                             onEnter = {
                                 if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) {
@@ -293,7 +298,11 @@ private fun EpisodeCard(
             onFocusRestored()
         }
     }
-    val scale by animateFloatAsState(if (focused) 1.06f else 1f, label = "episodeScale")
+    val scale by animateFloatAsState(
+        targetValue = if (focused) 1.06f else 1f,
+        animationSpec = if (LocalLightweightUi.current) snap() else spring(),
+        label = "episodeScale",
+    )
     val shape = AppShapes.Image
     Column(
         Modifier

@@ -59,6 +59,7 @@ import com.shieldstream.tv.ui.component.Top10NumberWidth
 import com.shieldstream.tv.ui.component.firstVirtualIndex
 import com.shieldstream.tv.ui.component.focusFrame
 import com.shieldstream.tv.ui.component.formatEpisodeDate
+import com.shieldstream.tv.ui.component.keepHorizontalFocus
 import com.shieldstream.tv.ui.component.loopingItems
 import com.shieldstream.tv.ui.component.rememberLoopingRowState
 import com.shieldstream.tv.ui.component.requestFocusWithRetry
@@ -277,7 +278,7 @@ internal fun CatalogRowView(
                             end = if (row.loops()) ContentStart else (screenWidth - leading - LandscapeWidth).coerceAtLeast(ContentStart),
                         ),
                         horizontalArrangement = Arrangement.spacedBy(CardGap),
-                        modifier = Modifier.onFocusChanged { focused = it.hasFocus },
+                        modifier = Modifier.onFocusChanged { focused = it.hasFocus }.keepHorizontalFocus(),
                     ) {
                         loopingItems(row.items, row.loops()) { virtual, index, item ->
                             val isStopped by remember(virtual) { derivedStateOf { stopped == virtual } }

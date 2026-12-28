@@ -99,7 +99,7 @@ fun HomeScreen(
             categories = remember(filter, hidden) {
                 when {
                     viewModel.kidsProfile -> Category.forFilter(filter).filter { it in Category.KIDS_SAFE }
-                    else -> Category.forFilter(filter).filter { it.name !in hidden }.ifEmpty { Category.forFilter(filter) }
+                    else -> Category.forFilter(filter).filter { it.name !in hidden }
                 }
             },
             trailersEnabled = trailersEnabled,

@@ -1,5 +1,6 @@
 package com.shieldstream.tv.home
 
+import androidx.compose.animation.core.snap
 import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.model.Lang
 import com.shieldstream.tv.strings.R as StringsR
@@ -167,7 +168,7 @@ internal fun FeaturedCarousel(
             // Sin foco es un toque en una tablet: abre la ficha.
             .tvClickable { if (focused && button == HeroButton.PLAY) onPlay(current.item) else onOpen(current.item) },
     ) {
-        Crossfade(targetState = current, animationSpec = tween(500), label = "featured") { featured ->
+        Crossfade(targetState = current, animationSpec = if (lightweightUi) snap() else tween(500), label = "featured") { featured ->
             FeaturedSlide(
                 featured = featured,
                 trailerKey = trailerKey.takeIf { featured.item.key == current.item.key },
