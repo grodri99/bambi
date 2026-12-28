@@ -87,8 +87,8 @@ import kotlinx.coroutines.delay
 private enum class Zone { MOOD, TIME, COMPANY, IDEAS }
 
 /**
- * «¿Qué vemos?»: tres preguntas (ánimo, tiempo y compañía) y debajo lo que encaja, que cambia al pasar por cada respuesta
- * sin tener que pulsar nada.
+ * «¿Qué vemos?»: tres preguntas (ánimo, tiempo y compañía) y debajo lo que encaja. OK elige la respuesta, que se queda en
+ * rojo; pasar por encima no cambia nada.
  */
 @Composable
 fun WhatToWatchScreen(
@@ -220,7 +220,7 @@ fun WhatToWatchScreen(
 
 private class Extra(val label: String, val icon: ImageVector, val onClick: () -> Unit)
 
-/** Una pregunta con sus respuestas en fila. Al pasar por una ya queda elegida. */
+/** Una pregunta con sus respuestas en fila. Se elige con OK. */
 @Composable
 private fun <T : Any> Question(
     label: String,
@@ -254,10 +254,8 @@ private fun <T : Any> Question(
                 Answer(
                     text = name(answer),
                     selected = answer == selected,
-                    onFocused = {
-                        onEnter()
-                        onSelect(answer)
-                    },
+                    onFocused = onEnter,
+                    onClick = { onSelect(answer) },
                     modifier = if (answer == selected) Modifier.focusRequester(requester) else Modifier,
                 )
             }
@@ -282,20 +280,21 @@ private fun Answer(
 ) {
     var focused by remember { mutableStateOf(false) }
     val ink = when {
-        focused -> Color.Black
         selected -> Color.White
+        focused -> Color.Black
         else -> Color.White.copy(alpha = 0.72f)
     }
     val background = when {
+        // Elegida se ve roja también con el foco encima, que lleva entonces el borde blanco.
+        selected -> AppColors.Accent.copy(alpha = if (focused) 1f else 0.5f)
         focused -> Color.White
-        selected -> AppColors.Accent.copy(alpha = 0.34f)
         else -> Color.White.copy(alpha = 0.1f)
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .background(background, AppShapes.Pill)
-            .then(if (selected && !focused) Modifier.border(1.dp, AppColors.Accent, AppShapes.Pill) else Modifier)
+            .then(if (selected) Modifier.border(if (focused) 2.dp else 1.dp, if (focused) Color.White else AppColors.Accent, AppShapes.Pill) else Modifier)
             .onFocusChanged {
                 val gained = it.isFocused && !focused
                 focused = it.isFocused

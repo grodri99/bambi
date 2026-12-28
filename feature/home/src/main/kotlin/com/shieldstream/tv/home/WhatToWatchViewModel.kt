@@ -16,7 +16,6 @@ import com.shieldstream.tv.ui.component.CardFacts
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,7 +51,7 @@ class WhatToWatchViewModel @Inject constructor(
     private var job: Job? = null
 
     init {
-        search(wait = false)
+        search()
     }
 
     fun mood(mood: WatchMood) = change { it.copy(mood = mood, round = 0) }
@@ -61,20 +60,20 @@ class WhatToWatchViewModel @Inject constructor(
 
     fun otherIdeas() {
         _pick.value = _pick.value.let { it.copy(round = it.round + 1) }
-        search(wait = false)
+        search()
     }
 
-    fun retry() = search(wait = false)
+    fun retry() = search()
 
     private fun change(transform: (WatchPick) -> WatchPick) {
         val next = transform(_pick.value)
-        // Volver a pasar por la que ya estaba elegida no cambia las ideas.
+        // Pulsar la que ya estaba elegida no cambia las ideas.
         if (next.copy(round = 0) == _pick.value.copy(round = 0)) return
         _pick.value = next
-        search(wait = true)
+        search()
     }
 
-    private fun search(wait: Boolean) {
+    private fun search() {
         val pick = _pick.value
         job?.cancel()
         found[pick]?.let {
@@ -82,8 +81,6 @@ class WhatToWatchViewModel @Inject constructor(
             return
         }
         job = viewModelScope.launch {
-            // Pasando deprisa por las respuestas solo se busca en la que se para.
-            if (wait) delay(SETTLE_MS)
             if (_ideas.value !is WatchIdeas.Ready) _ideas.value = WatchIdeas.Loading
             val seen = seenKeys(progress.progress.value)
             try {
@@ -91,7 +88,7 @@ class WhatToWatchViewModel @Inject constructor(
                 // Se han acabado las ideas: se vuelve a las primeras.
                 if (items.isEmpty() && pick.round > 0) {
                     _pick.value = pick.copy(round = 0)
-                    search(wait = false)
+                    search()
                     return@launch
                 }
                 found[pick] = items
@@ -102,10 +99,6 @@ class WhatToWatchViewModel @Inject constructor(
                 _ideas.value = WatchIdeas.Failed
             }
         }
-    }
-
-    private companion object {
-        const val SETTLE_MS = 260L
     }
 }
 
