@@ -346,7 +346,8 @@ Necesitas **JDK 17** y el **Android SDK** (API 37; Gradle 9 y AGP 9). El decodif
 2. Compila:
 
    ```bash
-   ./gradlew assembleDebug     # "Bambi (pruebas)": se instala al lado de la normal, con sus propios datos
+   ./gradlew assembleBenchmark # "Bambi (pruebas)": se instala al lado de la normal, con sus propios datos, y va igual de rápida
+   ./gradlew assembleDebug     # La misma, para depurar (en la tele va bastante más lenta)
    ./gradlew assembleRelease   # "Bambi"
    ```
 

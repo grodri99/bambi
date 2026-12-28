@@ -20,6 +20,8 @@
 - **Saga, «Más como esto» y la filmografía de cada actor**, también con carátulas horizontales y su logo.
 - **Ficha, capítulos:** la fila empieza en el que toca y, al pasar por ella, «Reproducir» ya no cambia al primero.
 - **Series populares** ya no trae telediarios, programas de entrevistas ni culebrones de otros países.
+- **Más rápida:** la ficha sale al momento con lo que ya se sabe del título y se completa sola, las pantallas cambian sin
+  el fundido largo de antes y la app arranca antes y ocupa casi la mitad.
 
 **Arreglos**
 

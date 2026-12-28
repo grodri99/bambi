@@ -347,7 +347,17 @@ private fun DetailsContent(
                     },
             )
 
-            if (state.isSeries) {
+            // Recién abierta, lo de debajo se va montando fila a fila: de golpe daba un tirón. Al volver a ella, entera.
+            var shownRows by remember { mutableIntStateOf(if (state.preview) 0 else ALL_ROWS) }
+            LaunchedEffect(state.preview) {
+                if (state.preview) return@LaunchedEffect
+                while (shownRows < ALL_ROWS) {
+                    withFrameNanos { }
+                    withFrameNanos { }
+                    shownRows++
+                }
+            }
+            if (state.isSeries && shownRows >= 1) {
                 Spacer(Modifier.height(28.dp))
                 SeasonsAndEpisodes(
                     state = state,
@@ -367,7 +377,7 @@ private fun DetailsContent(
             }
 
             val interactive = !panelOpen && !actionsOpen && episodeMenu == null
-            state.collection?.let { saga ->
+            state.collection?.takeIf { shownRows >= 2 }?.let { saga ->
                 Spacer(Modifier.height(28.dp))
                 SectionTitle(localizedStringResource(StringsR.string.details_collection, saga.name))
                 PosterStrip(
@@ -385,7 +395,7 @@ private fun DetailsContent(
                     entryRequester = belowRequester.takeIf { !state.isSeries },
                 )
             }
-            if (state.similar.isNotEmpty()) {
+            if (state.similar.isNotEmpty() && shownRows >= 3) {
                 Spacer(Modifier.height(28.dp))
                 SectionTitle(localizedStringResource(StringsR.string.details_more_like_this))
                 PosterStrip(
@@ -404,7 +414,7 @@ private fun DetailsContent(
                 )
             }
             val people = if (state.showCast) state.details.directors + state.details.cast else emptyList()
-            if (people.isNotEmpty()) {
+            if (people.isNotEmpty() && shownRows >= ALL_ROWS) {
                 Spacer(Modifier.height(28.dp))
                 val shown = people.distinctBy { it.id }
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -642,7 +652,7 @@ private fun InfoBlock(
     val today = remember { NewEpisodes.dateWindow(System.currentTimeMillis()).second }
     val upcoming = details.nextEpisode?.takeIf { it.airDate.isNullOrBlank() || upcomingEpisodeDate(it.airDate, today) != null }
     val fit = infoFit(
-        options = 2 + listOf(fromStart, onEpisodes != null, onTrailer != null, onSimilar != null, detailsMoreVisible(state.pendingPlay)).count { it },
+        options = if (state.preview) usualOptions(state.isSeries).size + 1 else 2 + listOf(fromStart, onEpisodes != null, onTrailer != null, onSimilar != null, detailsMoreVisible(state.pendingPlay)).count { it },
         progress = progress != null,
         upcoming = upcoming != null,
         screenHeight = LocalConfiguration.current.screenHeightDp,
@@ -685,6 +695,11 @@ private fun InfoBlock(
             Spacer(Modifier.height(8.dp))
             ScrollingSynopsis(item.overview.ifBlank { details.tagline.orEmpty() }, lines = fit.synopsisLines)
             Spacer(Modifier.height(8.dp))
+            if (state.preview) {
+                // El hueco de quién sale y quién la hizo: los botones no se mueven cuando llega.
+                InfoLine("")
+                if (fit.creator) InfoLine("")
+            }
             if (state.showCast && details.cast.isNotEmpty()) {
                 InfoLine(localizedStringResource(StringsR.string.details_cast_names, details.cast.take(3).joinToString(", ") { it.name }))
             }
@@ -727,6 +742,13 @@ private fun InfoBlock(
             enabled = interactive,
             modifier = Modifier.focusRequester(playRequester),
         )
+        if (state.preview) {
+            // Lo habitual, apagado y en su sitio, hasta saber qué opciones tiene.
+            usualOptions(state.isSeries).forEach { (label, icon) ->
+                InfoAction(localizedStringResource(label), icon, {}, enabled = false, modifier = Modifier.graphicsLayer { alpha = 0.35f })
+            }
+            return@Column
+        }
         if (onEpisodes != null) {
             InfoAction(localizedStringResource(StringsR.string.details_more_episodes), LineIcons.Episodes, onEpisodes, interactive)
         }
@@ -757,6 +779,14 @@ private fun InfoBlock(
         }
     }
 }
+
+private fun usualOptions(series: Boolean): List<Pair<Int, ImageVector>> = listOfNotNull(
+    (StringsR.string.details_more_episodes to LineIcons.Episodes).takeIf { series },
+    StringsR.string.details_sources to AppIcons.List,
+    StringsR.string.details_trailer to AppIcons.Movie,
+    StringsR.string.details_similar to AppIcons.Grid,
+    StringsR.string.details_more_options to AppIcons.More,
+)
 
 /** Opción de la ficha: en lista, sin fondo hasta que se enfoca. */
 @Composable
@@ -829,7 +859,7 @@ private fun MetaRow(details: CatalogDetails, state: DetailsUiState.Content) {
     val duration = when {
         state.isSeries && details.seasons.isNotEmpty() ->
             if (details.seasons.size == 1) localizedStringResource(StringsR.string.details_1_season) else localizedStringResource(StringsR.string.details_season_count, details.seasons.size)
-        else -> details.runtimeMinutes?.let { formatRuntime(it) }
+        else -> details.runtimeMinutes?.let { formatRuntime(it) } ?: state.previewDuration
     }
     val text = listOfNotNull(details.item.year?.toString(), details.genres.take(2).joinToString(", ").ifEmpty { null }, duration).joinToString("  •  ")
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1021,6 +1051,8 @@ private fun Modifier.fadeCutLines(scroll: ScrollState): Modifier =
         }
 
 private val SynopsisFade = 16.dp
+/** Capítulos, saga, parecidos y reparto. */
+private const val ALL_ROWS = 4
 private const val TO_TOP_DELAY_MS = 120L
 private const val SYNOPSIS_PAUSE_MS = 4_000L
 private const val SYNOPSIS_MS_PER_PX = 45

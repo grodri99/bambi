@@ -68,4 +68,5 @@ internal fun isDarkLogo(pixels: IntArray): Boolean {
     return visible > 0 && dark >= visible * 0.92
 }
 
-private const val SAMPLES = 40
+/** Muestras por lado: se leen en el hilo principal, una vez por logo. */
+private const val SAMPLES = 24

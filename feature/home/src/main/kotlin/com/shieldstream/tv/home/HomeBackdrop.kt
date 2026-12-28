@@ -55,13 +55,14 @@ internal fun HomeBackdrop(url: String?) {
     var loaded by remember { mutableStateOf<String?>(null) }
     val alpha = remember { Animatable(0f) }
     LaunchedEffect(target) {
+        val first = shown == null
         if (shown != target) {
-            alpha.animateTo(0f, tween(130))
+            if (!first) alpha.animateTo(0f, tween(90))
             shown = target
         }
         if (target == null) return@LaunchedEffect
         if (!soft) snapshotFlow { loaded }.first { it == target }
-        alpha.animateTo(1f, tween(320))
+        alpha.animateTo(1f, tween(if (first) 120 else 220))
     }
     val canvas = AppColors.Canvas
     val shade = remember(canvas) {

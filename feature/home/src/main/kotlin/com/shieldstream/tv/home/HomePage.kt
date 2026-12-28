@@ -241,7 +241,8 @@ internal fun HomePage(
                 panelVisible = false
                 return@collectLatest
             }
-            if (panel?.item?.key != item.key || panel?.row?.id != row.id) {
+            // Al volver a Inicio no se está pasando de una a otra: sale ya.
+            if (panel != null && (panel?.item?.key != item.key || panel?.row?.id != row.id)) {
                 panelVisible = false
                 delay(PANEL_DELAY_MS)
             }

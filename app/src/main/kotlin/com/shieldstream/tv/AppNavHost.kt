@@ -1,5 +1,8 @@
 package com.shieldstream.tv
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import com.shieldstream.tv.intro.ResumeIntro
 import androidx.compose.runtime.key
@@ -151,7 +154,15 @@ fun AppNavHost(
             },
     ) {
     if (hostAllowed) {
-    NavHost(navController = navController, startDestination = start) {
+    // El fundido de serie dura 700 ms y dibuja las dos pantallas a la vez: todo parecía ir con retraso.
+    NavHost(
+        navController = navController,
+        startDestination = start,
+        enterTransition = { fadeIn(tween(SCREEN_FADE_MS)) },
+        exitTransition = { fadeOut(tween(SCREEN_FADE_MS)) },
+        popEnterTransition = { fadeIn(tween(SCREEN_FADE_MS)) },
+        popExitTransition = { fadeOut(tween(SCREEN_FADE_MS)) },
+    ) {
         composable("setup") {
             val toProfiles = {
                 navController.navigate("profiles") { popUpTo("setup") { inclusive = true } }
@@ -414,3 +425,5 @@ private val NO_SCREENSAVER_ROUTES = setOf(
 private val WATCH_NEXT_INTERRUPT_ROUTES = setOf("details", "player", "settings")
 
 private fun NavBackStackEntry.isVisible() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+private const val SCREEN_FADE_MS = 160
