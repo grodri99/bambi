@@ -394,6 +394,7 @@ private fun settingsSections(
             row("rewind") { ResumeRewindSetting() }
             row("auto_next") { AutoNextSetting() }
             row("skip_intro") { AutoSkipIntroSetting() }
+            row("pause_info") { PauseInfoSetting() }
             row("rating") { AskRatingSetting() }
             row("tracks_panel") { TracksPanelStyleSetting() }
             row("external") { ExternalPlayerSetting() }
@@ -430,6 +431,7 @@ private fun settingsSections(
         section(devicesTitle) {
             row("remote") { PhoneRemoteSetting(onClick = onOpenPhoneRemote) }
             row("phone") { PhoneConfigSetting(onClick = onOpenPhoneConfig) }
+            row("tv_name") { TvNameSetting() }
             row("transfer") { DeviceTransferSetting() }
         },
         section(systemTitle) {

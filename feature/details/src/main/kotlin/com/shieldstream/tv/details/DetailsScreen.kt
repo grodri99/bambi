@@ -898,7 +898,7 @@ private fun RatingsAndEndRow(details: CatalogDetails, state: DetailsUiState.Cont
     val endsAt = rememberEndsAt(remainingMs)
     val ratings = state.externalRatings
     val rating = details.item.rating?.takeIf { it > 0f }
-    if (ratings == null && endsAt == null && details.ageRating == null && rating == null) return
+    if (ratings == null && endsAt == null && details.ageRating == null && rating == null && details.creditScene == null) return
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 7.dp)) {
         details.ageRating?.let {
             AgeRatingBadge(it)
@@ -921,6 +921,16 @@ private fun RatingsAndEndRow(details: CatalogDetails, state: DetailsUiState.Cont
         ratings?.letterboxd?.let { RatingTag("LB", String.format(Lang.locale, "%.1f", it), Color(0xFF3D6FA8), Color.White) }
         endsAt?.let {
             Text(localizedStringResource(StringsR.string.details_ends_at, it), color = Grey, fontSize = 12.5.sp, letterSpacing = 0.sp, maxLines = 1)
+        }
+        details.creditScene?.let {
+            Text(
+                text = (if (endsAt != null) "  •  " else "") + localizedStringResource(StringsR.string.details_credit_scene),
+                color = Grey,
+                fontSize = 12.5.sp,
+                letterSpacing = 0.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

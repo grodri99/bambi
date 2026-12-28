@@ -415,7 +415,7 @@ private fun badgeIcon(badge: FeaturedBadge): Pair<ImageVector, Color> = when (ba
 }
 
 /**
- * Categorías: una fila más del Inicio, en bucle, con "Reproduce algo" y "Sorpréndeme" delante.
+ * Categorías: una fila más del Inicio, en bucle, con "¿Qué vemos?", "Tu 2026" y "Reproduce algo" delante.
  * [requester] va en el botón que tenía el foco, para volver a él.
  */
 @Composable
@@ -427,10 +427,22 @@ internal fun CategoryChips(
     modifier: Modifier = Modifier,
     onSurprise: (() -> Unit)? = null,
     onPlaySomething: (() -> Unit)? = null,
+    onWhatToWatch: (() -> Unit)? = null,
+    /** «Tu 2026», cuando toca. */
+    year: Int? = null,
+    onYear: () -> Unit = {},
 ) {
+    val whatLabel = if (onWhatToWatch != null) localizedStringResource(StringsR.string.what_to_watch) else ""
+    val yearLabel = if (year != null) localizedStringResource(StringsR.string.year_cover, year.toString()) else ""
     val playLabel = if (onPlaySomething != null) localizedStringResource(StringsR.string.home_play_something) else ""
     val surpriseLabel = if (onSurprise != null) localizedStringResource(StringsR.string.home_surprise_me) else ""
     val entries = buildList {
+        if (onWhatToWatch != null) {
+            add(HomeChip("what_to_watch", whatLabel, AppIcons.Bolt, onWhatToWatch))
+        }
+        if (year != null) {
+            add(HomeChip("year", yearLabel, AppIcons.Star, onYear))
+        }
         if (onPlaySomething != null) {
             add(HomeChip("play_something", playLabel, AppIcons.Play, onPlaySomething))
         }

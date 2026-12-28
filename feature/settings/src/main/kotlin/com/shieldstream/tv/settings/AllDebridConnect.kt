@@ -39,6 +39,7 @@ import com.shieldstream.tv.domain.ApiService
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.Texts
 import com.shieldstream.tv.strings.localizedStringResource
+import com.shieldstream.tv.ui.component.QrCode
 import com.shieldstream.tv.ui.component.TvButton
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException

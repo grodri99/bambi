@@ -331,6 +331,9 @@ class PlayerViewModel @Inject constructor(
 
     private var saverJob: Job? = null
 
+    /** Lo que llega de otra tele se queda en pausa, listo, hasta que se pulsa OK. */
+    private var holdAtStart = playbackSnapshot?.from != null
+
     private val sourceFailover = SourceFailoverController(
         queue = queueSnapshot,
         resolveStreamUseCase = resolveStreamUseCase,
@@ -699,7 +702,7 @@ class PlayerViewModel @Inject constructor(
     private fun checkSpanishAudio(player: ExoPlayer, tracks: Tracks) {
         when (val action = sourceFailover.checkSpanishAudio(player.playbackState, tracks)) {
             SourceFailoverAction.Ignored -> Unit
-            SourceFailoverAction.AudioAccepted -> if (spanishOnly) player.play()
+            SourceFailoverAction.AudioAccepted -> if (spanishOnly && !holdAtStart) player.play()
             is SourceFailoverAction.Notice -> _notice.value = action.message
             is SourceFailoverAction.FatalError -> {
                 player.stop()
@@ -933,6 +936,27 @@ class PlayerViewModel @Inject constructor(
         watchProgress.save(key, duration, duration, currentSourceId)
     }
 
+    /** Por dónde va y con qué, para seguir en otra tele; null si todavía no ha arrancado. */
+    internal fun snapshotForHandoff(): PlaybackSnapshot? {
+        val player = _player.value ?: return null
+        val key = progressKey ?: return null
+        if (player.duration <= 0) return null
+        val current = sourceFailover.queueIndex
+        return PlaybackSnapshot(
+            progressKey = key,
+            label = playbackSnapshot?.label.orEmpty(),
+            media = mediaSnapshot,
+            // Lo descargado aquí no está en la otra: sin fuentes, busca ella.
+            sources = (queueSnapshot.drop(current) + queueSnapshot.take(current)).filterNot { it.id.startsWith("LOCAL:") }.take(HANDOFF_SOURCES),
+            next = nextSnapshot,
+            positionMs = player.currentPosition,
+            durationMs = player.duration,
+            trackKey = trackMemoryKey,
+            audio = trackMemoryKey?.let(trackMemory::audio),
+            subtitle = trackMemoryKey?.let(trackMemory::subtitle),
+        )
+    }
+
     fun onStop() {
         playbackVisible = false
         subtitleCoordinator.onPlaybackStopped()
@@ -972,7 +996,7 @@ class PlayerViewModel @Inject constructor(
             player.prepare()
             trace("player_prepared")
         }
-        player.playWhenReady = !spanishOnly || sourceFailover.spanishChecked
+        player.playWhenReady = !holdAtStart && (!spanishOnly || sourceFailover.spanishChecked)
     }
 
     private fun launchPlayer(url: String, startPositionMs: Long) {
@@ -1140,7 +1164,7 @@ class PlayerViewModel @Inject constructor(
                         playbackRetries++
                         if (wait == 0L) {
                             player.prepare()
-                            player.playWhenReady = !spanishOnly || sourceFailover.spanishChecked
+                            player.playWhenReady = !holdAtStart && (!spanishOnly || sourceFailover.spanishChecked)
                         } else {
                             _notice.value = texts.get(StringsR.string.player_reconnecting)
                             viewModelScope.launch {
@@ -1155,6 +1179,7 @@ class PlayerViewModel @Inject constructor(
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     if (isPlaying) {
+                        holdAtStart = false
                         playbackRetries = 0
                         sourceFailover.everPlayed = true
                     }
@@ -1190,7 +1215,7 @@ class PlayerViewModel @Inject constructor(
             earlyPreparationPending = player
             player.playWhenReady = false
         } else {
-            player.playWhenReady = !spanishOnly
+            player.playWhenReady = !holdAtStart && !spanishOnly
             player.prepare()
             trace("player_prepared")
         }
@@ -1284,6 +1309,7 @@ class PlayerViewModel @Inject constructor(
         const val NEXT_UP_FALLBACK_MIN_MS = 20_000L
         const val AFTER_CREDITS_SLACK_MS = 30_000L
         const val MIN_EPISODE_MS = 5 * 60_000L
+        const val HANDOFF_SOURCES = 6
     }
 
     private fun formatTime(ms: Long): String {

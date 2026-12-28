@@ -31,6 +31,9 @@ import com.shieldstream.tv.model.Category
 import com.shieldstream.tv.model.ContinueInfo
 import com.shieldstream.tv.model.Episode
 import com.shieldstream.tv.model.HomeFilter
+import com.shieldstream.tv.model.YearReview
+import com.shieldstream.tv.strings.R as StringsR
+import com.shieldstream.tv.strings.localizedStringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.shieldstream.tv.ui.component.TopBar
 import com.shieldstream.tv.ui.component.TopTab
@@ -48,6 +51,10 @@ fun MainScreen(
     onPlaySomething: (CatalogItem, EpisodeTarget?) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDownloads: () -> Unit = {},
+    onWhatToWatch: () -> Unit = {},
+    onOpenYear: () -> Unit = {},
+    /** Perfil infantil: no tiene resumen del año. */
+    kids: Boolean = false,
     profileInitial: String? = null,
     profileAvatar: Int = 0,
     profileImage: String? = null,
@@ -55,6 +62,7 @@ fun MainScreen(
     /** Búsqueda mandada desde el móvil: cada id nuevo abre el buscador. */
     remoteSearchId: Long? = null,
 ) {
+    val year = remember(kids) { YearReview.yearFor(java.util.Calendar.getInstance()).takeIf { !kids } }
     var tab by rememberSaveable { mutableStateOf(TopTab.HOME) }
     var category by rememberSaveable { mutableStateOf<Category?>(null) }
     var focusMenuAfterSwitch by remember { mutableStateOf(false) }
@@ -99,6 +107,8 @@ fun MainScreen(
             onProfile = onSwitchProfile,
             downloads = downloadIndicatorState(downloadList),
             onDownloads = onOpenDownloads,
+            year = year?.let { localizedStringResource(StringsR.string.year_cover, it.toString()) },
+            onYear = onOpenYear,
         )
     }
 
@@ -168,6 +178,9 @@ fun MainScreen(
                     onUpNextClick = onUpNext,
                     onPlaySomething = onPlaySomething,
                     onOpenCategory = { category = it },
+                    onWhatToWatch = onWhatToWatch,
+                    year = year,
+                    onYear = onOpenYear,
                     onContentReady = episodeCenter::activate,
                     topBar = topBar,
                     topBarRequester = topBarRequester,

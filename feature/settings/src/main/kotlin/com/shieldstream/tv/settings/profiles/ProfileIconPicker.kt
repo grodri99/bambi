@@ -351,7 +351,7 @@ private fun PhotoUploadDialog(profileId: String, onUploaded: (String) -> Unit, o
             ) {
                 val c = connection
                 if (c != null) {
-                    com.shieldstream.tv.settings.QrCode(c.url, Modifier.fillMaxSize())
+                    com.shieldstream.tv.ui.component.QrCode(c.url, Modifier.fillMaxSize())
                 } else if (!failed) {
                     CircularProgressIndicator(color = Color.Black, modifier = Modifier.size(36.dp))
                 }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,6 +96,7 @@ fun TracksPanel(
     onAudioSelected: (String?) -> Unit = {},
     onSubtitleSelected: (String?) -> Unit = {},
     onSubtitlesOff: () -> Unit = {},
+    onHandoff: (() -> Unit)? = null,
     audioDelayMs: Int = 0,
     onShiftAudioDelay: (Int?) -> Unit = {},
     chapters: List<MediaChapter> = emptyList(),
@@ -185,6 +186,15 @@ fun TracksPanel(
             }
             val playback = remember(playbackSpeed, sleepTimer, sleepTimerRemainingMinutes, videoFit, audioDelayMs, chapters) {
                 listOfNotNull(
+                    onHandoff?.let {
+                        TrackOption(
+                            key = "p_handoff",
+                            title = texts.get(StringsR.string.handoff_title) + " ›",
+                            detail = texts.get(StringsR.string.handoff_option_summary),
+                            selected = false,
+                            onSelect = it,
+                        )
+                    },
                     chapters.takeIf { it.isNotEmpty() }?.let {
                         TrackOption(
                             key = "p_chapters",
@@ -253,8 +263,7 @@ fun TracksPanel(
 private fun TracksView(audio: List<TrackOption>, text: List<TrackOption>, playback: List<TrackOption>, cardStyle: Boolean) {
     val initialFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        withFrameNanos { }
-        runCatching { initialFocus.requestFocus() }
+        initialFocus.requestFocusWithRetry()
     }
     val audioFocusIndex = audio.indexOfFirst { it.selected }.coerceAtLeast(0)
 
@@ -306,7 +315,7 @@ private fun TracksView(audio: List<TrackOption>, text: List<TrackOption>, playba
 private fun ChaptersView(chapters: List<MediaChapter>, positionMs: Long, texts: com.shieldstream.tv.strings.Texts, onChapter: (MediaChapter) -> Unit) {
     val current = remember { chapterIndexAt(chapters, positionMs) }
     val focus = remember { FocusRequester() }
-    val state = androidx.compose.foundation.lazy.rememberLazyListState((current - 2).coerceAtLeast(0))
+    val state = rememberLazyListState((current - 2).coerceAtLeast(0))
     LaunchedEffect(Unit) { focus.requestFocusWithRetry() }
     Box(Modifier.fillMaxSize().padding(bottom = 32.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.width(520.dp).height(TracksPanelHeight)) {
@@ -384,6 +393,8 @@ internal fun OptionColumn(
             Text(emptyText, color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.bodyLarge)
         } else {
             LazyColumn(
+                // Con muchas pistas la que suena puede quedar fuera de la vista: si no se parte de ella, no hay a qué dar el foco.
+                state = rememberLazyListState((focusIndex - 2).coerceAtLeast(0)),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 8.dp),
                 modifier = Modifier.weight(1f),

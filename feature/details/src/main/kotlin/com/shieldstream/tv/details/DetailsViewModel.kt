@@ -88,6 +88,9 @@ class DetailsViewModel @Inject constructor(
     private var ratingsJob: Job? = null
     private var pendingFromStart = false
     private var pendingNext: NextEpisode? = null
+
+    /** El reproductor ha pedido el siguiente capítulo antes de que cargara la ficha (vídeo llegado de otra tele). */
+    private var nextAsked = false
     private var requestedAtNs = 0L
     private var detailsLoaded = false
 
@@ -392,6 +395,15 @@ class DetailsViewModel @Inject constructor(
                 return@launch
             }
             val playImmediately = request.playImmediately || pressedPlay
+            if (nextAsked) {
+                val next = pendingNext
+                if (next != null && content()?.selectedSeason != next.season) {
+                    selectSeason(next.season, preferredEpisode = next.episode)
+                } else {
+                    tryStartPendingPlayback()
+                }
+                return@launch
+            }
             if (details.item.type == MediaType.TV) {
                 val requested = request.target?.let { it.season to it.number }
                 val (season, episode) = requested
@@ -653,13 +665,15 @@ class DetailsViewModel @Inject constructor(
             _reopenSources.value = true
         }
         val next = holder.consumeNextRequest() ?: return
+        nextAsked = true
+        pendingNext = next
         val c = content() ?: return
         val loaded = (c.episodes as? EpisodesState.Ready)?.episodes
             ?.firstOrNull { it.season == next.season && it.number == next.episode }
         if (loaded != null) {
+            pendingNext = null
             playEpisode(loaded)
         } else {
-            pendingNext = next
             selectSeason(next.season, preferredEpisode = next.episode)
         }
     }

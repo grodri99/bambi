@@ -87,6 +87,8 @@ class ExtrasViewModel @Inject constructor(
     fun shiftScreensaver(delta: Int) = update { it.copy(screensaverMinutes = next(ExtraPrefs.SCREENSAVER_OPTIONS, it.screensaverMinutes, delta)) }
     fun setHideSpoilers(enabled: Boolean) = update { it.copy(hideSpoilers = enabled) }
     fun setAskRating(enabled: Boolean) = update { it.copy(askRating = enabled) }
+    fun setPauseInfo(enabled: Boolean) = update { it.copy(pauseInfo = enabled) }
+    fun setTvName(name: String?) = update { it.copy(tvName = name) }
     fun shiftBackup(delta: Int) {
         val options = listOf<String?>(null) + backupOptions.value.map { it.name }
         update { it.copy(backupDebrid = next(options, it.backupDebrid, delta)) }
@@ -183,6 +185,31 @@ internal fun AskRatingSetting(viewModel: ExtrasViewModel = hiltViewModel()) {
         help = localizedStringResource(StringsR.string.settings_ask_rating_summary),
         checked = prefs.askRating,
         onChange = viewModel::setAskRating,
+    )
+}
+
+@Composable
+internal fun PauseInfoSetting(viewModel: ExtrasViewModel = hiltViewModel()) {
+    val prefs by viewModel.prefs.collectAsStateWithLifecycle()
+    SwitchSetting(
+        title = localizedStringResource(StringsR.string.settings_pause_info),
+        help = localizedStringResource(StringsR.string.settings_pause_info_summary),
+        checked = prefs.pauseInfo,
+        onChange = viewModel::setPauseInfo,
+    )
+}
+
+/** Cómo la ven las otras teles de casa. La primera opción es el nombre del aparato. */
+@Composable
+internal fun TvNameSetting(viewModel: ExtrasViewModel = hiltViewModel()) {
+    val prefs by viewModel.prefs.collectAsStateWithLifecycle()
+    val names = localizedStringResource(StringsR.string.handoff_tv_names).split('|')
+    ChoiceSetting(
+        title = localizedStringResource(StringsR.string.settings_tv_name),
+        help = localizedStringResource(StringsR.string.settings_tv_name_summary),
+        choices = listOf(Choice(localizedStringResource(StringsR.string.settings_tv_name_device))) + names.map { Choice(it) },
+        selected = prefs.tvName?.let { names.indexOf(it) + 1 } ?: 0,
+        onSelect = { viewModel.setTvName(if (it == 0) null else names[it - 1]) },
     )
 }
 

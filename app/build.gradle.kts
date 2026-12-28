@@ -123,6 +123,8 @@ dependencies {
     implementation(libs.androidx.hilt.work)
     implementation(libs.androidx.tvprovider)
     implementation(libs.coil)
+    implementation(libs.coil.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(files("libs/media3-decoder-av1-1.6.0.aar"))
     implementation(libs.kotlinx.coroutines.android)
 

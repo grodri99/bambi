@@ -38,7 +38,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shieldstream.tv.model.AppLanguage
 import com.shieldstream.tv.model.Lang
-import com.shieldstream.tv.settings.QrCode
+import com.shieldstream.tv.ui.component.QrCode
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.ui.R

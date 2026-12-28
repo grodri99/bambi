@@ -36,6 +36,7 @@ import com.shieldstream.tv.intro.IntroScreen
 import com.shieldstream.tv.intro.IntroViewModel
 import com.shieldstream.tv.intro.ProfileLoadingScreen
 import com.shieldstream.tv.model.Lang
+import com.shieldstream.tv.nearby.ArrivedFromAnotherTv
 import com.shieldstream.tv.player.PlayerScreen
 import com.shieldstream.tv.settings.AddonsScreen
 import com.shieldstream.tv.settings.SettingsScreen
@@ -220,6 +221,9 @@ fun AppNavHost(
             MainScreen(
                 onExit = onExit,
                 onOpenDownloads = { if (entry.isVisible()) navController.navigate("downloads") },
+                onWhatToWatch = { if (entry.isVisible()) navController.navigate("what_to_watch") },
+                onOpenYear = { if (entry.isVisible()) navController.navigate("year") },
+                kids = active.kids,
                 profileInitial = active.initial,
                 profileAvatar = active.avatar,
                 profileImage = active.avatarImage,
@@ -279,6 +283,25 @@ fun AppNavHost(
                     }
                 },
             )
+        }
+        composable("what_to_watch") { entry ->
+            com.shieldstream.tv.home.WhatToWatchScreen(
+                onOpenItem = { item ->
+                    if (entry.isVisible()) {
+                        holder.selectItem(item)
+                        navController.navigate("details")
+                    }
+                },
+                onPlay = { item ->
+                    if (entry.isVisible()) {
+                        holder.selectItem(item, playImmediately = true)
+                        navController.navigate("details")
+                    }
+                },
+            )
+        }
+        composable("year") {
+            com.shieldstream.tv.home.YearReviewScreen()
         }
         composable("downloads") { entry ->
             com.shieldstream.tv.home.DownloadsRoute(
@@ -375,6 +398,14 @@ fun AppNavHost(
     } else {
         ResumeIntroOverlay(resumeIntro, currentEntry?.destination?.route, intro, onResumeIntroDone) { reveal = it }
         val route = currentEntry?.destination?.route
+        ArrivedFromAnotherTv(
+            allowed = route != null && route !in NO_ARRIVAL_ROUTES,
+            onOpen = { direct ->
+                if (route != "main") navController.popBackStack("main", inclusive = false)
+                navController.navigate("details")
+                if (direct) navController.navigate("player")
+            },
+        )
         com.shieldstream.tv.ambient.AmbientOverlay(
             minutes = screensaverMinutes,
             allowed = route != null && route !in NO_SCREENSAVER_ROUTES,
@@ -420,6 +451,12 @@ private val NO_RESUME_INTRO_ROUTES = setOf("intro", "player", "setup", "phone_se
 /** Donde no sale el salvapantallas: vídeos y pantallas con un QR o una clave que hay que tener a la vista. */
 private val NO_SCREENSAVER_ROUTES = setOf(
     "player", "setup", "setup_again", "phone_setup", "phone_setup_again", "phone_config", "phone_remote", "trakt_connect/{id}", "profile_loading",
+    "year",
+)
+
+/** Donde no se abre lo que llega de otra tele: un vídeo, la configuración y hasta que se elige perfil. */
+private val NO_ARRIVAL_ROUTES = setOf(
+    "player", "setup", "setup_again", "phone_setup", "phone_setup_again", "phone_config", "profiles", "profile_edit/{id}", "trakt_connect/{id}", "profile_loading",
 )
 
 private val WATCH_NEXT_INTERRUPT_ROUTES = setOf("details", "player", "settings")

@@ -29,6 +29,16 @@
 - **Miniaturas al buscar, preparadas de antemano:** se van haciendo mientras ves el vídeo y se guardan, así que casi
   siempre están ya al mover la barra. Las que faltan salen en alrededor de un segundo, también en un 4K de 80 GB: ahora se
   descarga solo ese fotograma y no la película que lleva detrás.
+- **¿Qué vemos?**, el primer botón de las categorías de Inicio: dices qué apetece, cuánto rato hay y quién está, y salen
+  ideas que aún no has visto, con lo de Mi lista delante. «Otras ideas» trae más y, dejando pulsado OK, empieza ya.
+- **Pausa con reparto:** al pausar salen la sinopsis y quién aparece. Con ▲ se elige a alguien para ver quién es y en qué más
+  sale, y guardarlo en Mi lista sin dejar el vídeo. Se quita en Ajustes.
+- **Escena en los créditos:** la ficha dice si una película la tiene y, al llegar a los créditos, avisa de que te quedes.
+- **Pasar a otra tele:** en el panel de audio y subtítulos, lo que estás viendo se abre en otra tele de casa en pausa, en el
+  mismo segundo y con la misma fuente. O se deja esperando hasta que abras Bambi en otra. Las dos tienen que tener Bambi con
+  la misma cuenta de debrid, y cada tele puede llevar su nombre.
+- **Tu año en Bambi**, en diciembre y enero: horas, serie, película, géneros, a quién más has visto y tu mejor racha, contado
+  a pantalla completa. La tarjeta final se guarda en el móvil con un QR. Usa el historial de Trakt.
 - **Más rápida:** la ficha sale al momento con lo que ya se sabe del título y se completa sola, las pantallas cambian sin
   el fundido largo de antes y la app arranca antes y ocupa casi la mitad.
 
@@ -51,6 +61,8 @@
 - **Ajustes, al día con el diseño nuevo:** «Fondos en alta resolución» y la interfaz ligera también cuentan en las fichas;
   la interfaz ligera quita las animaciones que quedaban; si se ocultan todas las categorías dejan de salir (antes volvían
   todas), y con «Ocultar spoilers» las descargas no enseñan la imagen del capítulo.
+- **Audio y subtítulos:** en discos con muchas pistas de audio, el panel se abría sin nada enfocado. Ahora empieza en la que
+  suena.
 - **Ajustes → Filas de Inicio:** la fila que se mueve ya no desaparece de la lista al subirla.
 - **Ajustes:** «Reparto y equipo» pasa a Apariencia, la muestra de cada tema enseña el Inicio nuevo y varios textos dicen lo
   que hace ahora cada opción.

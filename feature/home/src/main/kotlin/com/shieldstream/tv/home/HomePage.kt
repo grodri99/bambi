@@ -89,6 +89,10 @@ internal class HomeTop(
     val onOpenCategory: (Category) -> Unit,
     val onSurprise: () -> Unit,
     val onPlaySomething: () -> Unit,
+    /** null en los perfiles infantiles, que en su lugar tienen «Sorpréndeme». */
+    val onWhatToWatch: (() -> Unit)?,
+    val year: Int?,
+    val onYear: () -> Unit,
     val topBar: @Composable (Modifier) -> Unit,
     val focusTopBar: () -> Unit,
     val preferTopBarFocus: Boolean,
@@ -350,7 +354,10 @@ internal fun HomePage(
                                 CategoryChips(
                                     categories = it.categories,
                                     onOpen = it.onOpenCategory,
-                                    onSurprise = it.onSurprise,
+                                    onSurprise = it.onSurprise.takeIf { _ -> it.onWhatToWatch == null },
+                                    onWhatToWatch = it.onWhatToWatch,
+                                    year = it.year,
+                                    onYear = it.onYear,
                                     onPlaySomething = it.onPlaySomething,
                                     requester = requesterOf(key),
                                     onFocused = { enter(key, geometry.chipsTop) },

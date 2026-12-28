@@ -14,10 +14,13 @@ import com.shieldstream.tv.domain.SettingsRepository
 import com.shieldstream.tv.model.CatalogDetails
 import com.shieldstream.tv.model.CollectionDetails
 import com.shieldstream.tv.model.CollectionRef
+import com.shieldstream.tv.model.CreditScene
+import com.shieldstream.tv.model.PlaybackInfo
 import com.shieldstream.tv.model.Person
 import com.shieldstream.tv.model.PersonDetails
 import com.shieldstream.tv.model.Trailers
 import com.shieldstream.tv.model.VideoInfo
+import com.shieldstream.tv.model.WatchPick
 import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.CatalogRow
 import com.shieldstream.tv.model.Category
@@ -36,6 +39,7 @@ import com.shieldstream.tv.data.repository.streams.StreamSearch
 import com.shieldstream.tv.data.repository.streams.englishTitle
 import com.shieldstream.tv.network.dto.TmdbCastDto
 import com.shieldstream.tv.network.dto.TmdbImagesDto
+import com.shieldstream.tv.network.dto.TmdbMovieDetailDto
 import com.shieldstream.tv.network.dto.TmdbSearchResultDto
 import com.shieldstream.tv.network.dto.TmdbVideosDto
 import kotlinx.coroutines.async
@@ -444,7 +448,7 @@ class CatalogRepositoryImpl @Inject constructor(
                 foreignTrailerKeys = d.videos.foreignTrailers(),
             )
         } else {
-            val d = tmdb.movieDetails(id, key, append = "images,translations,credits,videos,release_dates")
+            val d = tmdb.movieDetails(id, key, append = "images,translations,credits,videos,release_dates,keywords")
             CatalogDetails(
                 item = item.copy(
                     imdbId = d.imdb_id ?: item.imdbId,
@@ -464,8 +468,52 @@ class CatalogRepositoryImpl @Inject constructor(
                 trailerKeys = d.videos.trailers(),
                 foreignTrailerKeys = d.videos.foreignTrailers(),
                 collection = d.belongs_to_collection?.takeIf { it.id > 0 }?.let { CollectionRef(it.id, it.name) },
+                creditScene = d.creditScene(),
             )
         }
+    }
+
+    private fun TmdbMovieDetailDto.creditScene() = CreditScene.of(keywords?.keywords.orEmpty().map { it.id })
+
+    override suspend fun whatToWatch(pick: WatchPick, listed: Set<String>, seen: (CatalogItem) -> Boolean): List<CatalogItem> = coroutineScope {
+        val today = todayIso()
+        val movies = WatchPicker.movies(pick, today).map { params -> async { runCatching { tmdb.discoverMovieQuery(key, params).results.map { it.toCatalogItem() } } } }
+        val series = WatchPicker.series(pick, today).map { params -> async { runCatching { tmdb.discoverTvQuery(key, params).results.map { it.toCatalogItem() } } } }
+        val results = (movies + series).awaitAll()
+        // Con que conteste una basta; si no contesta ninguna es que no hay red.
+        if (results.none { it.isSuccess }) throw results.first().exceptionOrNull() ?: IllegalStateException()
+        val found = results.map { it.getOrDefault(emptyList()) }
+            .map { items -> if (settings.onlyReleasedEnabled) releasedItems(items) else items }
+        WatchPicker.choose(found, pick, day = (System.currentTimeMillis() / 86_400_000L).toInt(), listed, seen)
+    }
+
+    override suspend fun playbackInfo(type: MediaType, id: String, season: Int?, episode: Int?): PlaybackInfo? = coroutineScope {
+        val tmdbId = id.toIntOrNull() ?: return@coroutineScope null
+        if (type == MediaType.MOVIE) {
+            val d = tmdb.movieDetails(tmdbId, key, append = "images,translations,credits,keywords")
+            return@coroutineScope PlaybackInfo(
+                logoUrl = pickLogo(d.images),
+                overview = d.overview.ifBlank { fallbackOverview(d.translations, Lang.current.code).orEmpty() },
+                cast = d.credits?.cast.orEmpty().toPeople(),
+                creditScene = d.creditScene(),
+            )
+        }
+        val chapter = async {
+            if (season == null || episode == null) null else runCatching { tmdb.tvEpisode(tmdbId, season, episode, key) }.getOrNull()
+        }
+        val show = tmdb.tvDetails(tmdbId, key, append = "images,translations,aggregate_credits")
+        val credits = chapter.await()?.credits
+        PlaybackInfo(
+            logoUrl = pickLogo(show.images),
+            overview = chapter.await()?.overview.orEmpty()
+                .ifBlank { show.overview }
+                .ifBlank { fallbackOverview(show.translations, Lang.current.code).orEmpty() },
+            // Los invitados llevan su propio orden, que sigue al de los fijos.
+            cast = (credits?.cast.orEmpty().toPeople() + credits?.guest_stars.orEmpty().toPeople())
+                .distinctBy { it.id }
+                .ifEmpty { show.aggregate_credits?.cast.orEmpty().toPeople() }
+                .take(MAX_CAST),
+        )
     }
 
     private fun List<TmdbCastDto>.toPeople(): List<Person> = sortedBy { it.order }

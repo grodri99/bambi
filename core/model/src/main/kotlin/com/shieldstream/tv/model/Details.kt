@@ -26,6 +26,7 @@ data class CatalogDetails(
     val collection: CollectionRef? = null,
     /** Edad recomendada: "Todos", "7+", "18+"... */
     val ageRating: String? = null,
+    val creditScene: CreditScene? = null,
 )
 
 /** Lo que enseñan las filas de Inicio (carátula y cabecera) además de lo que ya trae el catálogo. */

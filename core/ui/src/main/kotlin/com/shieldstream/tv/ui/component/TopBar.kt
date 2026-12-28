@@ -82,6 +82,9 @@ fun TopBar(
     /** Indicador de descargas arriba a la derecha (solo si hay alguna en marcha); al pulsarlo abre Descargas. */
     downloads: DownloadIndicatorState? = null,
     onDownloads: () -> Unit = {},
+    /** «Tu 2026», los días que toca. */
+    year: String? = null,
+    onYear: () -> Unit = {},
 ) {
     Box(
         modifier
@@ -146,6 +149,7 @@ fun TopBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (year != null) YearButton(year, onYear)
             if (downloads != null) {
                 // Con algo en marcha, su progreso; si no, solo el acceso, igual que Ajustes.
                 if (downloads.busy) {
@@ -211,6 +215,25 @@ private fun ProfileButton(initial: String, avatar: Int, image: String?, onClick:
                 Color.White.copy(alpha = if (focused) 1f else 0.8f),
             )
         }
+    }
+}
+
+/** Resumen del año: es de temporada, así que va con el color del perfil para que se vea. */
+@Composable
+private fun YearButton(label: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .background(if (focused) Color.White else AppColors.Accent, AppShapes.Pill)
+            .onFocusChanged { focused = it.isFocused }
+            .tvClickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        val ink = if (focused) Color.Black else AppColors.OnAccent
+        Icon(AppIcons.Star, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(5.dp))
+        Text(label, color = ink, fontSize = 13.sp, letterSpacing = 0.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 

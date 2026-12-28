@@ -87,6 +87,8 @@ Lo nuevo de cada versión está en [CHANGELOG.md](CHANGELOG.md) y en [Releases](
 - **Ordena y oculta las filas** a tu gusto, en cada perfil.
 - **Catálogo infinito** (opcional): las filas siguen cargando títulos al llegar al final.
 - **Categorías**: dramas, thrillers, aclamadas, clásicas, **por años**… Eliges cuáles se ven.
+- **¿Qué vemos?** Dices qué apetece, cuánto rato hay y quién está, y propone títulos que aún no has visto.
+- **Tu año en Bambi**, en diciembre y enero: horas, serie, película, géneros y rachas, con una tarjeta para guardar en el móvil.
 - **Reproduce algo** elige lo siguiente que toca sin tener que buscar; **Sorpréndeme**, un título del catálogo.
 - **Solo lo que ya se puede ver**: lo que está sin estrenar o solo en cines queda fuera de las portadas.
 - **Mi lista**, con su propia pestaña, y **Seguir viendo** también en la pantalla de inicio de Android TV.
@@ -145,6 +147,9 @@ Lo nuevo de cada versión está en [CHANGELOG.md](CHANGELOG.md) y en [Releases](
 - **Media3 (ExoPlayer)** afinado para la Shield: **4K HDR10, Dolby Vision** (incluido el perfil 7 de los remux de
   Blu-ray) y **AV1** por software.
 - **Avanzar con miniaturas** del punto elegido, que se preparan mientras ves el vídeo, o a saltos de 10 s en aparatos más justos.
+- **Pausa con reparto**: quién sale, quién es y en qué más aparece, sin dejar el vídeo.
+- **Aviso de escena en los créditos**, en la ficha y al llegar a ellos.
+- **Pasar a otra tele** de casa lo que estás viendo, en el mismo segundo y con la misma fuente.
 - **Capítulos** del propio archivo, **omitir intro y resumen**, y **siguiente episodio** automático.
 - **Frecuencia de la tele** igualada a la del vídeo, velocidad de 0,75x a 2x y formato de imagen (original, ampliar o estirar).
 - **Temporizador de apagado**: por minutos o al terminar el episodio.
