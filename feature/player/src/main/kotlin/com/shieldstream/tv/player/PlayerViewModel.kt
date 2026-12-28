@@ -1,5 +1,6 @@
 package com.shieldstream.tv.player
 
+import android.net.Uri
 import com.shieldstream.tv.media.VoiceBoostAudioProcessor
 import com.shieldstream.tv.model.EqualizerPreset
 import com.shieldstream.tv.model.EqualizerCurves
@@ -22,7 +23,6 @@ import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.analytics.AnalyticsListener
-import com.shieldstream.tv.domain.ResolveState
 import com.shieldstream.tv.domain.ResolveStreamUseCase
 import com.shieldstream.tv.domain.SelectedContentHolder
 import com.shieldstream.tv.domain.SkipSegments
@@ -43,7 +43,6 @@ import androidx.media3.common.PlaybackException
 import com.shieldstream.tv.model.ExternalSubtitle
 import com.shieldstream.tv.model.PlaybackVideoInfo
 import com.shieldstream.tv.model.SubtitleAppearance
-import com.shieldstream.tv.model.SubtitlePreference
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -145,6 +144,16 @@ class PlayerViewModel @Inject constructor(
 
     /** Capítulos del propio archivo (vacío si no trae). */
     val chapters: StateFlow<List<com.shieldstream.tv.media.mkv.MediaChapter>> = _chapters.asStateFlow()
+
+    /** De dónde se sacan las miniaturas de la barra. */
+    private val _storyboardSource = MutableStateFlow<StoryboardSource?>(null)
+    internal val storyboardSource: StateFlow<StoryboardSource?> = _storyboardSource.asStateFlow()
+    internal val dataSourceFactory get() = media3Factory.dataSourceFactory
+
+    /** Mientras se busca en la barra con miniaturas, el reproductor no descarga más de lo que ya tiene. */
+    internal fun holdLoading(held: Boolean) {
+        media3Factory.loadHold.held = held
+    }
 
     private fun loadChapters(url: String) {
         chaptersJob?.cancel()
@@ -297,7 +306,6 @@ class PlayerViewModel @Inject constructor(
         private set
 
     private var started = false
-    private var thumbnailsTurnedOff = false
     private var playbackVisible = true
     private var playerGeneration = 0L
     private var playerCreationJob: Job? = null
@@ -376,11 +384,6 @@ class PlayerViewModel @Inject constructor(
             _uiState.value = PlayerUiState.Error(texts.get(StringsR.string.player_no_source_selected))
             return
         }
-        if (ThumbnailGuard(media3Factory.context).consumeCrash()) {
-            Log.w("PlayerVM", "La app se cerró con las miniaturas abiertas: se pasa a saltos de 10 s")
-            thumbnailsTurnedOff = true
-            viewModelScope.launch { settings.setSeekThumbnails(false) }
-        }
         restoreFromPreviousEpisode()
         loadSegments()
         playFrom(0)
@@ -430,6 +433,7 @@ class PlayerViewModel @Inject constructor(
     private fun onSourceReady(event: SourceResolutionEvent.Ready) {
         trace("source_resolved", "attempt=${event.index + 1}")
         resolvedUrl = event.url
+        errorSlate = false
         subtitleCoordinator.onNewSource()
         val source = event.source
         Log.i("PlayerVM", "Fuente ${event.index + 1}/${queueSnapshot.size}: ${(source.fileName ?: source.title).take(120)}")
@@ -447,13 +451,14 @@ class PlayerViewModel @Inject constructor(
         if (renewedAt == null) trackSelectionToRestore = null // Es otra fuente: las pistas de la anterior no aplican.
         launchPlayer(event.url, startPositionMs = resumeAt)
         loadChapters(event.url)
+        _storyboardSource.value = StoryboardSource(
+            uri = Uri.parse(event.url),
+            // Un pack es un solo torrent con muchos capítulos: cuenta también cuál se ve.
+            id = listOf(source.infoHash.lowercase().ifBlank { source.id }, source.fileIdx, playingFileName, progressKey).joinToString("|"),
+        )
         if (resumeAt > 0) _notice.value = texts.get(StringsR.string.player_resume_from, formatTime(resumeAt))
         // Si no es la primera de la cola es que alguna falló: se dice a cuál se ha pasado (calidad, HDR, idioma).
         if (event.index > 0) _notice.value = texts.get(StringsR.string.player_switched_source, describeSource(source))
-        if (thumbnailsTurnedOff) {
-            thumbnailsTurnedOff = false
-            _notice.value = texts.get(StringsR.string.player_thumbnails_turned_off)
-        }
         _uiState.value = PlayerUiState.Playing
         startProgressSaver()
         startSegmentsWatcher()
@@ -706,10 +711,23 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun checkErrorSlate(player: ExoPlayer): Boolean {
-        val action = sourceFailover.checkErrorSlate(player.duration) ?: return false
-        switchSource(player, action)
+        when (val action = sourceFailover.checkErrorSlate(player.duration) ?: return false) {
+            is SourceFailoverAction.SwitchSource -> switchSource(player, action)
+            is SourceFailoverAction.FatalError -> {
+                errorSlate = true
+                player.pause()
+                sourceFailed(action.message)
+            }
+            else -> return false
+        }
         return true
     }
+
+    /**
+     * Lo que suena es el clip de error de un addon, no el título: no cuenta para el progreso ni para Trakt. Al reanudar,
+     * el clip acababa al momento (dura menos que el punto guardado) y la película quedaba como vista.
+     */
+    private var errorSlate = false
 
     private fun switchSource(
         player: ExoPlayer,
@@ -735,7 +753,7 @@ class PlayerViewModel @Inject constructor(
         Log.i("PlayerVM", "Enlace caducado: se pide otro de la misma fuente")
         lastLinkRenewalMs = android.os.SystemClock.elapsedRealtime()
         renewedLinkPositionMs = player.currentPosition
-        trackSelectionToRestore = player.trackSelectionParameters.withVideo()
+        trackSelectionToRestore = player.trackSelectionParameters
         _notice.value = texts.get(StringsR.string.player_reconnecting)
         viewModelScope.launch {
             player.release()
@@ -861,6 +879,7 @@ class PlayerViewModel @Inject constructor(
     private var lastScrobble: ScrobbleAction? = null
 
     private fun scrobble(action: ScrobbleAction, fraction: Float? = null) {
+        if (errorSlate) return
         val key = progressKey ?: return
         if (action == lastScrobble) return
         val value = fraction ?: _player.value?.let { p ->
@@ -893,6 +912,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun saveProgress() {
+        if (errorSlate) return
         val key = progressKey ?: return
         val p = _player.value ?: return
         val duration = p.duration
@@ -929,7 +949,7 @@ class PlayerViewModel @Inject constructor(
         scrobble(if (finished) ScrobbleAction.STOP else ScrobbleAction.PAUSE)
         _player.value?.let { p ->
             resumePositionMs = p.currentPosition
-            trackSelectionToRestore = p.trackSelectionParameters.withVideo()
+            trackSelectionToRestore = p.trackSelectionParameters
             p.release()
         }
         _player.value = null
@@ -1065,6 +1085,7 @@ class PlayerViewModel @Inject constructor(
                         if (checkErrorSlate(player)) return
                     }
                     if (playbackState == Player.STATE_ENDED) {
+                        if (errorSlate) return
                         markCurrentFinished()
                         scrobble(ScrobbleAction.STOP, fraction = 1f)
                         if (sleepTimerControl.endsWithEpisode) {
@@ -1221,10 +1242,6 @@ class PlayerViewModel @Inject constructor(
             .setOverrideForType(TrackSelectionOverride(match.first.mediaTrackGroup, match.second))
             .build()
     }
-
-    /** Las miniaturas apagan el vídeo un momento ([VideoDecoderLoan]): que no se quede así al volver a abrirlo. */
-    private fun TrackSelectionParameters.withVideo(): TrackSelectionParameters =
-        if (C.TRACK_TYPE_VIDEO in disabledTrackTypes) buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false).build() else this
 
     private fun trace(stage: String, details: String = "") {
         val startedAtNs = playbackSnapshot?.requestedAtNs ?: return

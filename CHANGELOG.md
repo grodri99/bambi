@@ -26,6 +26,9 @@
   una por línea con su calidad, idiomas, imagen, sonido y tamaño. La elegida se abre arriba con todos sus datos y el
   nombre completo del archivo, y las demás pasan por debajo. El castellano se lee siempre el primero y la elegida no se
   mueve mientras van llegando más.
+- **Miniaturas al buscar, preparadas de antemano:** se van haciendo mientras ves el vídeo y se guardan, así que casi
+  siempre están ya al mover la barra. Las que faltan salen en alrededor de un segundo, también en un 4K de 80 GB: ahora se
+  descarga solo ese fotograma y no la película que lleva detrás.
 - **Más rápida:** la ficha sale al momento con lo que ya se sabe del título y se completa sola, las pantallas cambian sin
   el fundido largo de antes y la app arranca antes y ocupa casi la mitad.
 
@@ -38,9 +41,11 @@
 - **Episodios:** al descartar o quitar una serie, el foco pasa a la de al lado y no al menú.
 - **Ficha:** «Reproducir» ya no ofrece un capítulo sin estrenar por haber pasado por encima.
 - **Sin conexión** se conservan los logos guardados aunque sean antiguos.
-- **Miniaturas al buscar en 4K:** la app se cerraba en la Shield por falta de memoria, con dos vídeos 4K abiertos a la vez.
-  Ahora la película, que está en pausa, presta su decodificador a las miniaturas y lo recupera al soltar la barra. Si aun
-  así no hay memoria, salen solo los minutos.
+- **Miniaturas al buscar en 4K:** la app se cerraba en la Shield por falta de memoria, con dos vídeos 4K abiertos a la vez, y
+  en las películas de más calidad las miniaturas se quedaban vacías. Ahora no abren un segundo vídeo.
+- **Enlaces caídos:** si un addon manda un vídeo corto de error en vez de la película, el título ya no se marca como visto
+  ni se envía a Trakt.
+- **Fuentes:** al volver de una que falla, la lista ya no se queda desplazada.
 - **Letras de Bambi e icono de perfil** más limpios en el menú de arriba: salían con los bordes dentados.
 - **Final de una fila corta:** ▶ en la última carátula se queda en ella; antes el foco saltaba al menú de arriba.
 - **Ajustes, al día con el diseño nuevo:** «Fondos en alta resolución» y la interfaz ligera también cuentan en las fichas;

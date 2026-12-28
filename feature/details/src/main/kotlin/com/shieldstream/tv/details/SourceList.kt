@@ -19,8 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -100,7 +100,8 @@ internal fun SourceList(
         if (pinned) selected = keys[index]
     }
 
-    val listState = rememberLazyListState()
+    // Sin guardar: al volver de una fuente que ha fallado se empieza por la primera, y la lista con ella.
+    val listState = remember { LazyListState() }
     val row = with(LocalDensity.current) { RowHeight.roundToPx() }
     val shift = with(LocalDensity.current) { (CardHeight + CardGap).roundToPx() } - row
     // Al cambiar la lista se recoloca sin animar; al moverse, se desliza sin perder la inercia si se mantiene la tecla.

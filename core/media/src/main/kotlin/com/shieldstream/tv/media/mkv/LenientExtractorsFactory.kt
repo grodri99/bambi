@@ -39,19 +39,19 @@ class LenientExtractorsFactory : ExtractorsFactory {
     }
 
     @Synchronized
-    override fun createExtractors(): Array<Extractor> = swapMatroska(delegate.createExtractors())
+    override fun createExtractors(): Array<Extractor> = swapMatroska(delegate.createExtractors(), null)
 
     @Synchronized
     override fun createExtractors(uri: Uri, responseHeaders: Map<String, List<String>>): Array<Extractor> =
-        swapMatroska(delegate.createExtractors(uri, responseHeaders))
+        swapMatroska(delegate.createExtractors(uri, responseHeaders), uri)
 
-    private fun swapMatroska(extractors: Array<Extractor>): Array<Extractor> = Array(extractors.size) { i ->
+    private fun swapMatroska(extractors: Array<Extractor>, uri: Uri?): Array<Extractor> = Array(extractors.size) { i ->
         val e = extractors[i]
         if (e is MatroskaExtractor) {
             LenientMatroskaExtractor(
                 subtitleParserFactory,
                 if (textTrackTranscodingEnabled) 0 else LenientMatroskaExtractor.FLAG_EMIT_RAW_SUBTITLE_DATA,
-            )
+            ).also { matroska -> uri?.let { matroska.setCuesListener { cues -> SharedCues.put(it, cues) } } }
         } else {
             e
         }

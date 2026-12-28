@@ -81,11 +81,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.C
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import com.shieldstream.tv.ui.component.AppIcons
 import com.shieldstream.tv.ui.component.PlaybackMediaBadges
 import com.shieldstream.tv.ui.component.onBackKey
@@ -211,21 +210,12 @@ fun PlayerScreen(
     var scrubMs by remember { mutableStateOf<Long?>(null) }
     var resumeAfterScrub by remember { mutableStateOf(false) }
     val scrubbing = scrubMs != null
-    // Se queda el último formato conocido: mientras las miniaturas usan el decodificador, el reproductor no tiene ninguno.
-    val knownFormat = remember(player) { arrayOfNulls<androidx.media3.common.Format>(1) }
-    val thumbnailSource = remember(player, scrubbing) {
-        val format = player?.videoFormat?.also { knownFormat[0] = it } ?: knownFormat[0]
-        // Sin saber aún cómo es el vídeo no se abren: podría ser 4K y no caber otro decodificador.
-        val uri = player?.currentMediaItem?.localConfiguration?.uri
-        if (format == null || uri == null || format.codecs?.let { it.startsWith("dvhe.05") || it.startsWith("dvh1.05") } == true) {
-            null
-        } else {
-            val pqHdr = format.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 || format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION
-            ThumbnailSource(uri, pqHdr, format)
-        }
+    val storyboardSource by viewModel.storyboardSource.collectAsStateWithLifecycle()
+    val storyboard = rememberStoryboard(player, storyboardSource.takeIf { thumbnailsEnabled }, viewModel.dataSourceFactory, scrubbing)
+    DisposableEffect(storyboard, scrubbing) {
+        viewModel.holdLoading(storyboard != null && scrubbing)
+        onDispose { viewModel.holdLoading(false) }
     }
-    var videoView by remember { mutableStateOf<BambiPlayerView?>(null) }
-    val thumbnails = rememberSeekThumbnails(player, thumbnailSource, active = scrubbing) { videoView }
 
     // Saltos de 10 s: al mantener la tecla solo se mueve la barra y se busca una vez, al soltar. Buscar en cada
     // repetición (veinte por segundo) vaciaba el decodificador sin parar y congelaba las cajas lentas.
@@ -245,8 +235,7 @@ fun PlayerScreen(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
-                // Sin tamaño = el vídeo está apagado un momento (miniaturas): la imagen que se ve sigue siendo la misma.
-                if (size != androidx.media3.common.VideoSize.UNKNOWN) videoSize = size
+                videoSize = size
             }
         }
         player?.addListener(listener)
@@ -260,17 +249,9 @@ fun PlayerScreen(
     LaunchedEffect(itemUri, wantsNoBars, frameIs16x9) {
         val p = player
         if (!wantsNoBars || !frameIs16x9 || letterboxScale != null || itemUri == null || p == null) return@LaunchedEffect
-        val format = p.videoFormat
-        if (format?.codecs?.let { it.startsWith("dvhe.05") || it.startsWith("dvh1.05") } == true) {
-            letterboxScale = 1f
-            return@LaunchedEffect
-        }
         val duration = androidx.compose.runtime.snapshotFlow { playback.durationMs }.first { it > 0 }
         delay(1_500)
-        val pq = format?.let {
-            it.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 || it.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION
-        } ?: false
-        letterboxScale = LetterboxDetector.measureScale(context, itemUri, pq, duration)
+        letterboxScale = LetterboxDetector.measureScale(viewModel.dataSourceFactory, itemUri, duration)
     }
     val barScale = if (frameIs16x9) letterboxScale ?: 1f else 1f
     LaunchedEffect(player) {
@@ -389,7 +370,6 @@ fun PlayerScreen(
             when (event.key) {
                 // OK / Play: saltar al punto elegido y seguir viendo.
                 Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.MediaPlayPause, Key.Spacebar, Key.MediaPlay -> {
-                    thumbnails?.scrubEnded()
                     p.seekTo(target)
                     p.play()
                     scrubMs = null
@@ -446,7 +426,6 @@ fun PlayerScreen(
             .background(Color.Black)
             .onBackKey(enabled = scrubMs != null) {
                 scrubMs = null
-                thumbnails?.scrubEnded()
                 if (resumeAfterScrub) player?.play()
                 showControls()
             }
@@ -490,15 +469,13 @@ fun PlayerScreen(
                 onDispose { displayModeRequest?.restore() }
             }
             val playerView = remember(exoPlayer) {
-                BambiPlayerView(context).apply {
+                PlayerView(context).apply {
                     useController = false
+                    // Sin pista de vídeo enseñaría la portada incrustada en el archivo.
+                    artworkDisplayMode = PlayerView.ARTWORK_DISPLAY_MODE_OFF
                     keepScreenOn = true
                     isFocusable = false
                 }
-            }
-            DisposableEffect(playerView) {
-                videoView = playerView
-                onDispose { if (videoView === playerView) videoView = null }
             }
             // En pausa la pantalla dejaba de apagarse para siempre, con la imagen fija: a los minutos se deja descansar.
             LaunchedEffect(playerView, playback.isPlaying) {
@@ -563,7 +540,7 @@ fun PlayerScreen(
                     playback = playback,
                     scrubMs = scrubMs,
                     pendingMs = pendingSeekMs,
-                    thumbs = thumbnails?.thumbs,
+                    storyboard = storyboard,
                     thumbnailsEnabled = thumbnailsEnabled,
                     chapters = chapters,
                     speed = playbackSpeed,
@@ -772,7 +749,7 @@ private fun ControlsOverlay(
     playback: PlaybackState,
     scrubMs: Long?,
     pendingMs: Long?,
-    thumbs: SeekThumbnails?,
+    storyboard: Storyboard?,
     thumbnailsEnabled: Boolean,
     chapters: List<com.shieldstream.tv.media.mkv.MediaChapter>,
     speed: Float,
@@ -810,7 +787,7 @@ private fun ControlsOverlay(
                 .padding(start = 48.dp, end = 48.dp, top = 60.dp, bottom = 32.dp),
         ) {
             if (scrubMs != null) {
-                SeekThumbnailStrip(thumbs = thumbs, targetMs = scrubMs, durationMs = playback.durationMs)
+                SeekThumbnailStrip(storyboard = storyboard, targetMs = scrubMs, durationMs = playback.durationMs)
                 Spacer(Modifier.height(18.dp))
             }
             SeekBar(playback, shownMs, chapters)

@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Para no preparar miniaturas de antemano con datos móviles. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <application>
         <!-- Tráiler de YouTube a pantalla completa (vista web propia, fuera de Compose). -->
         <activity

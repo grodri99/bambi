@@ -144,7 +144,7 @@ Lo nuevo de cada versión está en [CHANGELOG.md](CHANGELOG.md) y en [Releases](
 
 - **Media3 (ExoPlayer)** afinado para la Shield: **4K HDR10, Dolby Vision** (incluido el perfil 7 de los remux de
   Blu-ray) y **AV1** por software.
-- **Avanzar con miniaturas** del punto elegido, o a saltos de 10 s en aparatos más justos.
+- **Avanzar con miniaturas** del punto elegido, que se preparan mientras ves el vídeo, o a saltos de 10 s en aparatos más justos.
 - **Capítulos** del propio archivo, **omitir intro y resumen**, y **siguiente episodio** automático.
 - **Frecuencia de la tele** igualada a la del vídeo, velocidad de 0,75x a 2x y formato de imagen (original, ampliar o estirar).
 - **Temporizador de apagado**: por minutos o al terminar el episodio.
@@ -315,7 +315,7 @@ Torrentio y la búsqueda básica de OpenSubtitles no necesitan clave.
 ## Compilar desde el código
 
 Necesitas **JDK 17** y el **Android SDK** (API 37; Gradle 9 y AGP 9). El decodificador AV1 de Media3 ya va precompilado en
-`app/libs/`, igual que las librerías nativas de dav1d.
+`app/libs/`, igual que las librerías nativas de dav1d y la de las miniaturas (se rehace con `tools/thumbs/build.sh`).
 
 1. Crea `local.properties` en la raíz del proyecto, con la ruta del SDK y, si quieres, tus claves como valores
    iniciales (se guardan cifradas en la primera ejecución y desde ahí mandan los Ajustes):
@@ -413,6 +413,7 @@ flowchart LR
   `macos`, y mejoras en los próximos estrenos), **[jchicano](https://github.com/jchicano)** (búsqueda por voz y tráiler de portada) y
   **[uxio90](https://github.com/uxio90)** (arreglo de AllDebrid). ¡Gracias!
 - Reproducción: **[AndroidX Media3](https://github.com/androidx/media)** y **[dav1d](https://code.videolan.org/videolan/dav1d)**.
+  Las miniaturas al buscar se decodifican con **[FFmpeg](https://ffmpeg.org)** (LGPL 2.1 o posterior).
   El lector de MKV tolerante es una copia modificada de `MatroskaExtractor` de Media3 (Apache 2.0).
 
 ---
