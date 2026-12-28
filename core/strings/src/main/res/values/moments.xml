@@ -1,16 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pause_watching">You\'re watching</string>
-    <string name="pause_hint">OK resume  ·  ▲ cast  ·  ▼ audio &amp; subtitles</string>
-    <string name="pause_hint_cast">◀ ▶ choose  ·  OK who is it  ·  ▼ back</string>
-    <string name="pause_also_in">Also appears in</string>
-    <string name="pause_ok_my_list">OK: My List</string>
     <string name="credit_scene_title">Don\'t leave yet</string>
     <string name="credit_scene_after">There\'s a scene after the credits</string>
     <string name="credit_scene_during">There\'s a scene during the credits</string>
     <string name="details_credit_scene">Credits scene</string>
-    <string name="settings_pause_info">Cast when pausing</string>
-    <string name="settings_pause_info_summary">When you pause, the synopsis and the cast show up. ▲ takes you to them and OK shows who they are.</string>
+    <string name="settings_pause_info">Synopsis when pausing</string>
+    <string name="settings_pause_info_summary">When you pause, the title and synopsis of what you\'re watching show up.</string>
     <string name="settings_tv_name">Name of this TV</string>
     <string name="settings_tv_name_summary">How your other TVs see it when you move what you\'re watching from one to another.</string>
     <string name="settings_tv_name_device">The device\'s own</string>

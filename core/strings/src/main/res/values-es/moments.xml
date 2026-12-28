@@ -1,16 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pause_watching">Estás viendo</string>
-    <string name="pause_hint">OK seguir  ·  ▲ reparto  ·  ▼ audio y subtítulos</string>
-    <string name="pause_hint_cast">◀ ▶ elegir  ·  OK ver quién es  ·  ▼ volver</string>
-    <string name="pause_also_in">También sale en</string>
-    <string name="pause_ok_my_list">OK: Mi lista</string>
     <string name="credit_scene_title">No te vayas todavía</string>
     <string name="credit_scene_after">Hay una escena cuando acaben los créditos</string>
     <string name="credit_scene_during">Hay una escena en mitad de los créditos</string>
     <string name="details_credit_scene">Escena en los créditos</string>
-    <string name="settings_pause_info">Reparto al pausar</string>
-    <string name="settings_pause_info_summary">Al pausar salen la sinopsis y los actores. Con ▲ se llega a ellos y OK enseña quiénes son.</string>
+    <string name="settings_pause_info">Sinopsis al pausar</string>
+    <string name="settings_pause_info_summary">Al pausar salen el logo y la sinopsis de lo que estás viendo.</string>
     <string name="settings_tv_name">Nombre de esta tele</string>
     <string name="settings_tv_name_summary">Con él la ven las otras teles de casa al pasar lo que estás viendo de una a otra.</string>
     <string name="settings_tv_name_device">El del aparato</string>

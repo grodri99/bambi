@@ -147,7 +147,7 @@ Lo nuevo de cada versión está en [CHANGELOG.md](CHANGELOG.md) y en [Releases](
 - **Media3 (ExoPlayer)** afinado para la Shield: **4K HDR10, Dolby Vision** (incluido el perfil 7 de los remux de
   Blu-ray) y **AV1** por software.
 - **Avanzar con miniaturas** del punto elegido, que se preparan mientras ves el vídeo, o a saltos de 10 s en aparatos más justos.
-- **Pausa con reparto**: quién sale, quién es y en qué más aparece, sin dejar el vídeo.
+- **Al pausar**, el logo y la sinopsis de lo que estás viendo.
 - **Aviso de escena en los créditos**, en la ficha y al llegar a ellos.
 - **Pasar a otra tele** de casa lo que estás viendo, en el mismo segundo y con la misma fuente.
 - **Capítulos** del propio archivo, **omitir intro y resumen**, y **siguiente episodio** automático.

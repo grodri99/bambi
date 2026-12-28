@@ -31,8 +31,7 @@
   descarga solo ese fotograma y no la película que lleva detrás.
 - **¿Qué vemos?**, el primer botón de las categorías de Inicio: dices qué apetece, cuánto rato hay y quién está, y salen
   ideas que aún no has visto, con lo de Mi lista delante. «Otras ideas» trae más y, dejando pulsado OK, empieza ya.
-- **Pausa con reparto:** al pausar salen la sinopsis y quién aparece. Con ▲ se elige a alguien para ver quién es y en qué más
-  sale, y guardarlo en Mi lista sin dejar el vídeo. Se quita en Ajustes.
+- **Sinopsis al pausar:** salen el logo y de qué va lo que estás viendo. Se quita en Ajustes.
 - **Escena en los créditos:** la ficha dice si una película la tiene y, al llegar a los créditos, avisa de que te quedes.
 - **Pasar a otra tele:** en el panel de audio y subtítulos, lo que estás viendo se abre en otra tele de casa en pausa, en el
   mismo segundo y con la misma fuente. O se deja esperando hasta que abras Bambi en otra. Las dos tienen que tener Bambi con

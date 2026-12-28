@@ -181,14 +181,6 @@ data class TmdbEpisodeDto(
     val vote_count: Int = 0,
     val runtime: Int? = null,
     val air_date: String? = null,
-    /** Solo al pedir un capítulo suelto con su reparto. */
-    val credits: TmdbEpisodeCreditsDto? = null,
-)
-
-@Serializable
-data class TmdbEpisodeCreditsDto(
-    val cast: List<TmdbCastDto> = emptyList(),
-    val guest_stars: List<TmdbCastDto> = emptyList(),
 )
 
 @Serializable

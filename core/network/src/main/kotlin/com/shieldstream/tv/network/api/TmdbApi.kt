@@ -155,7 +155,6 @@ interface TmdbApi {
         @Path("season") season: Int,
         @Path("episode") episode: Int,
         @Query("api_key") key: String,
-        @Query("append_to_response") append: String = "credits",
     ): com.shieldstream.tv.network.dto.TmdbEpisodeDto
 
     @GET("3/collection/{id}")

@@ -1,12 +1,10 @@
 package com.shieldstream.tv.model
 
-/** Lo que enseña el reproductor en pausa: qué se está viendo y quién sale. */
+/** Lo que enseña el reproductor en pausa: qué se está viendo. */
 data class PlaybackInfo(
     val logoUrl: String? = null,
     /** En un capítulo, la suya; si no tiene, la de la serie. */
     val overview: String = "",
-    /** En un capítulo, primero los que salen en él, también los invitados. */
-    val cast: List<Person> = emptyList(),
     val creditScene: CreditScene? = null,
 )
 

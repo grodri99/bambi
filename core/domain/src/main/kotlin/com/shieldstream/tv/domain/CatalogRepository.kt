@@ -66,7 +66,7 @@ interface CatalogRepository {
      */
     suspend fun whatToWatch(pick: com.shieldstream.tv.model.WatchPick, listed: Set<String>, seen: (CatalogItem) -> Boolean): List<CatalogItem> = emptyList()
 
-    /** Reparto, logo y sinopsis de lo que se está viendo; null si no se ha podido saber. */
+    /** Logo, sinopsis y si hay escena en los créditos de lo que se está viendo; null si no se ha podido saber. */
     suspend fun playbackInfo(type: MediaType, id: String, season: Int? = null, episode: Int? = null): com.shieldstream.tv.model.PlaybackInfo? = null
 
     suspend fun getShowAiring(id: String): ShowAiring?

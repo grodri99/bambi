@@ -225,13 +225,10 @@ fun PlayerScreen(
     // repetición (veinte por segundo) vaciaba el decodificador sin parar y congelaba las cajas lentas.
     var pendingSeekMs by remember { mutableStateOf<Long?>(null) }
 
-    // En pausa, qué se está viendo y el reparto. Se espera un momento: pausar y seguir no tiene que enseñar nada.
+    // En pausa, qué se está viendo. Se espera un momento: pausar y seguir no tiene que enseñar nada.
     val pauseInfo by pause.info.collectAsStateWithLifecycle()
     val pauseInfoEnabled by pause.enabled.collectAsStateWithLifecycle()
-    val openPerson by pause.person.collectAsStateWithLifecycle()
-    val listed by pause.listed.collectAsStateWithLifecycle()
     var pausedLong by remember { mutableStateOf(false) }
-    var castIndex by remember { mutableStateOf<Int?>(null) }
     // Recién llegado de otra tele, hasta que se le da a seguir.
     var played by remember { mutableStateOf(false) }
     if (playback.isPlaying && !played) played = true
@@ -244,7 +241,6 @@ fun PlayerScreen(
         delay(PAUSE_INFO_DELAY_MS)
         pausedLong = true
     }
-    LaunchedEffect(pauseInfoVisible) { if (!pauseInfoVisible) castIndex = null }
     // De antemano, para que al pausar esté ya y para saber si hay escena poscréditos.
     LaunchedEffect(Unit) {
         delay(PAUSE_INFO_PRELOAD_MS)
@@ -424,22 +420,6 @@ fun PlayerScreen(
                 else -> Unit
             }
         }
-        // En pausa, ▲ sube al reparto y ◀ ▶ lo recorren.
-        val cast = pauseInfo?.cast.orEmpty().takeIf { pauseInfoVisible }.orEmpty()
-        val face = castIndex
-        if (face != null && face in cast.indices) {
-            when (event.key) {
-                Key.DirectionLeft -> { castIndex = (face - 1).coerceAtLeast(0); return true }
-                Key.DirectionRight -> { castIndex = (face + 1).coerceAtMost(cast.lastIndex); return true }
-                Key.DirectionUp -> return true
-                Key.DirectionDown -> { castIndex = null; return true }
-                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { pause.openPerson(cast[face]); return true }
-                else -> Unit
-            }
-        } else if (event.key == Key.DirectionUp && cast.isNotEmpty()) {
-            castIndex = 0
-            return true
-        }
         return when (event.key) {
             Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.MediaPlayPause, Key.Spacebar -> {
                 if (p.isPlaying) p.pause() else p.play()
@@ -489,7 +469,6 @@ fun PlayerScreen(
                 if (resumeAfterScrub) player?.play()
                 showControls()
             }
-            .onBackKey(enabled = castIndex != null) { castIndex = null }
             .onBackKey(enabled = tracksOpen) { tracksOpen = false }
             .onBackKey(enabled = syncOpen) { syncOpen = false }
             .onBackKey(enabled = nextUp is NextUpUiState.Showing && !tracksOpen && !syncOpen && scrubMs == null) {
@@ -605,10 +584,8 @@ fun PlayerScreen(
                     thumbnailsEnabled = thumbnailsEnabled,
                     chapters = chapters,
                     speed = playbackSpeed,
-                    onCast = castIndex != null,
-                    hasCast = pauseInfoVisible && !pauseInfo?.cast.isNullOrEmpty(),
                     pauseInfo = pauseInfo.takeIf { pauseInfoVisible }?.let { shown ->
-                        { PauseInfo(pause.title, pause.chapter, shown, castIndex, arrivedFrom) }
+                        { PauseInfo(pause.title, pause.chapter, shown, arrivedFrom) }
                     },
                 )
             }
@@ -669,10 +646,6 @@ fun PlayerScreen(
                 onClose = { handoffOpen = false },
                 onDone = onBack,
             )
-        }
-
-        openPerson?.let { person ->
-            PersonPanel(person, listed, onToggleList = pause::toggleMyList, onClose = pause::closePerson)
         }
 
         if (tracksOpen && state == PlayerUiState.Playing) {
@@ -866,8 +839,6 @@ private fun ControlsOverlay(
     thumbnailsEnabled: Boolean,
     chapters: List<com.shieldstream.tv.media.mkv.MediaChapter>,
     speed: Float,
-    hasCast: Boolean = false,
-    onCast: Boolean = false,
     /** En pausa: qué se está viendo y el reparto, encima de la barra y en lugar del título de arriba. */
     pauseInfo: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? = null,
 ) {
@@ -944,8 +915,6 @@ private fun ControlsOverlay(
                 Text(
                     text = when {
                         scrubMs != null -> localizedStringResource(StringsR.string.player_ok_jump_here_back_return)
-                        onCast -> localizedStringResource(StringsR.string.pause_hint_cast)
-                        hasCast -> localizedStringResource(StringsR.string.pause_hint)
                         thumbnailsEnabled -> localizedStringResource(StringsR.string.player_ok_pause_seek_audio_subtitles)
                         else -> localizedStringResource(StringsR.string.player_ok_pause_10_s_audio_subtitles)
                     },

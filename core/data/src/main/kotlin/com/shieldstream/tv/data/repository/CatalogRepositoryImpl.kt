@@ -490,29 +490,22 @@ class CatalogRepositoryImpl @Inject constructor(
     override suspend fun playbackInfo(type: MediaType, id: String, season: Int?, episode: Int?): PlaybackInfo? = coroutineScope {
         val tmdbId = id.toIntOrNull() ?: return@coroutineScope null
         if (type == MediaType.MOVIE) {
-            val d = tmdb.movieDetails(tmdbId, key, append = "images,translations,credits,keywords")
+            val d = tmdb.movieDetails(tmdbId, key, append = "images,translations,keywords")
             return@coroutineScope PlaybackInfo(
                 logoUrl = pickLogo(d.images),
                 overview = d.overview.ifBlank { fallbackOverview(d.translations, Lang.current.code).orEmpty() },
-                cast = d.credits?.cast.orEmpty().toPeople(),
                 creditScene = d.creditScene(),
             )
         }
         val chapter = async {
             if (season == null || episode == null) null else runCatching { tmdb.tvEpisode(tmdbId, season, episode, key) }.getOrNull()
         }
-        val show = tmdb.tvDetails(tmdbId, key, append = "images,translations,aggregate_credits")
-        val credits = chapter.await()?.credits
+        val show = tmdb.tvDetails(tmdbId, key, append = "images,translations")
         PlaybackInfo(
             logoUrl = pickLogo(show.images),
             overview = chapter.await()?.overview.orEmpty()
                 .ifBlank { show.overview }
                 .ifBlank { fallbackOverview(show.translations, Lang.current.code).orEmpty() },
-            // Los invitados llevan su propio orden, que sigue al de los fijos.
-            cast = (credits?.cast.orEmpty().toPeople() + credits?.guest_stars.orEmpty().toPeople())
-                .distinctBy { it.id }
-                .ifEmpty { show.aggregate_credits?.cast.orEmpty().toPeople() }
-                .take(MAX_CAST),
         )
     }
 
