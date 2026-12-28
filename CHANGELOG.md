@@ -1,6 +1,6 @@
 # Changelog
 
-## [Sin publicar]
+## [1.0.11] - Bambi
 
 - **Inicio nuevo, en una sola página:** la portada, las filas y las categorías van seguidas, y el menú de arriba se queda
   siempre a la vista. El perfil pasa a la izquierda.
@@ -29,7 +29,7 @@
 - **Miniaturas al buscar, preparadas de antemano:** se van haciendo mientras ves el vídeo y se guardan, así que casi
   siempre están ya al mover la barra. Las que faltan salen en alrededor de un segundo, también en un 4K de 80 GB: ahora se
   descarga solo ese fotograma y no la película que lleva detrás.
-- **¿Qué vemos?**, el primer botón de las categorías de Inicio: dices qué apetece, cuánto rato hay y quién está, y salen
+- **¿Qué vemos?**, el primer botón de las categorías de Inicio: eliges qué apetece, cuánto rato hay y quién está, y salen
   ideas que aún no has visto, con lo de Mi lista delante. «Otras ideas» trae más y, dejando pulsado OK, empieza ya.
 - **Sinopsis al pausar:** salen el logo y de qué va lo que estás viendo. Se quita en Ajustes.
 - **Escena en los créditos:** la ficha dice si una película la tiene y, al llegar a los créditos, avisa de que te quedes.
