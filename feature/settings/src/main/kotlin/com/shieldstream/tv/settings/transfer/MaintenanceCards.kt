@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,11 +24,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.shieldstream.tv.settings.FocusCard
+import com.shieldstream.tv.settings.OpenSetting
 import com.shieldstream.tv.settings.SettingsMuted
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
-import com.shieldstream.tv.ui.component.BottomActionDialog
+import com.shieldstream.tv.ui.component.SidePanel
 import com.shieldstream.tv.ui.component.TvButton
 import com.shieldstream.tv.ui.component.requestFocusWithRetry
 import com.shieldstream.tv.ui.component.restartApp
@@ -39,45 +38,29 @@ private fun megabytes(bytes: Long): String = "%.1f MB".format(java.util.Locale.U
 
 /** Vacía cachés: imágenes, subtítulos, Inicio guardado y actualizaciones descargadas. No toca ajustes ni progreso. */
 @Composable
-internal fun ClearCacheCard(viewModel: MaintenanceViewModel = hiltViewModel()) {
+internal fun ClearCacheSetting(viewModel: MaintenanceViewModel = hiltViewModel()) {
     val size by viewModel.cacheBytes.collectAsStateWithLifecycle()
     val freed by viewModel.freedBytes.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refreshCacheSize() }
-    FocusCard(onClick = viewModel::clearCache) { _ ->
-        Column {
-            Text(
-                localizedStringResource(StringsR.string.settings_clear_cache),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-            )
-            Text(
-                freed?.let { localizedStringResource(StringsR.string.settings_clear_cache_done, megabytes(it)) }
-                    ?: size?.let { localizedStringResource(StringsR.string.settings_clear_cache_summary, megabytes(it)) }
-                    ?: localizedStringResource(StringsR.string.settings_clear_cache_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = SettingsMuted,
-            )
-        }
-    }
+    OpenSetting(
+        title = localizedStringResource(StringsR.string.settings_clear_cache),
+        help = freed?.let { localizedStringResource(StringsR.string.settings_clear_cache_done, megabytes(it)) }
+            ?: size?.let { localizedStringResource(StringsR.string.settings_clear_cache_summary, megabytes(it)) }
+            ?: localizedStringResource(StringsR.string.settings_clear_cache_hint),
+        value = size?.let { megabytes(it) },
+        onClick = viewModel::clearCache,
+        chevron = false,
+    )
 }
 
 /** Entrada al traspaso de configuración entre teles. */
 @Composable
-internal fun DeviceTransferCard(viewModel: MaintenanceViewModel = hiltViewModel()) {
-    FocusCard(onClick = viewModel::openTransfer) { _ ->
-        Column {
-            Text(
-                localizedStringResource(StringsR.string.settings_transfer),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-            )
-            Text(
-                localizedStringResource(StringsR.string.settings_transfer_summary),
-                style = MaterialTheme.typography.bodyMedium,
-                color = SettingsMuted,
-            )
-        }
-    }
+internal fun DeviceTransferSetting(viewModel: MaintenanceViewModel = hiltViewModel()) {
+    OpenSetting(
+        title = localizedStringResource(StringsR.string.settings_transfer),
+        help = localizedStringResource(StringsR.string.settings_transfer_summary),
+        onClick = viewModel::openTransfer,
+    )
     TransferDialog(viewModel)
 }
 
@@ -88,13 +71,13 @@ private fun TransferDialog(viewModel: MaintenanceViewModel) {
     val context = LocalContext.current
     val first = remember { FocusRequester() }
     LaunchedEffect(state::class) { first.requestFocusWithRetry() }
-    BottomActionDialog(title = localizedStringResource(StringsR.string.settings_transfer), onDismiss = viewModel::closeTransfer) {
-        Column(Modifier.padding(horizontal = 48.dp).widthIn(max = 900.dp)) {
+    SidePanel(title = localizedStringResource(StringsR.string.settings_transfer), onClose = viewModel::closeTransfer) {
+        Column {
             when (val s = state) {
                 TransferUiState.Closed -> Unit
                 TransferUiState.Choose -> {
                     Hint(localizedStringResource(StringsR.string.settings_transfer_choose))
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         TvButton(localizedStringResource(StringsR.string.settings_transfer_send), viewModel::send, Modifier.focusRequester(first))
                         TvButton(localizedStringResource(StringsR.string.settings_transfer_receive), viewModel::searchPeers)
                     }
@@ -119,7 +102,7 @@ private fun TransferDialog(viewModel: MaintenanceViewModel) {
                         if (s.peers.isEmpty()) localizedStringResource(StringsR.string.settings_transfer_searching)
                         else localizedStringResource(StringsR.string.settings_transfer_pick_device),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         s.peers.forEachIndexed { i, peer ->
                             TvButton(peer.name, { viewModel.pickPeer(peer) }, if (i == 0) Modifier.focusRequester(first) else Modifier)
                         }

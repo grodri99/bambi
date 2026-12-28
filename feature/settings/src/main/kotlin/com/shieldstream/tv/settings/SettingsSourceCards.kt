@@ -1,133 +1,77 @@
 package com.shieldstream.tv.settings
 
-import com.shieldstream.tv.ui.theme.cardOutline
-import com.shieldstream.tv.strings.R as StringsR
-import com.shieldstream.tv.strings.localizedStringResource
-import com.shieldstream.tv.strings.sectionResource
-import com.shieldstream.tv.domain.SourceProvider
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import com.shieldstream.tv.ui.component.tvClickable
+import com.shieldstream.tv.domain.SourceProvider
+import com.shieldstream.tv.model.Quality
+import com.shieldstream.tv.strings.localizedStringResource
+import com.shieldstream.tv.strings.sectionResource
+import com.shieldstream.tv.ui.component.Choice
+import com.shieldstream.tv.ui.component.MultiChoicePanel
+import com.shieldstream.tv.strings.R as StringsR
 
-// Ajustes → fuentes: buscadores activos, exclusiones y fuentes rotas.
+// Ajustes → Fuentes: buscadores activos, filtros y fuentes rotas.
 
 @Composable
-internal fun BrokenSourcesCard(count: Int, onRestore: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(if (focused) CardFocused else CardColor, CardShape)
-            .cardOutline(focused, CardShape)
-            .onFocusChanged { focused = it.isFocused }
-            .tvClickable(onClick = onRestore)
-            .padding(horizontal = 24.dp, vertical = 18.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                localizedStringResource(StringsR.string.settings_broken_sources, count),
-                color = Color.White,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            )
-            Text(
-                localizedStringResource(StringsR.string.settings_broken_sources_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = SettingsMuted,
-            )
-        }
-        Text(localizedStringResource(StringsR.string.settings_restore), color = SettingsMuted, style = MaterialTheme.typography.titleMedium)
+internal fun BrokenSourcesSetting(count: Int, onRestore: () -> Unit) = OpenSetting(
+    title = localizedStringResource(StringsR.string.settings_broken_sources, count),
+    help = localizedStringResource(StringsR.string.settings_broken_sources_hint),
+    value = localizedStringResource(StringsR.string.settings_restore),
+    onClick = onRestore,
+    chevron = false,
+)
+
+@Composable
+internal fun qualityLabel(quality: Quality): String = if (quality == Quality.UNKNOWN) {
+    localizedStringResource(StringsR.string.settings_unknown_quality)
+} else {
+    quality.label
+}
+
+/** Un filtro de fuentes (calidad, imagen o sonido): se abre y se enciende o apaga cada tipo. */
+@Composable
+internal fun <T> SourceFilterSetting(
+    title: String,
+    help: String,
+    values: List<T>,
+    label: @Composable (T) -> String,
+    excluded: Set<T>,
+    onToggle: (T) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val shown = values.count { it !in excluded }
+    OpenSetting(
+        title = title,
+        help = help,
+        value = when (shown) {
+            values.size -> localizedStringResource(StringsR.string.settings_filter_all)
+            0 -> localizedStringResource(StringsR.string.settings_filter_none)
+            else -> localizedStringResource(StringsR.string.settings_filter_some, shown, values.size)
+        },
+        onClick = { open = true },
+    )
+    if (open) {
+        MultiChoicePanel(
+            title = title,
+            summary = help,
+            choices = values.map { Choice(label(it)) },
+            checked = { values[it] !in excluded },
+            onToggle = { onToggle(values[it]) },
+            onClose = { open = false },
+        )
     }
 }
 
 @Composable
-internal fun acceptedSummary(acceptedLabels: List<String>, acceptsAll: Boolean): String = when {
-    acceptedLabels.isEmpty() -> localizedStringResource(StringsR.string.settings_accepts_none)
-    acceptsAll -> localizedStringResource(StringsR.string.settings_accepts_all)
-    else -> localizedStringResource(StringsR.string.settings_accepts_values, acceptedLabels.joinToString(" · "))
-}
-
-@Composable
-internal fun SourceExclusionGroupCard(title: String, summary: String, expanded: Boolean, onClick: () -> Unit) {
-    FocusCard(onClick = onClick) { focused ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
-                )
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SettingsMuted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(24.dp))
-            Text(
-                text = if (expanded) "▾" else "▸",
-                style = MaterialTheme.typography.headlineSmall,
-                color = if (focused) Color.White else SettingsMuted,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun SourceExclusionCard(label: String, excluded: Boolean, onClick: () -> Unit) {
-    FocusCard(onClick = onClick) { _ ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(24.dp))
-            SegmentOption(
-                localizedStringResource(
-                    if (excluded) StringsR.string.settings_excluded else StringsR.string.settings_shown,
-                ),
-                selected = excluded,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun ProviderCard(provider: SourceProvider, enabled: Boolean, onClick: () -> Unit) {
-    FocusCard(onClick = onClick) { _ ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(localizedStringResource(provider.sectionResource), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = Color.White)
-                Text(providerNote(provider), style = MaterialTheme.typography.bodyMedium, color = SettingsMuted)
-            }
-            Spacer(Modifier.width(24.dp))
-            SegmentOption(if (enabled) localizedStringResource(StringsR.string.settings_on_5f22c1) else localizedStringResource(StringsR.string.settings_off_25e189), selected = enabled)
-        }
-    }
-}
+internal fun ProviderSetting(provider: SourceProvider, enabled: Boolean, onToggle: () -> Unit) = SwitchSetting(
+    title = localizedStringResource(provider.sectionResource),
+    help = providerNote(provider),
+    checked = enabled,
+    onChange = { onToggle() },
+)
 
 @Composable
 private fun providerNote(p: SourceProvider): String = when (p) {

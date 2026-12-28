@@ -158,7 +158,7 @@ fun SetupScreen(
                     onNext = viewModel::next,
                     onTyping = viewModel::clearError,
                     onAllDebridConnected = viewModel::completeAllDebridConnect,
-                    selector = { modifier -> DebridSelectorCard(active = s.debrid, onChange = viewModel::setDebrid, modifier = modifier) },
+                    selector = { modifier -> DebridSetting(active = s.debrid, onChange = viewModel::setDebrid, modifier = modifier) },
                 )
                 SetupStep.SUBDL -> KeyStep(
                     state = s,

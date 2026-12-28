@@ -137,6 +137,7 @@ object LineIcons {
     val Delete = line("line_delete", "M4,7H20M9,7V4H15V7M6,7L7,21H17L18,7M10,11V17M14,11V17")
     val Download = line("line_download", "M12,4V15M7,10L12,15L17,10M5,20H19")
     val Exit = line("line_exit", "M10,5H5V19H10M14,8L18,12L14,16M18,12H9")
+    val ChevronRight = line("line_chevron_right", "M9,5.5L15.5,12L9,18.5")
     val Bookmark = line("line_bookmark", "M7,4H17a1,1 0,0 1,1,1V20L12,16L6,20V5a1,1 0,0 1,1,-1Z")
     val Settings = line(
         "line_settings",

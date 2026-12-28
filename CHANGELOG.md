@@ -20,6 +20,11 @@
 - **Saga, «Más como esto» y la filmografía de cada actor**, también con carátulas horizontales y su logo.
 - **Ficha, capítulos:** la fila empieza en el que toca y, al pasar por ella, «Reproducir» ya no cambia al primero.
 - **Series populares** ya no trae telediarios, programas de entrevistas ni culebrones de otros países.
+- **Ajustes nuevos:** las secciones a la izquierda y sus opciones a la derecha, con interruptores y la explicación de la
+  que está enfocada debajo. Las que tienen varias respuestas abren un panel lateral con todas a la vista.
+- **Fuentes nuevas, a pantalla completa:** a la izquierda, todas o las de cada buscador con cuántas trae; a la derecha,
+  la calidad en grande, idiomas, imagen y sonido, y lo que ocupa cada una. El castellano se lee siempre el primero y el
+  foco no se mueve de sitio mientras van llegando más.
 - **Más rápida:** la ficha sale al momento con lo que ya se sabe del título y se completa sola, las pantallas cambian sin
   el fundido largo de antes y la app arranca antes y ocupa casi la mitad.
 

@@ -39,6 +39,7 @@ class DetailsOverlayTest {
         assertEquals("EN", compactLanguages(listOf("EN")))
         assertEquals("EN/ES/FR", compactLanguages(listOf("EN", "ES", "FR")))
         assertEquals("EN/RU/IT +4", compactLanguages(listOf("EN", "RU", "IT", "LAT", "FR", "DE", "HI")))
+        assertEquals("ES/LAT/EN +2", compactLanguages(listOf("EN", "RU", "LAT", "FR", "ES"), spanishFirst = true))
     }
 
     @Test
