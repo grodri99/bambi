@@ -164,7 +164,7 @@ fun TopBar(
             Image(
                 painter = painterResource(R.drawable.bambi_wordmark),
                 contentDescription = "Bambi",
-                                modifier = Modifier.padding(start = 6.dp).height(17.dp),
+                modifier = Modifier.padding(start = 6.dp).height(17.dp),
             )
         }
     }

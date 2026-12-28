@@ -1,5 +1,6 @@
 package com.shieldstream.tv.settings
 
+import com.shieldstream.tv.ui.component.SmoothImage
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppShapes
 import androidx.compose.ui.platform.LocalContext
@@ -222,7 +223,7 @@ private fun debridSteps(debrid: DebridService): List<String> = when (debrid) {
 @Composable
 private fun SetupHeader(step: SetupStep) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Image(painterResource(R.drawable.bambi_logo), contentDescription = null, modifier = Modifier.size(36.dp))
+        SmoothImage(R.drawable.bambi_logo, contentDescription = null, size = 36.dp)
         Spacer(Modifier.width(10.dp))
         Image(painterResource(R.drawable.bambi_wordmark), contentDescription = "Bambi", modifier = Modifier.height(20.dp))
         Spacer(Modifier.weight(1f))
