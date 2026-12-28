@@ -19,7 +19,6 @@
     <string name="details_episodes">Episodios</string>
     <string name="details_loading_episodes">Cargando episodios…</string>
     <string name="details_searching">Buscando…</string>
-    <string name="details_choose_a_source">Elegir fuente</string>
     <string name="details_pick_an_episode_first">Elige un episodio primero</string>
     <string name="details_no_sources">No hay fuentes</string>
     <string name="details_none_in_spanish">Ninguna en español</string>
@@ -101,4 +100,5 @@
     <string name="details_sources_all">Todas</string>
     <string name="details_apply_filters">Aplicar filtros</string>
     <string name="details_source_no_details">Sin detalles en el nombre</string>
+    <string name="details_source_no_language">Idioma sin indicar</string>
 </resources>

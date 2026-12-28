@@ -19,7 +19,6 @@
     <string name="details_episodes">Episodes</string>
     <string name="details_loading_episodes">Loading episodes…</string>
     <string name="details_searching">Searching…</string>
-    <string name="details_choose_a_source">Choose a source</string>
     <string name="details_pick_an_episode_first">Pick an episode first</string>
     <string name="details_no_sources">No sources</string>
     <string name="details_none_in_spanish">None in Spanish</string>
@@ -101,4 +100,5 @@
     <string name="details_sources_all">All</string>
     <string name="details_apply_filters">Apply filters</string>
     <string name="details_source_no_details">No details in its name</string>
+    <string name="details_source_no_language">Language not stated</string>
 </resources>

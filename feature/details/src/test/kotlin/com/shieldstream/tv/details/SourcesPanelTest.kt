@@ -156,6 +156,18 @@ class SourcesPanelTest {
     }
 
     @Test
+    fun `up and down stop at the ends of the list`() {
+        sources = SourcesState.Ready(listOf(source("a"), source("b")))
+        show()
+        press(Key.DirectionUp)
+        assertFocused("File a")
+        repeat(3) { press(Key.DirectionDown) }
+        assertFocused("File b")
+        press(Key.DirectionCenter)
+        assertEquals(listOf("b"), picked)
+    }
+
+    @Test
     fun `each finder shows its own and left returns to its entry`() {
         sources = SourcesState.Ready(listOf(source("a"), source("n", "Peerflix")))
         show()
@@ -171,7 +183,7 @@ class SourcesPanelTest {
     }
 
     @Test
-    fun `discarding a source leaves the focus on the first one left`() {
+    fun `discarding a source leaves the focus on the one that takes its place`() {
         sources = SourcesState.Ready(listOf(source("a"), source("b"), source("c")))
         show()
         press(Key.DirectionDown)
@@ -179,6 +191,6 @@ class SourcesPanelTest {
         settle()
         composeRule.onNodeWithText("Mark source as broken").performSemanticsAction(SemanticsActions.OnClick)
         settle()
-        assertFocused("File a")
+        assertFocused("File c")
     }
 }

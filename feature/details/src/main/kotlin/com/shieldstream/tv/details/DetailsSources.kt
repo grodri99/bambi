@@ -1,27 +1,20 @@
 package com.shieldstream.tv.details
 
 import com.shieldstream.tv.model.AppLanguage
-import com.shieldstream.tv.model.HdrType
 import com.shieldstream.tv.model.Lang
-import com.shieldstream.tv.ui.component.FocusRow
 import com.shieldstream.tv.ui.component.ProvideMinimalScroll
-import com.shieldstream.tv.ui.component.SideMenuItem
 import com.shieldstream.tv.ui.component.TvSwitch
-import com.shieldstream.tv.ui.component.fadeEdges
-import com.shieldstream.tv.ui.component.throttleVerticalRepeat
-import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.domain.SourceProvider
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,7 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,18 +39,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -205,32 +201,23 @@ internal fun SourcesPanel(
     }
 
     val menu = remember { HashMap<String, FocusRequester>() }
-    val rows = remember(section.key) { HashMap<String, FocusRequester>() }
-    var lastRow by remember(section.key) { mutableStateOf<String?>(null) }
+    val cardFocus = remember { FocusRequester() }
     var brokenCandidate by remember { mutableStateOf<StreamSource?>(null) }
+    // En «Todas» manda el torrent, no quién lo encontró: si llega de otro buscador, es la misma.
+    val keys = remember(shown) { if (section.key == ALL_SOURCES) shown.map { it.torrentKey } else shown.map { it.id } }
 
-    // En «Todas» manda el torrent, no quién lo encontró: si llega de otro buscador, la fila (y su foco) es la misma.
-    fun keyOf(source: StreamSource): String = if (section.key == ALL_SOURCES) source.torrentKey else source.id
+    fun focusCard(): Boolean = runCatching { cardFocus.requestFocus() }.getOrDefault(false)
 
-    fun focusRows(): Boolean = listOf(lastRow, shown.firstOrNull()?.let(::keyOf)).any { id ->
-        id != null && rows[id]?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true
-    }
     // Las fuentes van llegando y se reordenan: hasta que se toca el mando, el foco sigue en la primera. Mientras no hay
     // ninguna espera en el menú: sin foco, Atrás salía de la ficha.
-    val listState = key(section.key) { rememberLazyListState() }
     var touched by remember { mutableStateOf(false) }
-    val first = shown.firstOrNull()?.let(::keyOf)
-    LaunchedEffect(first, touched) {
+    val hasSources = shown.isNotEmpty()
+    LaunchedEffect(hasSources) {
         if (touched) return@LaunchedEffect
-        if (first == null) {
-            // El menú se compone después de este efecto: su sitio se apunta ya.
-            menu.getOrPut(section.key) { FocusRequester() }.requestFocusWithRetry()
-            return@LaunchedEffect
-        }
-        listState.scrollToItem(0)
-        rows.getOrPut(first) { FocusRequester() }.requestFocusWithRetry()
+        // El menú se compone después de este efecto: su sitio se apunta ya.
+        (if (hasSources) cardFocus else menu.getOrPut(section.key) { FocusRequester() }).requestFocusWithRetry()
     }
-    // Al cerrar el menú de «fuente rota» se quedaba sin foco: vuelve a su fila o, si se ha descartado, a la primera.
+    // Al cerrar el menú de «fuente rota» se quedaba sin foco: vuelve a la lista o, si era la última, al menú.
     var menuOpened by remember { mutableStateOf(false) }
     LaunchedEffect(brokenCandidate) {
         if (brokenCandidate != null) {
@@ -238,15 +225,14 @@ internal fun SourcesPanel(
         } else if (menuOpened) {
             menuOpened = false
             withFrameNanos { }
-            if (!focusRows()) menu[section.key]?.requestFocusWithRetry()
+            if (!focusCard()) menu[section.key]?.requestFocusWithRetry()
         }
     }
 
-    // De la ficha solo se intuye la imagen, a la derecha: sus textos se leerían por debajo del menú.
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.horizontalGradient(0f to AppColors.Canvas, 0.5f to AppColors.Canvas, 1f to AppColors.Canvas.copy(alpha = 0.84f)))
+            .background(AppColors.Canvas)
             .onPreviewKeyEvent {
                 if (it.type == KeyEventType.KeyDown) touched = true
                 false
@@ -254,18 +240,28 @@ internal fun SourcesPanel(
     ) {
         Row(Modifier.fillMaxSize().padding(start = DetailsMargin, end = DetailsMargin, top = 36.dp)) {
             Column(Modifier.width(SourcesMenuWidth).fillMaxHeight()) {
-                Column(Modifier.padding(start = 16.dp, bottom = 16.dp)) {
+                Column(Modifier.padding(start = 16.dp, bottom = 18.dp)) {
+                    if (forDownload) {
+                        Text(
+                            localizedStringResource(StringsR.string.downloads_choose_source),
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                    }
                     Text(
                         state.details.item.title,
                         color = Color.White,
-                        fontSize = 22.sp,
-                        lineHeight = 27.sp,
+                        fontSize = 26.sp,
+                        lineHeight = 31.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     state.selectedEpisode?.takeIf { state.isSeries }?.let {
-                        Spacer(Modifier.height(3.dp))
+                        Spacer(Modifier.height(4.dp))
                         Text(
                             "${it.localizedCode()} · ${it.title}",
                             color = Grey,
@@ -278,8 +274,7 @@ internal fun SourcesPanel(
                 }
                 ProvideMinimalScroll(margin = 20.dp) {
                     LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        contentPadding = PaddingValues(bottom = 28.dp),
+                        contentPadding = PaddingValues(bottom = 12.dp),
                         modifier = Modifier
                             .weight(1f)
                             .focusProperties {
@@ -290,28 +285,30 @@ internal fun SourcesPanel(
                             .focusGroup(),
                     ) {
                         items(sections, key = { it.key }) { entry ->
-                            SideMenuItem(
-                                text = entry.name,
-                                selected = entry.key == section.key,
-                                dimmed = entry.sources.isEmpty() && entry.key != ALL_SOURCES,
-                                note = when {
+                            FinderItem(
+                                name = entry.name,
+                                count = when {
                                     entry.sources.isNotEmpty() -> entry.sources.size.toString()
                                     entry.note == null -> null
                                     // «Buscando…» o el motivo, entero, se lee a la derecha.
                                     entry.name in pending -> "…"
                                     else -> "0"
                                 },
+                                selected = entry.key == section.key,
+                                dimmed = entry.sources.isEmpty() && entry.key != ALL_SOURCES,
                                 onFocus = { current = entry.key },
-                                onClick = { focusRows() },
+                                onClick = { focusCard() },
                                 modifier = Modifier.focusRequester(menu.getOrPut(entry.key) { FocusRequester() }),
                             )
+                        }
+                        item(key = "line") {
+                            Box(Modifier.padding(top = 12.dp, bottom = 8.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.14f)))
                         }
                         item(key = "spanish") {
                             SourcesSwitch(
                                 text = localizedStringResource(StringsR.string.details_spanish_only),
                                 checked = state.spanishOnly,
                                 onClick = onToggleSpanishOnly,
-                                modifier = Modifier.padding(top = 14.dp),
                             )
                         }
                         if (!state.sourceExclusions.isEmpty) {
@@ -323,81 +320,19 @@ internal fun SourcesPanel(
                                 )
                             }
                         }
-                    }
-                }
-            }
-            Spacer(Modifier.width(36.dp))
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(start = 14.dp, bottom = 16.dp)) {
-                    Text(
-                        text = if (section.key != ALL_SOURCES) {
-                            section.name
-                        } else {
-                            localizedStringResource(if (forDownload) StringsR.string.downloads_choose_source else StringsR.string.details_choose_a_source)
-                        },
-                        color = Color.White,
-                        fontSize = 22.sp,
-                        lineHeight = 27.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    // Cuántas hay ya lo dice el menú; aquí, solo si los filtros esconden alguna.
-                    val total = remember(allSources) { allSources.unique().size }
-                    if (section.key == ALL_SOURCES && shown.size < total) {
-                        Spacer(Modifier.width(14.dp))
-                        Text(
-                            localizedStringResource(StringsR.string.details_sources_filtered_count, shown.size, total),
-                            color = Grey,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            modifier = Modifier.padding(bottom = 2.dp),
-                        )
-                    }
-                }
-                if (shown.isEmpty()) {
-                    Text(
-                        emptyMessage(state, section, allSources, showAll, forDownload),
-                        color = Grey,
-                        fontSize = 16.sp,
-                        lineHeight = 22.sp,
-                        modifier = Modifier.weight(1f).padding(start = 14.dp, top = 4.dp),
-                    )
-                } else {
-                    key(section.key) {
-                        ProvideMinimalScroll(margin = 30.dp) {
-                            LazyColumn(
-                                state = listState,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                contentPadding = PaddingValues(bottom = 20.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fadeEdges(listState)
-                                    .throttleVerticalRepeat()
-                                    .focusProperties {
-                                        onEnter = { if (requestedFocusDirection == FocusDirection.Right) focusRows() }
-                                    }
-                                    .focusGroup(),
-                            ) {
-                                items(shown, key = ::keyOf) { source ->
-                                    SourceRow(
-                                        source = source,
-                                        spanishFirst = state.spanishFirst || Lang.current == AppLanguage.ES,
-                                        blocked = isBlocked(source),
-                                        recommended = when {
-                                            source.id != pick?.id || section.key != ALL_SOURCES -> null
-                                            forDownload -> localizedStringResource(StringsR.string.downloads_recommended)
-                                            else -> localizedStringResource(StringsR.string.details_plays_on_play)
-                                        },
-                                        // En «Todas» se dice de qué buscador viene cada una.
-                                        from = source.provider.takeIf { section.key == ALL_SOURCES },
-                                        onClick = { onPick(source) },
-                                        onLongClick = { brokenCandidate = source },
-                                        onFocus = { lastRow = keyOf(source) },
-                                        modifier = Modifier.focusRequester(rows.getOrPut(keyOf(source)) { FocusRequester() }),
-                                    )
-                                }
+                        // Cuántas hay ya lo dice el menú; esto, solo si los filtros esconden alguna.
+                        if (sources.size < allSources.size) {
+                            item(key = "count") {
+                                Text(
+                                    localizedStringResource(
+                                        StringsR.string.details_sources_filtered_count,
+                                        sections.first().sources.size,
+                                        remember(allSources) { allSources.unique().size },
+                                    ),
+                                    color = Grey,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(start = 16.dp, top = 4.dp),
+                                )
                             }
                         }
                     }
@@ -410,8 +345,43 @@ internal fun SourcesPanel(
                     },
                     color = Grey.copy(alpha = 0.8f),
                     fontSize = 13.sp,
-                    modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 22.dp),
+                    lineHeight = 17.sp,
+                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 24.dp),
                 )
+            }
+            Spacer(Modifier.width(40.dp))
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Right) focusCard() } }
+                    .focusGroup(),
+            ) {
+                if (hasSources) {
+                    key(section.key) {
+                        SourceList(
+                            sources = shown,
+                            keys = keys,
+                            pinned = touched,
+                            pickId = pick?.id,
+                            recommended = localizedStringResource(if (forDownload) StringsR.string.downloads_recommended else StringsR.string.details_plays_on_play),
+                            spanishFirst = state.spanishFirst || Lang.current == AppLanguage.ES,
+                            isBlocked = isBlocked,
+                            cardFocus = cardFocus,
+                            onPick = onPick,
+                            onMenu = { brokenCandidate = it },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                } else {
+                    Text(
+                        emptyMessage(state, section, allSources, showAll, forDownload),
+                        color = Grey,
+                        fontSize = 17.sp,
+                        lineHeight = 24.sp,
+                        modifier = Modifier.padding(start = 20.dp, top = 4.dp),
+                    )
+                }
             }
         }
     }
@@ -471,139 +441,94 @@ internal val StreamSource.cleanTitle: String
 private fun StreamSource.sameAs(other: StreamSource): Boolean =
     id == other.id || torrentKey == other.torrentKey
 
+/** Un buscador en el menú: el abierto lleva la barra de color; con el foco, además, el fondo gris de la lista. */
+@Composable
+private fun FinderItem(
+    name: String,
+    count: String?,
+    selected: Boolean,
+    dimmed: Boolean,
+    onFocus: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    MenuRow(selected = selected, onFocus = onFocus, onClick = onClick, modifier = modifier) { focused ->
+        val ink = when {
+            focused || selected -> Color.White
+            dimmed -> Color.White.copy(alpha = 0.38f)
+            else -> Color.White.copy(alpha = 0.7f)
+        }
+        Text(
+            name,
+            color = ink,
+            fontSize = 17.sp,
+            lineHeight = 22.sp,
+            fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (count != null) {
+            Spacer(Modifier.width(10.dp))
+            Text(count, color = ink.copy(alpha = ink.alpha * 0.7f), fontSize = 14.sp, maxLines = 1)
+        }
+    }
+}
+
 /** Interruptor del menú de la izquierda. */
 @Composable
-private fun SourcesSwitch(text: String, checked: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun SourcesSwitch(text: String, checked: Boolean, onClick: () -> Unit) {
+    MenuRow(selected = false, onFocus = {}, onClick = onClick) { focused ->
+        Text(
+            text,
+            color = Color.White.copy(alpha = if (focused) 1f else 0.7f),
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(10.dp))
+        TvSwitch(checked = checked, onLight = false)
+    }
+}
+
+@Composable
+private fun MenuRow(
+    selected: Boolean,
+    onFocus: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.(focused: Boolean) -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
+    val bar = AppColors.Accent
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .background(if (focused) Color.White else Color.Transparent, AppShapes.Button)
-            .onFocusChanged { focused = it.isFocused }
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color.White.copy(alpha = if (focused) 0.13f else 0f))
+            .drawBehind {
+                val width = 4.dp.toPx()
+                when {
+                    focused -> drawRect(bar, size = Size(width, size.height))
+                    selected -> {
+                        val height = 24.dp.toPx()
+                        drawRoundRect(bar, Offset(0f, (size.height - height) / 2), Size(width, height), CornerRadius(width / 2))
+                    }
+                }
+            }
+            .onFocusChanged {
+                val gained = it.isFocused && !focused
+                focused = it.isFocused
+                if (gained) onFocus()
+            }
             .tvClickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-    ) {
-        Text(
-            text,
-            color = if (focused) Color.Black else Color.White.copy(alpha = 0.68f),
-            fontSize = 15.sp,
-            lineHeight = 20.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(10.dp))
-        TvSwitch(checked = checked, onLight = focused)
-    }
+            .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+    ) { content(focused) }
 }
 
-/** Una fuente: calidad en grande, imagen, sonido e idiomas; debajo el nombre del archivo y a la derecha lo que ocupa. */
-@Composable
-private fun SourceRow(
-    source: StreamSource,
-    spanishFirst: Boolean,
-    blocked: Boolean,
-    recommended: String?,
-    from: String?,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onFocus: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    FocusRow(
-        onClick = onClick,
-        onLongClick = onLongClick,
-        onFocusChange = { if (it) onFocus() },
-        contentPadding = PaddingValues(start = 14.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
-        modifier = modifier,
-    ) { rowInk, focused ->
-        val ink = if (blocked) rowInk.copy(alpha = 0.45f) else rowInk
-        val muted = ink.copy(alpha = ink.alpha * 0.62f)
-        Text(
-            source.quality.label.removeSuffix("p").takeIf { it.any(Char::isDigit) } ?: "–",
-            color = ink,
-            fontSize = 21.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.width(58.dp),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            if (recommended != null) {
-                Text(
-                    recommended,
-                    color = if (focused) AppColors.AccentDark else AppColors.Accent,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-            }
-            Text(
-                text = sourceTraits(source, blocked, spanishFirst),
-                color = ink,
-                fontSize = 16.sp,
-                lineHeight = 21.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // Enfocada, el nombre completo se desplaza en vez de cortarse con «…».
-            Text(
-                text = listOfNotNull(from?.takeIf { it.isNotBlank() }, source.seeders?.takeIf { it > 0 }?.let { "$it seeds" }, source.cleanTitle).joinToString(" · "),
-                color = muted,
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
-                maxLines = 1,
-                overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
-                modifier = if (focused) {
-                    Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 700, repeatDelayMillis = 1500)
-                } else {
-                    Modifier
-                },
-            )
-        }
-        Spacer(Modifier.width(16.dp))
-        if (source.sizeBytes > 0) {
-            Text(
-                (if (source.seasonPack) "≈ " else "") + formatSize(source.sizeBytes),
-                color = muted,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-            )
-        }
-        Box(Modifier.width(30.dp), contentAlignment = Alignment.CenterEnd) {
-            if (source.isCached) {
-                Icon(
-                    AppIcons.Bolt,
-                    contentDescription = localizedStringResource(StringsR.string.details_in_your_real_debrid),
-                    tint = if (focused) CachedFocused else Green,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-    }
-}
-
-/** "Dolby Vision · Atmos · ES/EN", en el orden en que importa al elegir. */
-@Composable
-private fun sourceTraits(source: StreamSource, blocked: Boolean, spanishFirst: Boolean): String {
-    val blockedText = localizedStringResource(StringsR.string.details_blocked_by_real_debrid)
-    val unknown = localizedStringResource(StringsR.string.details_source_no_details)
-    return listOfNotNull(
-        blockedText.takeIf { blocked },
-        source.languages.takeIf { it.isNotEmpty() }?.let { compactLanguages(it, spanishFirst = spanishFirst) },
-        source.hdrType.takeIf { it != HdrType.SDR }?.label,
-        // El mejor sonido que anuncia: el orden de la lista va de más a menos.
-        source.audioCodecs.minByOrNull { it.ordinal }?.label,
-        source.videoCodec?.label,
-        "CPU".takeIf { source.softwareDecode },
-    ).joinToString(" · ").ifEmpty { unknown }
-}
-
-private fun formatSize(bytes: Long): String {
+internal fun formatSize(bytes: Long): String {
     val gb = bytes / (1024.0 * 1024.0 * 1024.0)
     return if (gb >= 1) String.format(Locale.US, "%.1f GB", gb) else String.format(Locale.US, "%.0f MB", gb * 1024)
 }
