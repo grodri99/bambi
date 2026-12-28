@@ -32,6 +32,9 @@
 - **Episodios:** al descartar o quitar una serie, el foco pasa a la de al lado y no al menú.
 - **Ficha:** «Reproducir» ya no ofrece un capítulo sin estrenar por haber pasado por encima.
 - **Sin conexión** se conservan los logos guardados aunque sean antiguos.
+- **Miniaturas al buscar en 4K:** la app se cerraba en la Shield por falta de memoria, con dos vídeos 4K abiertos a la vez.
+  Ahora la película, que está en pausa, presta su decodificador a las miniaturas y lo recupera al soltar la barra. Si aun
+  así no hay memoria, salen solo los minutos.
 - **Letras de Bambi e icono de perfil** más limpios en el menú de arriba: salían con los bordes dentados.
 - **Final de una fila corta:** ▶ en la última carátula se queda en ella; antes el foco saltaba al menú de arriba.
 - **Ajustes, al día con el diseño nuevo:** «Fondos en alta resolución» y la interfaz ligera también cuentan en las fichas;

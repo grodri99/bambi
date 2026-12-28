@@ -1,10 +1,14 @@
 package com.shieldstream.tv.player
 
+import androidx.media3.common.Format
+import androidx.media3.exoplayer.ExoPlayer
+import coil.imageLoader
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppShapes
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import androidx.annotation.OptIn
@@ -76,7 +80,13 @@ private const val CACHE_BYTES = 24 * 1024 * 1024
 private const val IDLE_RELEASE_MS = 30_000L
 
 @OptIn(UnstableApi::class)
-internal class SeekThumbnails(context: Context, uri: Uri, pqHdr: Boolean) {
+internal class SeekThumbnails(
+    context: Context,
+    uri: Uri,
+    pqHdr: Boolean,
+    /** De quien las abre: al volver a mover la barra siguen ahí las ya sacadas. */
+    private val cache: LruCache<Long, Bitmap>,
+) {
 
     private val extractor = ThumbFrameExtractor(
         context,
@@ -86,9 +96,6 @@ internal class SeekThumbnails(context: Context, uri: Uri, pqHdr: Boolean) {
             .build(),
     )
 
-    private val cache = object : LruCache<Long, Bitmap>(CACHE_BYTES) {
-        override fun sizeOf(key: Long, value: Bitmap): Int = value.byteCount
-    }
     private val failed = HashSet<Long>()
     private var consecutiveFailures = 0
     private var released = false
@@ -162,13 +169,16 @@ internal class SeekThumbnails(context: Context, uri: Uri, pqHdr: Boolean) {
         released = true
         scope.cancel()
         runCatching { extractor.release() }
-        cache.evictAll()
     }
 
-    private companion object {
-        const val TAG = "SeekThumbs"
-        const val FRAME_TIMEOUT_MS = 8_000L
-        const val MAX_FAILURES = 3
+    companion object {
+        private const val TAG = "SeekThumbs"
+        private const val FRAME_TIMEOUT_MS = 8_000L
+        private const val MAX_FAILURES = 3
+
+        fun newCache(): LruCache<Long, Bitmap> = object : LruCache<Long, Bitmap>(CACHE_BYTES) {
+            override fun sizeOf(key: Long, value: Bitmap): Int = value.byteCount
+        }
     }
 }
 
@@ -250,54 +260,127 @@ private fun canDecodeTwice(mimeType: String?): Boolean = mimeType == null || run
     HardwareWithoutDolbyVision.getDecoderInfos(mimeType, false, false).firstOrNull()?.let { it.maxSupportedInstances != 1 } ?: false
 }.getOrDefault(true)
 
-@Composable
-internal fun rememberSeekThumbnails(uri: Uri?, pqHdr: Boolean, mimeType: String?, active: Boolean): SeekThumbnails? {
-    val context = LocalContext.current
-    val guard = remember { ThumbnailGuard(context.applicationContext) }
-    var thumbs by remember(uri, pqHdr) { mutableStateOf<SeekThumbnails?>(null) }
+/** Lo que hay que saber del vídeo para sacarle miniaturas. */
+internal data class ThumbnailSource(val uri: Uri, val pqHdr: Boolean, val format: Format)
+
+/**
+ * Abre y cierra las miniaturas de la barra. Hasta 1080p siguen abiertas un rato por si se vuelve a mover; en 4K usan el
+ * decodificador de la película ([VideoDecoderLoan]) y se lo devuelven en cuanto se suelta la barra.
+ */
+@OptIn(UnstableApi::class)
+internal class SeekThumbnailsHost(
+    private val context: Context,
+    private val source: ThumbnailSource,
+    private val player: ExoPlayer,
+    private val view: () -> BambiPlayerView?,
+) {
+    var thumbs by mutableStateOf<SeekThumbnails?>(null)
+        private set
+
+    private val guard = ThumbnailGuard(context.applicationContext)
+    private val cache = SeekThumbnails.newCache()
+    private val borrows = VideoDecoderLoan.neededFor(source.format)
+    private var loan: VideoDecoderLoan? = null
+
+    /** Cambia al cerrar: lo que estuviera abriéndose se da por cancelado. */
+    private var session = 0
+
+    suspend fun open() {
+        if (thumbs != null) return
+        val current = ++session
+        // Un toque suelto y OK no necesita miniaturas: no se molesta a la película.
+        if (borrows) delay(BORROW_DELAY_MS)
+        if (current != session) return
+        // Lo que pesa (tabla de color, consulta de decodificadores), fuera de la interfaz.
+        val mimeType = source.format.sampleMimeType
+        val allowed = withContext(Dispatchers.IO) {
+            if (source.pqHdr) PqToSdr.lut
+            canDecodeTwice(mimeType)
+        }
+        if (current != session) return
+        if (!allowed) {
+            Log.i(TAG, "Un solo decodificador de $mimeType: sin miniaturas")
+            return
+        }
+        if (borrows) {
+            // Las carátulas de Inicio guardadas en memoria no se ven desde aquí y vuelven del disco.
+            context.imageLoader.memoryCache?.clear()
+            loan = VideoDecoderLoan(player, view())
+            loan?.take()
+            if (current != session) return
+        }
+        // Lo que deja libre la película tarda un poco en volver al sistema.
+        var fits = DecoderMemory.fits(context, source.format)
+        val giveUpAt = SystemClock.elapsedRealtime() + if (borrows) MEMORY_WAIT_MS else 0L
+        while (!fits && SystemClock.elapsedRealtime() < giveUpAt) {
+            delay(MEMORY_POLL_MS)
+            if (current != session) return
+            fits = DecoderMemory.fits(context, source.format)
+        }
+        if (!fits) {
+            close()
+            return
+        }
+        withContext(Dispatchers.IO) { guard.opening() }
+        if (current != session) {
+            guard.closed()
+            return
+        }
+        thumbs = runCatching { SeekThumbnails(context, source.uri, source.pqHdr, cache) }
+            .onFailure {
+                Log.w(TAG, "No se pudo crear el extractor: ${it.message}")
+                close()
+            }
+            .getOrNull()
+    }
+
+    /** Se ha soltado la barra. Hay que llamarlo antes de seguir con la película, que necesita su decodificador. */
+    fun scrubEnded() {
+        if (borrows) close()
+    }
+
+    suspend fun closeWhenIdle() {
+        if (!borrows) delay(IDLE_RELEASE_MS)
+        close()
+    }
+
     fun close() {
-        val open = thumbs ?: return
+        session++
+        thumbs?.release()
         thumbs = null
-        open.release()
+        loan?.giveBack()
+        loan = null
         guard.closed()
     }
-    LaunchedEffect(uri, pqHdr, active) {
-        if (uri == null) return@LaunchedEffect
-        if (active) {
-            if (thumbs == null) {
-                // Lo que pesa (tabla de color, consulta de decodificadores, marca en disco), fuera de la interfaz.
-                val allowed = withContext(Dispatchers.IO) {
-                    if (pqHdr) PqToSdr.lut
-                    canDecodeTwice(mimeType).also { if (it) guard.opening() }
-                }
-                if (!allowed) {
-                    Log.i("SeekThumbs", "Un solo decodificador de $mimeType: sin miniaturas")
-                    return@LaunchedEffect
-                }
-                thumbs = runCatching { SeekThumbnails(context, uri, pqHdr) }
-                    .onFailure {
-                        Log.w("SeekThumbs", "No se pudo crear el extractor: ${it.message}")
-                        guard.closed()
-                    }
-                    .getOrNull()
-            }
-        } else if (thumbs != null) {
-            delay(IDLE_RELEASE_MS)
-            close()
-        }
+
+    private companion object {
+        const val TAG = "SeekThumbs"
+        const val BORROW_DELAY_MS = 250L
+        const val MEMORY_WAIT_MS = 1_200L
+        const val MEMORY_POLL_MS = 100L
+    }
+}
+
+@Composable
+internal fun rememberSeekThumbnails(
+    player: ExoPlayer?,
+    source: ThumbnailSource?,
+    active: Boolean,
+    view: () -> BambiPlayerView?,
+): SeekThumbnailsHost? {
+    val context = LocalContext.current
+    val host = remember(player, source) {
+        if (player == null || source == null) null else SeekThumbnailsHost(context, source, player, view)
+    }
+    LaunchedEffect(host, active) {
+        if (active) host?.open() else host?.closeWhenIdle()
     }
     // Al salir a Inicio con la barra abierta nadie las cerraba: con la app parada, Compose no avisa.
-    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-        close()
-        guard.closed()
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { host?.close() }
+    DisposableEffect(host) {
+        onDispose { host?.close() }
     }
-    DisposableEffect(uri, pqHdr) {
-        onDispose {
-            close()
-            guard.closed()
-        }
-    }
-    return thumbs
+    return host
 }
 
 @Composable

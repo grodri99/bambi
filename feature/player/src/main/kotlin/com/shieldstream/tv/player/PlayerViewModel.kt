@@ -735,7 +735,7 @@ class PlayerViewModel @Inject constructor(
         Log.i("PlayerVM", "Enlace caducado: se pide otro de la misma fuente")
         lastLinkRenewalMs = android.os.SystemClock.elapsedRealtime()
         renewedLinkPositionMs = player.currentPosition
-        trackSelectionToRestore = player.trackSelectionParameters
+        trackSelectionToRestore = player.trackSelectionParameters.withVideo()
         _notice.value = texts.get(StringsR.string.player_reconnecting)
         viewModelScope.launch {
             player.release()
@@ -929,7 +929,7 @@ class PlayerViewModel @Inject constructor(
         scrobble(if (finished) ScrobbleAction.STOP else ScrobbleAction.PAUSE)
         _player.value?.let { p ->
             resumePositionMs = p.currentPosition
-            trackSelectionToRestore = p.trackSelectionParameters
+            trackSelectionToRestore = p.trackSelectionParameters.withVideo()
             p.release()
         }
         _player.value = null
@@ -1221,6 +1221,10 @@ class PlayerViewModel @Inject constructor(
             .setOverrideForType(TrackSelectionOverride(match.first.mediaTrackGroup, match.second))
             .build()
     }
+
+    /** Las miniaturas apagan el vídeo un momento ([VideoDecoderLoan]): que no se quede así al volver a abrirlo. */
+    private fun TrackSelectionParameters.withVideo(): TrackSelectionParameters =
+        if (C.TRACK_TYPE_VIDEO in disabledTrackTypes) buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false).build() else this
 
     private fun trace(stage: String, details: String = "") {
         val startedAtNs = playbackSnapshot?.requestedAtNs ?: return

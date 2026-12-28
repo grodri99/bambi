@@ -56,6 +56,7 @@ dependencies {
     implementation(libs.media3.transformer) // miniaturas al buscar (ExperimentalFrameExtractor)
     implementation(libs.media3.effect)
     implementation(libs.androidx.concurrent.futures)
+    implementation(libs.coil.compose)
     implementation(libs.kotlinx.coroutines.android)
 
     implementation(libs.hilt.android)
