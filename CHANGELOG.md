@@ -7,6 +7,8 @@
   claves ya puestas. Al buscar otras teles de casa se encontraba a sí misma con una dirección IPv6 que no entendía. Se
   instala encima: no hay que desinstalar ni se pierde nada.
 - **Pasar a otra tele** encuentra también las teles de las que Android solo da la dirección IPv6.
+- **Fichas:** al volver a los botones desde el reparto o los parecidos, a veces la página se quedaba abajo y no se veían ni
+  el título ni la imagen. Pasaba con logos altos y sinopsis largas.
 
 ## [1.0.11] - Bambi
 

@@ -144,8 +144,17 @@ class DetailsOverlayTest {
     @Test
     fun `the synopsis shrinks before the last option falls off the screen`() {
         assertEquals(InfoFit(synopsisLines = 6, creator = true), infoFit(options = 5, progress = false, upcoming = false))
-        assertEquals(InfoFit(synopsisLines = 3, creator = true), infoFit(options = 7, progress = true, upcoming = false))
+        // Con el logo alto y la sinopsis larga se salía por unos puntos, y al volver de abajo la página ya no subía.
+        assertEquals(InfoFit(synopsisLines = 5, creator = true), infoFit(options = 6, progress = false, upcoming = false))
+        assertEquals(InfoFit(synopsisLines = 2, creator = true), infoFit(options = 7, progress = true, upcoming = false))
         assertEquals(2, infoFit(options = 7, progress = true, upcoming = true).synopsisLines)
         assertEquals(InfoFit(synopsisLines = 2, creator = false), infoFit(options = 6, progress = false, upcoming = false, screenHeight = 360))
+        assertEquals(4, infoFit(options = 6, progress = false, upcoming = false, logo = false).synopsisLines)
+    }
+
+    @Test
+    fun `going back up shows the title even when the buttons do not fit`() {
+        assertEquals(0, infoScrollTop(infoBottom = 1_052, viewport = 1_080))
+        assertEquals(14, infoScrollTop(infoBottom = 1_094, viewport = 1_080))
     }
 }

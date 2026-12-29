@@ -332,8 +332,8 @@ private fun DetailsContent(
                         similarRequester.requestFocusWithRetry()
                     }
                 }),
-                // Al volver a los botones desde abajo, la página sube del todo: si no, el título quedaba cortado. En
-                // pantallas bajas no cabe entero y se deja donde está el foco.
+                // Al volver a los botones desde abajo, la página sube del todo: si no, el título quedaba cortado. Si no
+                // cabe entero, sube hasta donde aún se ve la última opción.
                 modifier = Modifier
                     .padding(horizontal = DetailsMargin)
                     .onSizeChanged { infoHeight = it.height }
@@ -344,8 +344,8 @@ private fun DetailsContent(
                         // subía ya, la página se quedaba arriba y el capítulo enfocado, fuera de la vista.
                         toTop.value = if (!it.hasFocus) null else pageScope.launch {
                             delay(TO_TOP_DELAY_MS)
-                            val fits = infoHeight + with(density) { InfoTop.roundToPx() } <= pageScroll.viewportSize
-                            if (fits && pageScroll.value > 0) pageScroll.scrollToTopFirmly()
+                            val top = infoScrollTop(infoHeight + with(density) { InfoTop.roundToPx() }, pageScroll.viewportSize)
+                            if (pageScroll.value > top) pageScroll.scrollUpFirmly(top)
                         }
                     },
             )
@@ -658,6 +658,7 @@ private fun InfoBlock(
         options = if (state.preview) usualOptions(state.isSeries).size + 1 else 2 + listOf(fromStart, onEpisodes != null, onTrailer != null, onSimilar != null, detailsMoreVisible(state.pendingPlay)).count { it },
         progress = progress != null,
         upcoming = upcoming != null,
+        logo = details.logoUrl != null,
         screenHeight = LocalConfiguration.current.screenHeightDp,
     )
     Column(modifier) {
@@ -838,14 +839,21 @@ internal data class InfoFit(val synopsisLines: Int, val creator: Boolean)
  * Cuánto texto cabe encima de los botones sin que el último se salga de la pantalla: con muchos ([options]), barra de
  * progreso y aviso de próximo capítulo, la sinopsis se acorta (se desplaza sola) y se quita quién la creó.
  */
-internal fun infoFit(options: Int, progress: Boolean, upcoming: Boolean, screenHeight: Int = SCREEN_HEIGHT): InfoFit {
-    val fixed = 208 + (if (progress) 27 else 0) + (if (upcoming) 23 else 0) + options * ACTION_HEIGHT
+internal fun infoFit(options: Int, progress: Boolean, upcoming: Boolean, logo: Boolean = true, screenHeight: Int = SCREEN_HEIGHT): InfoFit {
+    val fixed = (if (logo) LOGO_HEADER else TITLE_HEADER) + (if (progress) 27 else 0) + (if (upcoming) 23 else 0) + options * ACTION_HEIGHT
     val creator = fixed + CREATOR_HEIGHT + 2 * SYNOPSIS_LINE <= screenHeight
     val lines = (screenHeight - fixed - (if (creator) CREATOR_HEIGHT else 0)) / SYNOPSIS_LINE
     return InfoFit(synopsisLines = lines.coerceIn(2, 6), creator = creator)
 }
 
+/** A qué altura queda la página con los botones a la vista: arriba del todo o, si no caben, lo justo para ver el último. */
+internal fun infoScrollTop(infoBottom: Int, viewport: Int): Int = (infoBottom - viewport).coerceAtLeast(0)
+
 private const val SCREEN_HEIGHT = 540
+
+/** Lo que ocupa todo lo demás con el logo más alto (76) o con el título escrito en dos líneas. */
+private const val LOGO_HEADER = 220
+private const val TITLE_HEADER = 234
 private const val ACTION_HEIGHT = 32
 private const val CREATOR_HEIGHT = 17
 private const val SYNOPSIS_LINE = 20
@@ -988,15 +996,15 @@ internal fun formatRuntime(minutes: Int): String {
 }
 
 /**
- * Sube la página del todo. Con prioridad alta: el desplazamiento que hace el foco al llegar al botón ("traer a la
+ * Sube la página hasta [top]. Con prioridad alta: el desplazamiento que hace el foco al llegar al botón ("traer a la
  * vista") tiene prioridad normal y, la segunda vez, cancelaba un animateScrollTo(0) normal a medio camino.
  */
-private suspend fun androidx.compose.foundation.ScrollState.scrollToTopFirmly() {
+private suspend fun androidx.compose.foundation.ScrollState.scrollUpFirmly(top: Int) {
     scroll(androidx.compose.foundation.MutatePriority.PreventUserInput) {
         var last = value.toFloat()
         androidx.compose.animation.core.animate(
             initialValue = last,
-            targetValue = 0f,
+            targetValue = top.toFloat(),
             animationSpec = androidx.compose.animation.core.tween(durationMillis = 260),
         ) { current, _ ->
             scrollBy(current - last)
