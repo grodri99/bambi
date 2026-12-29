@@ -1,6 +1,8 @@
 package com.shieldstream.tv.desktop
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -9,6 +11,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -39,13 +43,16 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
@@ -56,6 +63,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -279,70 +290,155 @@ internal fun heroesOf(rows: List<HomeRow>, catalog: Catalog): List<Hero> {
 
 private val HeroShape get() = androidx.compose.foundation.shape.RoundedCornerShape(if (BambiColors.FloatingBar) 32.dp else 22.dp)
 
-/** La portada, como en la tele: la imagen en una tarjeta grande, con el logo, los datos, la sinopsis y los dos botones. */
+/**
+ * La portada, como en la tele: la imagen en una tarjeta grande, con el logo, los datos, la sinopsis y los dos botones. Con
+ * el ratón se pasa de una a otra arrastrando (clic mantenido y mover).
+ */
 @Composable
 private fun ModernBillboard(heroes: List<Hero>, actions: HomeActions, onCurrent: (CatalogItem) -> Unit, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
     var index by remember(heroes.map { it.item.key }) { mutableIntStateOf(0) }
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    var width by remember { mutableIntStateOf(1) }
+    val slide = remember { Animatable(0f) }
+    // La que se va, mientras aparece la siguiente (al pasar sola o con los puntos).
+    var leaving by remember { mutableStateOf<Hero?>(null) }
+    val fade = remember { Animatable(1f) }
+    val hero = heroes[index.coerceIn(heroes.indices)]
+    fun goTo(target: Int) {
+        if (target == index) return
+        leaving = hero
+        index = target
+        scope.launch {
+            fade.snapTo(0f)
+            fade.animateTo(1f, tween(500))
+            leaving = null
+        }
+    }
     // Pasa sola cada 10 s, salvo que se esté mirando (el puntero encima).
     LaunchedEffect(index, hovered, heroes.size) {
         if (hovered || heroes.size < 2) return@LaunchedEffect
         delay(10_000)
-        index = (index + 1) % heroes.size
+        goTo((index + 1) % heroes.size)
     }
-    val hero = heroes[index.coerceIn(heroes.indices)]
     LaunchedEffect(hero.item.key) { onCurrent(hero.item) }
     Box(
         modifier.hoverable(interaction).clip(HeroShape).background(BambiColors.Placeholder)
             .border(1.5.dp, Color.White.copy(alpha = if (hovered) 0.75f else 0.12f), HeroShape)
+            .onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .dragSideways(
+                enabled = heroes.size > 1,
+                onDrag = { dx -> scope.launch { slide.snapTo(dx.coerceIn(-width.toFloat(), width.toFloat())) } },
+                onEnd = { dx, velocity ->
+                    scope.launch {
+                        // Basta con pasarla un poco, o con un gesto rápido.
+                        val side = if (dx < 0) -1 else 1
+                        if (kotlin.math.abs(dx) > width * 0.15f || velocity * side > 900f) {
+                            slide.animateTo(side * width.toFloat(), tween(280, easing = LinearOutSlowInEasing))
+                            index = (index - side + heroes.size) % heroes.size
+                            slide.snapTo(0f)
+                        } else {
+                            slide.animateTo(0f, tween(220))
+                        }
+                    }
+                },
+            )
             .clickable(remember { MutableInteractionSource() }, indication = null) { actions.open(hero.item) },
     ) {
-        Crossfade(hero, animationSpec = tween(500)) { current ->
-            val item = current.item
-            val facts = rememberFacts(item)
-            Box(Modifier.fillMaxSize()) {
-                RemoteImage(item.backdropUrl, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.72f), 0.45f to Color.Black.copy(alpha = 0.3f), 0.75f to Color.Transparent)))
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
-                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.6f).padding(start = 26.dp, bottom = 24.dp)) {
-                    val logo = facts?.logoUrl
-                    if (logo != null) LogoImage(logo, Modifier.height(150.dp).widthIn(max = 420.dp).fillMaxWidth(), alignment = Alignment.BottomStart, placeholder = {})
-                    else if (facts != null) Text(
-                        item.title.uppercase(), fontFamily = BambiFonts.display, color = Color.White, fontSize = 68.sp, lineHeight = 66.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    FactsLine(item, facts, size = 17)
-                    val overview = item.overview.ifBlank { facts?.overview.orEmpty() }
-                    if (overview.isNotBlank()) Text(
-                        overview, color = Color.White.copy(alpha = 0.92f), fontSize = 18.sp, letterSpacing = 0.sp, lineHeight = 25.sp, maxLines = 4, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 13.dp).widthIn(max = 520.dp),
-                    )
-                    Spacer(Modifier.height(18.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                        HeroButton("Reproducir", AppIcons.Play, primary = true) { actions.play(item) }
-                        HeroButton("Más información", null) { actions.open(item) }
-                    }
-                }
-                current.badge?.let { label ->
-                    Row(
-                        Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 24.dp).height(34.dp)
-                            .background(Color.Black.copy(alpha = 0.62f), BambiShapes.Poster).padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        androidx.compose.material3.Icon(current.icon, contentDescription = null, tint = current.tint, modifier = Modifier.size(19.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(label, color = Color.White, fontSize = 15.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
+        val moved = slide.value
+        val beside = if (moved == 0f || heroes.size < 2) null else heroes[(index + (if (moved < 0) 1 else -1) + heroes.size) % heroes.size]
+        for (page in listOfNotNull(leaving?.takeIf { it !== hero }, beside?.takeIf { it !== hero && it !== leaving }, hero)) {
+            key(page.item.key) {
+                HeroPage(
+                    page, actions,
+                    Modifier.fillMaxSize().graphicsLayer {
+                        translationX = if (page === beside) moved + (if (moved < 0) width else -width) else moved
+                        alpha = if (page === hero && leaving != null) fade.value else 1f
+                    },
+                )
+            }
+        }
+        if (heroes.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)) {
+            heroes.indices.forEach { i ->
+                // El punto es pequeño; donde se pulsa, no tanto.
+                Box(Modifier.clickable(remember { MutableInteractionSource() }, indication = null) { goTo(i) }.padding(horizontal = 4.dp, vertical = 6.dp)) {
+                    Box(Modifier.size(width = if (i == index) 23.dp else 8.dp, height = 8.dp).background(Color.White.copy(alpha = if (i == index) 1f else 0.4f), CircleShape))
                 }
             }
         }
-        if (heroes.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            heroes.indices.forEach { i ->
-                Box(
-                    Modifier.size(width = if (i == index) 23.dp else 8.dp, height = 8.dp)
-                        .background(Color.White.copy(alpha = if (i == index) 1f else 0.4f), CircleShape).clickable { index = i },
-                )
+    }
+}
+
+/**
+ * Arrastrar a los lados con el clic mantenido, también si se empieza encima de un botón. Un clic que se mueve un poco sigue
+ * siendo un clic. [onDrag] recibe lo movido desde donde se pulsó y [onEnd], además, la velocidad al soltar.
+ */
+private fun Modifier.dragSideways(enabled: Boolean, onDrag: (Float) -> Unit, onEnd: (Float, Float) -> Unit): Modifier = composed {
+    val drag by rememberUpdatedState(onDrag)
+    val end by rememberUpdatedState(onEnd)
+    pointerInput(enabled) {
+        if (!enabled) return@pointerInput
+        val slop = 8.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val speed = VelocityTracker()
+            var dragging = false
+            var dx = 0f
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                speed.addPosition(change.uptimeMillis, change.position)
+                val moved = change.position - down.position
+                if (!dragging && kotlin.math.abs(moved.x) > slop && kotlin.math.abs(moved.x) > kotlin.math.abs(moved.y)) dragging = true
+                if (dragging) {
+                    dx = moved.x
+                    change.consume()
+                    if (change.pressed) drag(dx)
+                }
+                if (!change.pressed) break
+            }
+            if (dragging) end(dx, speed.calculateVelocity().x)
+        }
+    }
+}
+
+/** Un destacado: su imagen y, encima, el logo, los datos, la sinopsis, los botones y por qué está. */
+@Composable
+private fun HeroPage(hero: Hero, actions: HomeActions, modifier: Modifier) {
+    val item = hero.item
+    val facts = rememberFacts(item)
+    Box(modifier) {
+        RemoteImage(item.backdropUrl, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.72f), 0.45f to Color.Black.copy(alpha = 0.3f), 0.75f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.6f).padding(start = 26.dp, bottom = 24.dp)) {
+            val logo = facts?.logoUrl
+            if (logo != null) LogoImage(logo, Modifier.height(150.dp).widthIn(max = 420.dp).fillMaxWidth(), alignment = Alignment.BottomStart, placeholder = {})
+            else if (facts != null) Text(
+                item.title.uppercase(), fontFamily = BambiFonts.display, color = Color.White, fontSize = 68.sp, lineHeight = 66.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(16.dp))
+            FactsLine(item, facts, size = 17)
+            val overview = item.overview.ifBlank { facts?.overview.orEmpty() }
+            if (overview.isNotBlank()) Text(
+                overview, color = Color.White.copy(alpha = 0.92f), fontSize = 18.sp, letterSpacing = 0.sp, lineHeight = 25.sp, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 13.dp).widthIn(max = 520.dp),
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                HeroButton("Reproducir", AppIcons.Play, primary = true) { actions.play(item) }
+                HeroButton("Más información", null) { actions.open(item) }
+            }
+        }
+        hero.badge?.let { label ->
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 24.dp).height(34.dp)
+                    .background(Color.Black.copy(alpha = 0.62f), BambiShapes.Poster).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Icon(hero.icon, contentDescription = null, tint = hero.tint, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(label, color = Color.White, fontSize = 15.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }

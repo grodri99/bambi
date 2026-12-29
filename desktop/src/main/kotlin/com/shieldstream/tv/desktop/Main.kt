@@ -52,6 +52,10 @@ fun main(args: Array<String>) {
     // («…dx» en tour-solo.txt: con la tarjeta gráfica, como lo usa la gente, para medir destellos.)
     val tourMode = System.getProperty("bambi.tour")?.let { runCatching { File(it, "tour-solo.txt").readText().trim() }.getOrNull() }.orEmpty()
     if (tour != null && !tourMode.endsWith("dx") && System.getProperty("skiko.renderApi") == null) System.setProperty("skiko.renderApi", "SOFTWARE")
+    if (tour != null && tourMode == "mini") {
+        kotlinx.coroutines.runBlocking { tour.thumbnails(TmdbTorrentioRepository(ConfigStore())) }
+        kotlin.system.exitProcess(0)
+    }
     application {
         val config = remember { ConfigStore() }
         Lang.current = AppLanguage.fromName(config.current.language) ?: AppLanguage.default()

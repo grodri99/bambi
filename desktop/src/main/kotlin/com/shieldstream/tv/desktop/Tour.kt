@@ -459,6 +459,58 @@ class Tour(private val dir: File) {
      * cual, también maximizada y saliendo del vídeo) y que abrir una ficha no congele la interfaz.
      */
     /** Lo de la 1.0.13, en algo más de un minuto. El vídeo se ve (sin sonido) con un perfil de usar y tirar: ni progreso ni Trakt. */
+    /** Cuánto tardan las miniaturas con una fuente de verdad, y cuánto le piden al servidor, sin abrir ninguna ventana. */
+    suspend fun thumbnails(repository: DesktopRepository) {
+        System.setErr(java.io.PrintStream(File(dir, "tour-err.txt"), "UTF-8"))
+        // «mini.txt»: título, y cuántos saltos hacer (con 0, solo los servidores).
+        val (name, jumps) = runCatching { File(dir, "mini.txt").readLines() }.getOrDefault(listOf("Nosferatu", "1")).let { it[0] to it[1].trim().toInt() }
+        val movie = repository.search(name).first { it.type == MediaType.MOVIE }
+        val full = repository.details(movie).item
+        val sources = repository.sources(full, null).last().sources.filter { it.url.startsWith("http") && it.cached }
+        val direct = DesktopHttp.client.newBuilder().connectTimeout(4, java.util.concurrent.TimeUnit.SECONDS).build()
+        // «servidores.txt»: direcciones de las que saber si contestan (si nos pasamos pidiendo, TorBox deja de hacerlo).
+        for (ip in runCatching { File(dir, "servidores.txt").readLines() }.getOrDefault(emptyList()).filter { it.isNotBlank() }) {
+            val t0 = System.nanoTime()
+            val ok = runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress(ip, 443), 4_000) } }.isSuccess
+            log("$ip: ${if (ok) "contesta" else "NO contesta"} (${(System.nanoTime() - t0) / 1_000_000} ms) · ${java.time.LocalTime.now()}")
+        }
+        if (jumps == 0) return
+        // El primero cuyo servidor conteste (solo se apunta su nombre: el enlace lleva la clave).
+        val source = sources.take(6).firstOrNull { source ->
+            val t0 = System.nanoTime()
+            val answer = runCatching {
+                direct.newCall(okhttp3.Request.Builder().url(source.url).header("Range", "bytes=0-1000").build()).execute().use { "${it.code} de ${it.request.url.host} por ${it.protocol}" }
+            }.getOrElse { "${it::class.simpleName} ${Regex("[a-z0-9.-]+[.]tb-cdn[.]st[^ ]*").find(it.message.orEmpty())?.value.orEmpty()}" }
+            log("${source.quality.label} · ${source.sizeBytes / 1_000_000} MB: $answer en ${(System.nanoTime() - t0) / 1_000_000} ms")
+            answer.startsWith("206")
+        } ?: return
+        System.err.println("con ${source.quality.label} de ${source.sizeBytes / 1_000_000} MB")
+        val temp = File(dir, "mini").apply { deleteRecursively(); mkdirs() }
+        val server = ThumbServer(MpvPlayer.find("")!!, source.url, temp, 5, ThumbStore(temp, "guardadas"), { _, _ -> }, { })
+        val duration = 7_800.0
+        suspend fun look(second: Int, what: String, wait: Long = 3_500) {
+            System.err.println("--- $what: $second")
+            server.request(second, duration, 1)
+            delay(wait)
+        }
+        repeat(6) { server.progress(1_200.0 + it, duration, true, 1); delay(1_000) }
+        look(1_230, "cerca")
+        for (jump in 1..jumps) {
+            look(1_500 + 700 * jump, "lejos")
+            for (i in 1..6) look(1_500 + 700 * jump + 10 * i, "pasando seguido", 150)
+            delay(1_500)
+        }
+        server.scrubEnded()
+        server.close()
+        delay(1_500)
+        repeat(2) {
+            val t0 = System.nanoTime()
+            val answer = runCatching { direct.newCall(okhttp3.Request.Builder().url(source.url).header("Range", "bytes=0-1000").build()).execute().use { "${it.code} de ${it.request.url.host}" } }.getOrElse { it::class.simpleName }
+            log("al acabar: $answer en ${(System.nanoTime() - t0) / 1_000_000} ms")
+        }
+        log("guardadas: ${File(temp, "guardadas").list().orEmpty().size}; en tour-err.txt, las peticiones")
+    }
+
     /** El reproductor con «prueba.mkv»: qué se ve fotograma a fotograma al arrancar y sus paneles. */
     private suspend fun player(window: ComposeWindow, navigator: Navigator, repository: DesktopRepository, session: Session, profiles: ProfileStore) {
         System.setErr(java.io.PrintStream(File(dir, "tour-err.txt"), "UTF-8"))
@@ -471,6 +523,35 @@ class Tour(private val dir: File) {
             val info = repository.playbackInfo(full, null)
             val local = File(dir, "prueba.mkv")
             val source = DesktopSource("Interstellar.2014.1080p.BluRay.x264.DTS", "", com.shieldstream.tv.model.Quality.FHD_1080, true, local.path)
+            // Con «real.txt», una fuente de verdad: cuánto tardan las miniaturas.
+            if (File(dir, "real.txt").exists()) {
+                val pick = pickPlayable(repository.sources(full, null).last().sources, "debrid")
+                if (pick !is Pick.Ready) { log("sin fuente: ${(pick as Pick.Failed).message}"); return }
+                log("fuente: ${pick.source.quality.label} · ${pick.source.sizeBytes / 1_000_000} MB")
+                navigator.open(Screen.Details(full))
+                navigator.open(Screen.Player(PlayRequest(pick.source, full, null, full.title, startSec = 1_200.0, info = info)))
+                delay(20_000)
+                val mark = { what: String -> System.err.println("--- $what") }
+                suspend fun jump(seconds: Double, what: String) {
+                    PlayerControl.session?.setProperty("time-pos", "$seconds")
+                    delay(4_000)
+                    mark(what)
+                    PlayerControl.handleKey(java.awt.event.KeyEvent.VK_RIGHT, java.awt.event.KeyEvent.CHAR_UNDEFINED)
+                    delay(2_500)
+                    repeat(6) { PlayerControl.handleKey(java.awt.event.KeyEvent.VK_RIGHT, java.awt.event.KeyEvent.CHAR_UNDEFINED); delay(250) }
+                    delay(2_500)
+                    shot(window, "real-${what.replace(' ', '-')}")
+                    PlayerControl.session?.key("ESC")
+                    delay(600)
+                }
+                jump(1_230.0, "cerca")
+                jump(5_000.0, "lejos")
+                jump(8_000.0, "mas lejos")
+                PlayerControl.session?.let { PlayerControl.quit(it) }
+                delay(2_500)
+                log("al salir ${navigator.current::class.simpleName} · mpv en marcha: ${ProcessHandle.allProcesses().filter { it.info().command().orElse("").endsWith("mpv.exe") }.count()}")
+                return
+            }
             if (File(dir, "destello.txt").exists()) {
                 for (round in 1..6) {
                     navigator.section(Screen.Home)

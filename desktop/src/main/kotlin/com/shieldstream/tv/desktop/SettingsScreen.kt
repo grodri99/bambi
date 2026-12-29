@@ -342,7 +342,7 @@ fun SettingsScreen(
             }
             SettingsTab.PLAYBACK -> {
                 row("frame_rate") { SwitchSetting("Igualar frecuencia de imagen", "Reduce los tirones en películas a 24 imágenes por segundo, al ritmo de tu pantalla.", draft.matchRefresh) { update(draft.copy(matchRefresh = it)) } }
-                row("thumbnails") { SwitchSetting("Miniaturas en la barra de tiempo", "El fotograma de cada momento al pasar el ratón por la barra. Abre el vídeo una segunda vez.", draft.thumbnails) { update(draft.copy(thumbnails = it)) } }
+                row("thumbnails") { SwitchSetting("Miniaturas en la barra de tiempo", "El fotograma de cada momento al buscar. Se van preparando mientras ves el vídeo, abriéndolo otra vez.", draft.thumbnails) { update(draft.copy(thumbnails = it)) } }
                 row("rewind") {
                     val steps = listOf(0, 5, 10, 20)
                     ChoiceSetting("Retroceder al reanudar", "Al seguir algo a medias, empieza unos segundos antes para pillar el hilo.", steps.map { Choice(if (it == 0) "No" else "$it segundos") }, steps.indexOf(draft.resumeRewind).coerceAtLeast(0)) {
@@ -445,10 +445,11 @@ fun SettingsScreen(
                 }
                 row("cache") {
                     var cleaned by remember { mutableStateOf(false) }
-                    OpenSetting("Liberar caché", "Borra las imágenes, los logos y el Inicio guardados. No toca ajustes, perfiles ni progreso.", value = if (cleaned) "Liberada" else null, dot = if (cleaned) Green else null, chevron = !cleaned) {
+                    OpenSetting("Liberar caché", "Borra las imágenes, los logos, las miniaturas y el Inicio guardados. No toca ajustes, perfiles ni progreso.", value = if (cleaned) "Liberada" else null, dot = if (cleaned) Green else null, chevron = !cleaned) {
                         HomeCache.clear()
                         TitleFactsStore.clear()
                         ImageCache.clear()
+                        ThumbStore.root.deleteRecursively()
                         cleaned = true
                     }
                 }

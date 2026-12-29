@@ -63,11 +63,12 @@ val generateBuiltInTrakt by tasks.registering {
 }
 kotlin.sourceSets["main"].kotlin.srcDir(generateBuiltInTrakt)
 
-// Lo que es Kotlin puro dentro de los módulos de Android de la tele y aquí se usa tal cual: «¿Qué vemos?», «Por años» y
-// lo que se dicen dos aparatos de casa para pasarse un vídeo (así una tele y un PC se entienden siempre).
+// Lo que es Kotlin puro dentro de los módulos de Android de la tele y aquí se usa tal cual: «¿Qué vemos?», «Por años»,
+// qué miniatura toca sacar y lo que se dicen dos aparatos de casa para pasarse un vídeo (así una tele y un PC se entienden siempre).
 val sharedWithTv by tasks.registering(Sync::class) {
     from("../core/data/src/main/kotlin/com/shieldstream/tv/data/repository") { include("WatchPicker.kt", "YearRanges.kt") }
     from("../feature/settings/src/main/kotlin/com/shieldstream/tv/settings/nearby") { include("HandoffCodec.kt", "NearbyLink.kt") }
+    from("../feature/player/src/main/kotlin/com/shieldstream/tv/player") { include("ThumbnailPlan.kt") }
     into(layout.buildDirectory.dir("generated/shared/kotlin"))
 }
 kotlin.sourceSets["main"].kotlin.srcDir(sharedWithTv)

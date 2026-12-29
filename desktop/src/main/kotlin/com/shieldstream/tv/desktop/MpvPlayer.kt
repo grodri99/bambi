@@ -126,7 +126,7 @@ class MpvSession internal constructor(
                     val line = f.readLine() ?: break
                     // mpv repite el valor cuando cambia otra cosa de user-data: cada petición («fs#3») cuenta una vez.
                     val token = requestIn(line) ?: continue
-                    if (last.put(token.startsWith("th:"), token) == token) continue
+                    if (last.put(isThumbRequest(token), token) == token) continue
                     onRequest(token.substringBefore('#'))
                 }
             }
@@ -138,7 +138,7 @@ class MpvSession internal constructor(
                 val last = HashMap<Boolean, String>()
                 java.nio.channels.Channels.newInputStream(channel).bufferedReader().forEachLine { line ->
                     val token = requestIn(line)
-                    if (token != null && last.put(token.startsWith("th:"), token) != token) {
+                    if (token != null && last.put(isThumbRequest(token), token) != token) {
                         onRequest(token.substringBefore('#'))
                     }
                 }
@@ -416,6 +416,9 @@ object MpvPlayer {
         Unit
     }
 }
+
+/** Las peticiones de miniaturas van por su propia propiedad: que se mueva la barra no puede tapar un «Escape». */
+internal fun isThumbRequest(what: String) = what.startsWith("th:") || what.startsWith("tp:") || what.substringBefore('#') == "te"
 
 /** De una línea de la tubería de mpv, la petición del script tal cual ("fs#3"; mpv la puede mandar entre comillas). */
 internal fun requestIn(line: String): String? = runCatching {

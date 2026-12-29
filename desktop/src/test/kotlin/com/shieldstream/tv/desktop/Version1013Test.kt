@@ -10,6 +10,7 @@ import com.shieldstream.tv.model.YearStats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -159,13 +160,86 @@ class Version1013Test {
 
     @Test
     fun `thumbnails are asked from the middle outwards and get round corners`() {
-        assertEquals(listOf(5, 6, 4, 7, 3, 8, 9, 10), ThumbServer.around(5, 1))
+        assertEquals(listOf(5, 6, 4, 7, 3, 8, 9, 10, 11), ThumbServer.around(5, 1))
         assertEquals(listOf(1, 0, 2, 3), ThumbServer.around(1, -1))
         val pixels = ByteArray(20 * 10 * 4) { -1 }
         ThumbServer.round(pixels, 20, 10, 4.0)
         assertEquals(0, pixels[3].toInt())
         assertEquals(-1, pixels[(5 * 20 + 10) * 4 + 3].toInt())
         assertEquals(-1, pixels[(5 * 20) * 4 + 3].toInt())
+    }
+
+    @Test
+    fun `the video is served in pieces, following the redirect once and never twice the same piece`() {
+        val video = ByteArray(700_000).also { java.util.Random(7).nextBytes(it) }
+        val asked = java.util.Collections.synchronizedList(ArrayList<String>())
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/enlace") { x -> asked += "enlace"; x.responseHeaders.add("Location", "/video"); x.sendResponseHeaders(302, -1); x.close() }
+        server.createContext("/video") { x ->
+            val (from, to) = x.requestHeaders.getFirst("Range").removePrefix("bytes=").split('-').map { it.toInt() }.let { (a, b) -> a to minOf(b, video.size - 1) }
+            asked += "$from-$to"
+            x.responseHeaders.add("Content-Range", "bytes $from-$to/${video.size}")
+            x.sendResponseHeaders(206, (to - from + 1).toLong())
+            x.responseBody.use { it.write(video, from, to - from + 1) }
+        }
+        server.start()
+        try {
+            RangeProxy.open("http://127.0.0.1:${server.address.port}/enlace", okhttp3.OkHttpClient(), RequestBudget())!!.use { proxy ->
+                fun read(from: Int) = (java.net.URL(proxy.url).openConnection() as java.net.HttpURLConnection).run {
+                    setRequestProperty("Range", "bytes=$from-")
+                    assertEquals(206, responseCode)
+                    inputStream.use { it.readBytes() }
+                }
+                assertTrue(video.copyOfRange(300_000, video.size).contentEquals(read(300_000)))
+                assertTrue(video.contentEquals(read(0)))
+                assertTrue(video.copyOfRange(699_999, video.size).contentEquals(read(699_999)))
+            }
+            assertEquals(1, asked.count { it == "enlace" })
+            assertEquals(asked.toString(), asked.size, asked.toSet().size)
+        } finally {
+            server.stop(0)
+        }
+        val budget = RequestBudget()
+        assertTrue(budget.allows(urgent = false))
+        assertThrows(java.io.IOException::class.java) { RangeProxy.open("http://127.0.0.1:${server.address.port}/enlace", okhttp3.OkHttpClient(), budget) }
+        assertFalse(budget.allows(urgent = true))
+    }
+
+    @Test
+    fun `thumbnails never ask the server too much`() {
+        var now = 0L
+        val budget = RequestBudget { now }
+        repeat(RequestBudget.BACKGROUND) { assertTrue(budget.allows(urgent = false)); budget.note(); now += 100 }
+        assertFalse(budget.allows(urgent = false))
+        repeat(RequestBudget.URGENT - RequestBudget.BACKGROUND) { assertTrue(budget.allows(urgent = true)); budget.note(); now += 100 }
+        assertFalse(budget.allows(urgent = true))
+        now = 60_001
+        assertTrue(budget.allows(urgent = true))
+        budget.rest(5_000)
+        assertFalse(budget.allows(urgent = true))
+        now += 5_000
+        assertTrue(budget.allows(urgent = true))
+    }
+
+    @Test
+    fun `hdr thumbnails become normal colours`() {
+        fun gray(code: Int, transfer: Int) = byteArrayOf(code.toByte(), code.toByte(), code.toByte(), -1).also { ToneMap.apply(it, transfer) }.map { it.toInt() and 0xFF }
+        assertEquals(listOf(0, 0, 0, 255), gray(0, 1))
+        // 1000 nits (señal PQ 0,75) es el blanco; el blanco de papel (100 nits, 0,51), un gris claro.
+        assertTrue(gray(192, 1).toString(), gray(192, 1).take(3).all { it >= 245 })
+        assertTrue(gray(130, 1).toString(), gray(130, 1).take(3).all { it in 170..205 })
+        assertTrue(gray(192, 2).toString(), gray(192, 2)[0] in 150..240)
+    }
+
+    @Test
+    fun `saved thumbnails belong to the video and not to the link`() {
+        val item = CatalogItem("1", null, MediaType.TV, "Serie", "", null, null, 2026, 7f)
+        fun request(url: String, number: Int) = PlayRequest(source("pack").copy(url = url), item, com.shieldstream.tv.model.Episode(1, number, "", "", null, null, null), "Serie")
+        assertEquals(ThumbStore.keyOf(request("https://a/1", 1)), ThumbStore.keyOf(request("https://b/2", 1)))
+        assertFalse(ThumbStore.keyOf(request("https://a/1", 1)) == ThumbStore.keyOf(request("https://a/1", 2)))
+        val store = ThumbStore(tmp.root, "x")
+        store.write(12, byteArrayOf(1, 2))
+        assertEquals(listOf(12), ThumbStore(tmp.root, "x").ready())
     }
 
     @Test

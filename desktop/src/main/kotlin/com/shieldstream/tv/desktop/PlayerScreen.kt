@@ -292,6 +292,7 @@ fun PlayerScreen(
             val thumbs = if (PlayerPrefs.config.thumbnails && !request.trailer) MpvPlayer.find(mpvPath)?.let { mpv ->
                 ThumbServer(
                     mpv, request.source.url, s.dir, radius = if (PlayerPrefs.config.appSkin == com.shieldstream.tv.model.AppSkin.GLASS) 13 else 5,
+                    store = ThumbStore(ThumbStore.root, ThumbStore.keyOf(request)),
                     onReady = { at, file ->
                         s.commands("[\"script-message\",\"bambi-thumb\",\"$at\",${kotlinx.serialization.json.JsonPrimitive(file.absolutePath)},\"${ThumbServer.WIDTH}\",\"${ThumbServer.HEIGHT}\"]")
                     },
@@ -305,9 +306,12 @@ fun PlayerScreen(
             s.listen(
                 onConnected = { s.setProperty("user-data/bambi/fs", PlayerControl.isFullscreen().toString()) },
                 onRequest = { what ->
-                    if (!what.startsWith("th:")) System.err.println("mpv pide: $what")
+                    if (!isThumbRequest(what)) System.err.println("mpv pide: $what")
                     when {
-                        what.startsWith("th:") -> what.removePrefix("th:").toIntOrNull()?.let { thumbs?.request(it) }
+                        // Segundo, duración y si es HDR; «tp», además, por dónde va y si va sobrada.
+                        what.startsWith("th:") -> what.split(':').let { p -> thumbs?.request(p[1].toIntOrNull() ?: 0, p.getOrNull(2)?.toDoubleOrNull() ?: 0.0, p.getOrNull(3)?.toIntOrNull() ?: 0) }
+                        what.startsWith("tp:") -> what.split(':').let { p -> thumbs?.progress(p[1].toDoubleOrNull() ?: 0.0, p.getOrNull(2)?.toDoubleOrNull() ?: 0.0, p.getOrNull(3) == "1", p.getOrNull(4)?.toIntOrNull() ?: 0) }
+                        what == "te" -> thumbs?.scrubEnded()
                         what == "tvs1" -> handoff?.open()
                         what == "tvs0" -> handoff?.close()
                         what.startsWith("tv:") -> handoff?.send(what)

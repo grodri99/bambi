@@ -12,7 +12,7 @@ Al día con la tele: todo lo que ha ganado Bambi desde la 1.0.9.
 - Mi lista con filtro, orden y «Ocultar completadas»; tus listas y las de Trakt, debajo.
 - Buscar con los resultados a la derecha y teclado en pantalla para el ratón; al volver de una ficha sigue lo escrito.
 - El Inicio nuevo: portada grande con la edad, la duración, la nota y la sinopsis, filas con carátulas horizontales y
-  su logo, perfil a la izquierda y menú centrado. Las fichas, con la imagen a la derecha y las opciones en lista.
+  su logo, perfil a la izquierda y menú centrado. La portada se pasa arrastrándola con el ratón. Las fichas, con la imagen a la derecha y las opciones en lista.
 - Cuatro temas (Ajustes → Apariencia): Bambi, OLED, Cristal y Clásico, que es el diseño de siempre: carátulas
   verticales, botones en fila y Fuentes en el panel de la derecha.
 - Fuentes a pantalla completa: los buscadores a la izquierda y cada fuente en una línea, con lo importante a la vista.
@@ -39,6 +39,8 @@ Al día con la tele: todo lo que ha ganado Bambi desde la 1.0.9.
 ### Reproductor
 - El de la tele, con sus mismos paneles, letras y medidas. Con ◀ ▶ (o pasando el ratón por la barra) salen las miniaturas:
   Intro va a ese momento y Escape vuelve. Con ▼, «Audio y subtítulos».
+- Miniaturas como las de la tele: se van preparando mientras ves la película, se guardan para la próxima vez y, al buscar,
+  salen varias a la vez. Con los colores bien en HDR.
 - En «Audio y subtítulos»: pistas, subtítulos externos por idioma, sincronizar, apariencia, capítulos, velocidad,
   temporizador, formato de imagen, retardo del audio y pasar a otra tele. El ecualizador está en Ajustes → Audio.
 - Al pausar, el logo y la sinopsis de lo que estás viendo; «Termina a las» y el nombre del capítulo junto a la barra.

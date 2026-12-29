@@ -162,7 +162,9 @@ guardan las cosas (`DesktopTraktPlatform`) y los perfiles/biblioteca vistos como
 - ✅ Exclusión de fuentes por calidad/HDR/audio (fase 4) · ✅ formato del vídeo con `i` (estadísticas de mpv)
 - ✅ «Ajustar a la frecuencia de la pantalla» (Ajustes; `video-sync=display-resample`) · ⚠️ no cambia los Hz del monitor
 - 🟡 «Castellano primero» elige la pista en castellano si la hay; aún no cambia de fuente si no la hay
-- ✅ Miniaturas al pasar por la barra: un segundo mpv sin ventana, que se abre la primera vez que se usan
+- ✅ Miniaturas en la barra: hasta tres mpv sin ventana (`Thumbnails.kt`) que leen el vídeo a través de `RangeProxy.kt`,
+  una petición por fotograma; se preparan mientras se ve la película y se guardan en `miniaturas`. `RequestBudget` pone el
+  tope (100 peticiones por minuto): con unas 300 en medio minuto, TorBox deja de contestar a toda la casa durante horas
 - ✅ Subtítulos externos (OpenSubtitles, Podnapisi y OpenSubtitles.com con clave) · ⬜ sincronización automática
 - ✅ Capítulos, retardo del audio, ecualizador (las mismas curvas que la tele), formato de imagen y pausa con sinopsis
 - ⚠️ Dolby Vision: con mapeo de tonos (ver diferencias)

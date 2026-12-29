@@ -707,7 +707,8 @@ local function drawColumn(c, x, y, w, bottom, rows, gap)
   first = clamp(first, 1, math.max(1, #rows))
   while first > 1 and fits(first - 1, #rows) do first = first - 1 end
   st.scroll[c] = first
-  local top = y
+  -- La zona de la rueda, debajo de las filas: encima se tragaba los clics.
+  button(x, y, x + w, bottom, nil, { wheel = c })
   for i = first, #rows do
     if y > bottom - 12 then break end
     if y + heights[i] > bottom + 0.5 then clip = string.format("\\clip(0,0,%d,%d)", W, r(bottom * u)) end
@@ -715,7 +716,6 @@ local function drawColumn(c, x, y, w, bottom, rows, gap)
     clip = nil
     y = y + heights[i] + gap
   end
-  button(x, top, x + w, bottom, nil, { wheel = c, back = true })
 end
 local function bottomHint(s) text(Wd / 2, Hd - 32, 5, 12, 400, s, WHITE, 0.5, 0.4) end
 local BACK_TO_MOVIE = tr("Esc para volver a la película", "Esc to return to the movie")
@@ -937,11 +937,26 @@ local function drawPauseInfo(bottom)
 end
 
 -- Miniaturas: la del momento en el centro y dos a cada lado. Bambi las va dejando en archivos.
+local function thumbs(what)
+  st.thumbn = st.thumbn + 1
+  mp.set_property("user-data/bambi/thumb", what .. "#" .. st.thumbn)
+end
+local function hdrKind()
+  local gamma = mp.get_property("video-params/gamma")
+  return gamma == "pq" and 1 or gamma == "hlg" and 2 or 0
+end
 local function askThumbs(center)
   if o.thumbs ~= "yes" or not listening() or st.asked == center then return end
   st.asked = center
-  st.thumbn = st.thumbn + 1
-  mp.set_property("user-data/bambi/thumb", "th:" .. center * SLOT .. "#" .. st.thumbn)
+  thumbs(string.format("th:%d:%.1f:%d", center * SLOT, num("duration") or 0, hdrKind()))
+end
+-- Por dónde va y si va sobrada: entonces Bambi va preparando las que faltan, sin estorbar a la película.
+local function tellThumbs()
+  if o.thumbs ~= "yes" or st.asked or not listening() or not num("time-pos") then return end
+  if now() - (st.told or 0) < 2 then return end
+  st.told = now()
+  local spare = mp.get_property_native("demuxer-cache-idle") == true or (num("demuxer-cache-duration") or 0) >= 8
+  thumbs(string.format("tp:%.1f:%.1f:%d:%d", num("time-pos"), num("duration") or 0, spare and not mp.get_property_native("paused-for-cache") and 1 or 0, hdrKind()))
 end
 mp.register_script_message("bambi-thumb", function(t, path, w, h)
   st.thumbs[math.floor(tonumber(t) / SLOT + 0.5)] = { path = path, w = tonumber(w), h = tonumber(h) }
@@ -950,6 +965,7 @@ mp.register_script_message("bambi-thumb-gone", function(t) st.thumbs[math.floor(
 local function drawStrip(t, dur, bottom, clickable)
   local last = math.max(0, math.floor(dur / SLOT))
   local center = clamp(math.floor(t / SLOT), 0, last)
+  st.strip = true
   askThumbs(center)
   local cy = bottom - 72
   local x = Wd / 2 - 128 - 2 * (216 + 14)
@@ -1158,6 +1174,7 @@ end
 
 local function render()
   buttons, out = {}, {}
+  st.strip = false
   if W <= 0 or H <= 0 then return end
   local t = now()
   local dt = math.min(0.1, t - st.last)
@@ -1187,6 +1204,7 @@ local function render()
     elseif st.ui == "editor" then drawEditor() elseif st.ui == "sync" then drawSync() elseif st.ui == "tvs" then drawTvs() end
   end
   if st.ui ~= "tvs" then st.tvsSince = nil end
+  if st.asked and not st.strip then st.asked = nil; thumbs("te") end
 
   -- Cargando (solo si tarda más de 0,3 s, para que no parpadee en cada salto corto).
   local loading = mp.get_property_native("paused-for-cache") or (mp.get_property_native("seeking") and not paused)
@@ -1408,6 +1426,7 @@ mp.observe_property("pause", "bool", function(_, p)
   else st.pausedAt = nil; st.hideAt = now() + 4; if o.from ~= "" and num("time-pos") then st.arrived = true end end
 end)
 
+local readyAt = nil -- el arranque del vídeo, sin competencia
 mp.add_periodic_timer(0.1, function()
   if st.visible and now() > st.hideAt then
     local over = mouse.inside and mouse.used and hit()
@@ -1421,6 +1440,7 @@ mp.add_periodic_timer(0.1, function()
   end
   tellUi()
   render()
+  if readyAt and now() - readyAt > 4 then tellThumbs() end
 end)
 
 mp.register_event("file-loaded", function()
@@ -1448,6 +1468,7 @@ local readySent = false
 mp.register_event("playback-restart", function()
   if readySent then return end
   readySent = true
+  readyAt = now()
   show(4)
   st.hideAt = now() + 4
   -- Bambi puede no estar escuchando aún (se conecta justo después de abrir mpv): se reintenta un rato.

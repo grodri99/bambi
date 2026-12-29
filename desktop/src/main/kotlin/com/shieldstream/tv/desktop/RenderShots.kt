@@ -168,6 +168,18 @@ private fun modernShots(out: File, config: ConfigStore, repository: FakeReposito
     }
     shot("n-inicio-alto", height = 2200)
     shot("n-inicio-pequeno", com.shieldstream.tv.model.AppSkin.GLASS, height = 640, width = 1020)
+    // Arrastrar la portada: a medias, ya en la siguiente y, con un clic que apenas se mueve, su ficha.
+    fun pointer(scene: ImageComposeScene, type: androidx.compose.ui.input.pointer.PointerEventType, x: Float, at: Long) =
+        scene.sendPointerEvent(type, androidx.compose.ui.geometry.Offset(x, 400f), timeMillis = at, buttons = androidx.compose.ui.input.pointer.PointerButtons(isPrimaryPressed = type != androidx.compose.ui.input.pointer.PointerEventType.Release), button = androidx.compose.ui.input.pointer.PointerButton.Primary)
+    fun drag(to: Float, release: Boolean): (ImageComposeScene, () -> Unit) -> Unit = { scene, run ->
+        pointer(scene, androidx.compose.ui.input.pointer.PointerEventType.Press, 1_100f, 0)
+        for (i in 1..10) pointer(scene, androidx.compose.ui.input.pointer.PointerEventType.Move, 1_100f + (to - 1_100f) * i / 10, i * 30L)
+        if (release) pointer(scene, androidx.compose.ui.input.pointer.PointerEventType.Release, to, 400)
+        run()
+    }
+    shot("n-portada-arrastre", act = drag(500f, release = false))
+    shot("n-portada-siguiente", act = drag(500f, release = true))
+    shot("n-portada-clic", act = drag(1_097f, release = true))
     // Las secciones del menú de arriba, que tienen que ser las de la tele.
     (listOf(2, 5, 21).map { FakeRepository.show(it) } + (3..8).map { FakeRepository.movie(it) }).forEach { library.toggleMyList(it) }
     library.createList("Para el finde")
