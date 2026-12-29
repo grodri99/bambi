@@ -5,8 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Icon
@@ -429,7 +427,7 @@ fun DetailsScreen(
                         Column(Modifier.padding(top = 24.dp)) {
                             Text(saga.title, color = BambiColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             BambiLazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 10.dp)) {
-                                items(saga.items, key = { it.key }) { part ->
+                                items(saga.items.distinctBy { it.key }, key = { it.key }) { part ->
                                     PosterCard(part, onClick = { if (part.key != full.key) onOpen(part) }, width = 130.dp)
                                 }
                             }
@@ -534,7 +532,7 @@ private fun Title(text: String) {
 @Composable
 private fun EpisodeRow(episode: Episode, selected: Boolean, progress: Float?, watched: Boolean, blur: Boolean = false, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val hovered = interaction.collectIsHoveredAsState().value || interaction.collectIsFocusedAsState().value
+    val hovered = interaction.isActive()
     val shape = RoundedCornerShape(8.dp)
     Row(
         Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(shape)
@@ -615,9 +613,9 @@ internal fun CastRow(cast: List<CastMember>, onPerson: (CastMember) -> Unit) {
     Column(Modifier.padding(top = 24.dp)) {
         Text("Reparto", color = BambiColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         BambiLazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 10.dp)) {
-            items(cast, key = { it.name + it.role }) { c ->
+            items(cast.distinctBy { it.name + it.role }, key = { it.name + it.role }) { c ->
                 val interaction = remember { MutableInteractionSource() }
-                val hovered = interaction.collectIsHoveredAsState().value || interaction.collectIsFocusedAsState().value
+                val hovered = interaction.isActive()
                 Column(
                     Modifier.width(96.dp).clip(RoundedCornerShape(10.dp))
                         .hoverable(interaction)

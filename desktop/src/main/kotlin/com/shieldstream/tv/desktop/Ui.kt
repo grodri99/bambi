@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -91,6 +92,25 @@ object BambiShapes {
     val Panel: RoundedCornerShape get() = Skins.of(BambiColors.skin).panel
     val Pill = RoundedCornerShape(50)
     val Poster: RoundedCornerShape get() = Skins.of(BambiColors.skin).poster
+}
+
+/**
+ * Con el puntero encima o, si se maneja con el teclado, con el foco. Los dos estados se piden siempre, sin meterlos en un
+ * «||» o un «&&»: si uno se salta unas veces sí y otras no, Compose pierde la cuenta y la app se cierra.
+ */
+@Composable
+internal fun InteractionSource.isHot(): Boolean {
+    val hovered by collectIsHoveredAsState()
+    val focused by collectIsFocusedAsState()
+    return hovered || (focused && InputMode.keyboard)
+}
+
+/** Con el puntero o el foco, da igual cómo se maneje. */
+@Composable
+internal fun InteractionSource.isActive(): Boolean {
+    val hovered by collectIsHoveredAsState()
+    val focused by collectIsFocusedAsState()
+    return hovered || focused
 }
 
 @Composable

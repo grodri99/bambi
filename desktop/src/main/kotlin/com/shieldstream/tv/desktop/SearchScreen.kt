@@ -19,8 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -213,7 +211,7 @@ fun OnScreenKeyboard(qwerty: Boolean, onKey: (String) -> Unit, onDelete: () -> U
 @Composable
 private fun KeyCap(width: androidx.compose.ui.unit.Dp, label: String?, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val active = interaction.collectIsHoveredAsState().value || (interaction.collectIsFocusedAsState().value && InputMode.keyboard)
+    val active = interaction.isHot()
     val ink = if (active) Color.Black else Color.White
     Box(
         Modifier.width(width).height(51.dp).background(if (active) Color.White else KeyColor, KeyShape)

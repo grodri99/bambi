@@ -9,8 +9,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -118,15 +116,10 @@ internal fun TopBar(navigator: Navigator, profile: DesktopProfile, newEpisodes: 
     }
 }
 
-/** Con el puntero o el foco. */
-@Composable
-private fun isHot(interaction: MutableInteractionSource): Boolean =
-    interaction.collectIsHoveredAsState().value || (interaction.collectIsFocusedAsState().value && InputMode.keyboard)
-
 @Composable
 private fun TopBarItem(icon: ImageVector?, label: String?, selected: Boolean, dot: Boolean = false, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val hot = isHot(interaction)
+    val hot = interaction.isHot()
     val scale by animateFloatAsState(if (hot) 1.06f else 1f)
     // Pastilla blanca al pasar por encima y translúcida (en Cristal, del color del perfil) en la que se está.
     val background = when {
@@ -159,7 +152,7 @@ private fun TopBarItem(icon: ImageVector?, label: String?, selected: Boolean, do
 @Composable
 private fun YearButton(label: String, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val hot = isHot(interaction)
+    val hot = interaction.isHot()
     val ink = if (hot) Color.Black else BambiColors.OnAccent
     Row(
         Modifier.background(if (hot) Color.White else BambiColors.Accent, BambiShapes.Pill)
@@ -176,7 +169,7 @@ private fun YearButton(label: String, onClick: () -> Unit) {
 @Composable
 private fun ProfileButton(profile: DesktopProfile, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val hot = isHot(interaction)
+    val hot = interaction.isHot()
     val scale by animateFloatAsState(if (hot) 1.08f else 1f)
     Row(
         Modifier.scale(scale).hoverable(interaction).clickable(interactionSource = interaction, indication = null, onClick = onClick),
@@ -195,7 +188,7 @@ private fun ProfileButton(profile: DesktopProfile, onClick: () -> Unit) {
 @Composable
 internal fun BackLink(onBack: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val interaction = remember { MutableInteractionSource() }
-    val hot = isHot(interaction)
+    val hot = interaction.isHot()
     Text(
         "←  Volver", color = if (hot) Color.Black else Color.White.copy(alpha = 0.78f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
         modifier = modifier.background(if (hot) Color.White else Color.Black.copy(alpha = 0.28f), BambiShapes.Pill).hoverable(interaction)
@@ -207,7 +200,7 @@ internal fun BackLink(onBack: () -> Unit, modifier: Modifier = Modifier, enabled
 @Composable
 internal fun ChipButton(label: String, selected: Boolean = false, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val hot = isHot(interaction)
+    val hot = interaction.isHot()
     Text(
         label, color = if (hot) Color.Black else Color.White, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1,
         modifier = Modifier.background(if (hot) Color.White else Color.White.copy(alpha = if (selected) 0.22f else 0.08f), BambiShapes.Pill)

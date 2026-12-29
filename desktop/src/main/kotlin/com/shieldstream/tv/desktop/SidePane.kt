@@ -89,7 +89,8 @@ internal val LocalInPanel = staticCompositionLocalOf { false }
 internal fun SideMenuItem(text: String, selected: Boolean, requester: FocusRequester, note: String? = null, onSelect: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val focused = interaction.collectIsFocusedAsState().value && InputMode.keyboard
+    val focus by interaction.collectIsFocusedAsState()
+    val focused = focus && InputMode.keyboard
     LaunchedEffect(focused) { if (focused) onSelect() }
     val ink = if (focused) Color.Black else if (selected || hovered) Color.White else Color.White.copy(alpha = 0.68f)
     Row(
@@ -124,7 +125,9 @@ internal fun FocusRow(
     content: @Composable RowScope.(ink: Color, hot: Boolean) -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val hot = enabled && (interaction.collectIsHoveredAsState().value || (interaction.collectIsFocusedAsState().value && InputMode.keyboard))
+    // Aparte: con «enabled && …isHot()», las filas tapadas por un panel se lo saltaban y Bambi se cerraba al destaparlas.
+    val touched = interaction.isHot()
+    val hot = enabled && touched
     LaunchedEffect(hot) { if (hot) onHot() }
     Row(
         modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RowShape)

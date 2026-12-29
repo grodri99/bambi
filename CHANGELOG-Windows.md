@@ -1,5 +1,11 @@
 # Changelog — Bambi para Windows
 
+## [1.0.14] — 2026-12-30
+
+### Arreglado
+- Bambi se cerraba en Ajustes al cambiar de tema (o cualquier otro ajuste de los que se eligen en el panel de la derecha)
+  y cerrar el panel.
+
 ## [1.0.13] — 2026-12-29
 
 Al día con la tele: todo lo que ha ganado Bambi desde la 1.0.9.

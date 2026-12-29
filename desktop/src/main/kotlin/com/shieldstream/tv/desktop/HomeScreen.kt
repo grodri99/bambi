@@ -7,8 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -318,7 +316,7 @@ fun PillButton(
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val hovered = interaction.collectIsHoveredAsState().value || interaction.collectIsFocusedAsState().value
+    val hovered = interaction.isActive()
     val scale by animateFloatAsState(if (hovered) 1.04f else 1f)
     val white = primary || hovered
     // Principal: blanco sólido. Secundario: cristal con filo fino; al pasar por encima, blanco.
@@ -359,7 +357,7 @@ internal fun ContinueRow(
         BambiLazyRow(contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(entries, key = { it.key }) { entry ->
                 val interaction = remember { MutableInteractionSource() }
-                val hovered = interaction.collectIsHoveredAsState().value || interaction.collectIsFocusedAsState().value
+                val hovered = interaction.isActive()
                 val scale by animateFloatAsState(if (hovered) 1.05f else 1f)
                 var menu by remember { mutableStateOf(false) }
                 val what = if (entry.season != null) "el episodio" else "la película"
@@ -494,7 +492,7 @@ private fun PlaySomething(actions: HomeActions) {
 @Composable
 internal fun QuickChip(text: String, icon: ImageVector, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val hovered = interaction.collectIsHoveredAsState().value || interaction.collectIsFocusedAsState().value
+    val hovered = interaction.isActive()
     Row(
         Modifier.background(if (hovered) Color.White else BambiColors.Glass, BambiShapes.Pill)
             .border(1.dp, if (hovered) Color.White else Color.White.copy(alpha = 0.12f), BambiShapes.Pill)

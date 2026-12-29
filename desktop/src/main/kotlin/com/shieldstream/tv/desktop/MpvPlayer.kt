@@ -229,7 +229,8 @@ object MpvPlayer {
             if (request.subLang == "no") add("--sid=no")
             else add("--slang=" + listOfNotNull(request.subLang, languages).joinToString(","))
             // HDR: con el HDR de Windows activado, el vídeo sale en HDR; si no, mpv lo convierte a la pantalla.
-            add("--target-colorspace-hint=yes")
+            // (En las fotos del recorrido, sin HDR: la captura de pantalla sacaría los colores lavados.)
+            add("--target-colorspace-hint=${if (Tour.photos) "no" else "yes"}")
             if (request.matchRefresh) add("--video-sync=display-resample")
             add("--script=${BambiScript.write(dir).absolutePath}")
             add("--hwdec=auto-safe")

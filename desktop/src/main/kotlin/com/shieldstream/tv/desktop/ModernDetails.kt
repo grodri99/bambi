@@ -7,8 +7,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -197,7 +195,7 @@ internal fun RatingsLine(item: CatalogItem, info: TitleDetails?) {
 @Composable
 internal fun OptionLine(action: DetailAction, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
-    val hot = interaction.collectIsHoveredAsState().value || (interaction.collectIsFocusedAsState().value && InputMode.keyboard)
+    val hot = interaction.isHot()
     val white = hot || action.primary
     Row(
         modifier.width(360.dp).height(48.dp).clip(BambiShapes.Control)
@@ -220,7 +218,7 @@ private fun Episodes(block: EpisodesBlock) {
             items(block.seasons, key = { it.number }) { s ->
                 val on = s.number == block.season
                 val interaction = remember { MutableInteractionSource() }
-                val hot = interaction.collectIsHoveredAsState().value || (interaction.collectIsFocusedAsState().value && InputMode.keyboard)
+                val hot = interaction.isHot()
                 Text(
                     s.name.ifBlank { "Temporada ${s.number}" }, color = if (on || hot) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clip(BambiShapes.Pill).background(if (on || hot) Color.White else BambiColors.SurfaceHigh).hoverable(interaction)
@@ -259,7 +257,7 @@ private fun EpisodesBlock.watched(e: Episode): Boolean = library.progressFor(ite
 @Composable
 private fun EpisodeCard(ep: Episode, block: EpisodesBlock) {
     val interaction = remember { MutableInteractionSource() }
-    val hot = interaction.collectIsHoveredAsState().value || (interaction.collectIsFocusedAsState().value && InputMode.keyboard)
+    val hot = interaction.isHot()
     val progress = block.library.progressFor(block.item, ep.season, ep.number)
     val watched = progress?.finished == true
     val upcoming = ep.isUpcoming()

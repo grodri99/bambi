@@ -45,7 +45,7 @@ fun main(args: Array<String>) {
     }
     // Si algo revienta, que quede escrito (Bambi se abre sin consola).
     Thread.setDefaultUncaughtExceptionHandler { _, e ->
-        runCatching { File(System.getProperty("java.io.tmpdir"), "bambi-error.log").appendText(e.stackTraceToString() + "\n") }
+        runCatching { File(System.getProperty("java.io.tmpdir"), "bambi-error.log").appendText("${java.time.LocalDateTime.now()} · Bambi ${Updater.VERSION} (${Updater.BUILD})\n${e.stackTraceToString()}\n") }
     }
     val tour = System.getProperty("bambi.tour")?.let { Tour(File(it)) }
     // En el recorrido de prueba, dibujo por software: las capturas de pantalla (Robot) a veces salen negras con DirectX.

@@ -8,8 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -164,7 +162,7 @@ private fun Message(text: String) = Text(text, color = BambiColors.Muted, fontSi
 @Composable
 private fun MenuRow(selected: Boolean, onClick: () -> Unit, content: @Composable androidx.compose.foundation.layout.RowScope.(Boolean) -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val hot = interaction.collectIsHoveredAsState().value || (interaction.collectIsFocusedAsState().value && InputMode.keyboard)
+    val hot = interaction.isHot()
     val bar = BambiColors.Accent
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = if (hot) 0.1f else 0f))
@@ -192,7 +190,7 @@ private fun OptionSwitch(text: String, on: Boolean, onClick: () -> Unit) = MenuR
 @Composable
 private fun SourceLine(source: DesktopSource, notice: String?, modifier: Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val hot = interaction.collectIsHoveredAsState().value || (interaction.collectIsFocusedAsState().value && InputMode.keyboard)
+    val hot = interaction.isHot()
     val open = hot || notice != null
     val accent = BambiColors.Accent
     Row(

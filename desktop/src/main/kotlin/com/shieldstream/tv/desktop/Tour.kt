@@ -58,6 +58,7 @@ class Tour(private val dir: File) {
             "foro" -> { forum(window, navigator, repository, session, profiles, trakt); return }
             "foro2" -> { forum2(window, navigator, repository); return }
             "repro" -> { player(window, navigator, repository, session, profiles); return }
+            "fotos" -> { photos(window, navigator, repository, session, profiles); return }
             "nuevo" -> { news(window, navigator, repository, session, profiles); return }
             "foro3", "foro3dx" -> { forum3(window, navigator, repository, session, profiles); return }
         }
@@ -715,6 +716,122 @@ class Tour(private val dir: File) {
             dispose()
         }
         ImageIO.write(sheet, "png", File(dir, "tira-$name.png"))
+    }
+
+    /** Las capturas del README y del foro: 1920×1080, sin el marco de la ventana y con un perfil de usar y tirar. */
+    private suspend fun photos(window: ComposeWindow, navigator: Navigator, repository: DesktopRepository, session: Session, profiles: ProfileStore) {
+        System.setErr(java.io.PrintStream(File(dir, "tour-err.txt"), "UTF-8"))
+        photos = true
+        window.placement = androidx.compose.ui.window.WindowPlacement.Floating
+        delay(500)
+        window.setBounds(120, 60, 1920 + window.insets.left + window.insets.right, 1080 + window.insets.top + window.insets.bottom)
+        window.isAlwaysOnTop = true
+        window.toFront()
+        val guest = DesktopProfile(name = "Prueba")
+        profiles.save(guest)
+        suspend fun photo(name: String) {
+            val area = window.contentPane
+            fun grab() = Robot().createMultiResolutionScreenCapture(Rectangle(area.locationOnScreen, area.size)).resolutionVariants.maxByOrNull { it.getWidth(null) } as BufferedImage
+            var capture = grab()
+            // A veces la ventana sale negra hasta que cambia de tamaño.
+            var tries = 0
+            while (tries++ < 4 && (0 until 400).all { i -> capture.getRGB(capture.width * (i % 20 * 2 + 1) / 40, capture.height * (i / 20 * 2 + 1) / 40) and 0xFFFFFF == 0 }) {
+                log("$name en negro")
+                window.setSize(window.width, window.height - 1)
+                delay(400)
+                window.setSize(window.width, window.height + 1)
+                window.toFront()
+                delay(2_000)
+                capture = grab()
+            }
+            ImageIO.write(capture, "png", File(dir, "foto-$name.png"))
+            log("foto $name ${capture.width}×${capture.height}")
+        }
+        try {
+            session.profile = guest
+            navigator.section(Screen.Home)
+            delay(12_000)
+            photo("inicio")
+            navigator.listStates["home-ALL-${guest.id}"]?.let { list ->
+                for (row in 1..3) {
+                    list.scrollToItem(row)
+                    delay(3_000)
+                    photo("filas-$row")
+                }
+            }
+            val movie = repository.search("Interstellar").first { it.type == MediaType.MOVIE }
+            val full = repository.details(movie).item
+            navigator.open(Screen.Details(full))
+            delay(7_000)
+            photo("ficha")
+            navigator.back()
+            delay(800)
+            DetailsTourHook.openSources = true
+            navigator.open(Screen.Details(full))
+            delay(10_000)
+            DetailsTourHook.openSources = false
+            photo("fuentes")
+            navigator.section(Screen.Home)
+            navigator.open(Screen.WhatToWatch)
+            delay(8_000)
+            photo("que-vemos")
+            navigator.section(Screen.Releases)
+            delay(4_000)
+            photo("episodios")
+            SettingsTourHook.tab = SettingsTab.LOOK
+            navigator.section(Screen.Settings)
+            delay(2_000)
+            photo("ajustes")
+            when (val pick = pickPlayable(repository.sources(full, null).last().sources.filter { it.quality != com.shieldstream.tv.model.Quality.UHD_2160 }, "debrid")) {
+                is Pick.Failed -> log("no se pudo reproducir: ${pick.message}")
+                is Pick.Ready -> {
+                    log("fuente: ${pick.source.quality.label} · ${pick.source.sizeBytes / 1_000_000} MB")
+                    navigator.section(Screen.Home)
+                    navigator.open(Screen.Details(full))
+                    navigator.open(Screen.Player(PlayRequest(pick.source, full, null, full.title, startSec = 2_200.0, info = repository.playbackInfo(full, null))))
+                    delay(12_000)
+                    suspend fun press(vararg keys: Int) = keys.forEach { PlayerControl.handleKey(it, java.awt.event.KeyEvent.CHAR_UNDEFINED); delay(200) }
+                    for (at in listOf(2_190.0, 4_000.0, 5_050.0, 7_400.0)) {
+                        PlayerControl.session?.setProperty("time-pos", "$at")
+                        delay(5_000)
+                        press(java.awt.event.KeyEvent.VK_RIGHT, java.awt.event.KeyEvent.VK_RIGHT)
+                        delay(6_000)
+                        photo("miniaturas-${at.toInt()}")
+                        press(java.awt.event.KeyEvent.VK_ESCAPE)
+                        delay(800)
+                    }
+                    press(java.awt.event.KeyEvent.VK_SPACE)
+                    delay(3_500)
+                    photo("pausa")
+                    press(java.awt.event.KeyEvent.VK_SPACE)
+                    delay(800)
+                    press(java.awt.event.KeyEvent.VK_DOWN)
+                    delay(300)
+                    if (!PlayerControl.overlayOpen) press(java.awt.event.KeyEvent.VK_DOWN)
+                    delay(1_000)
+                    photo("audio-subtitulos")
+                    press(java.awt.event.KeyEvent.VK_ESCAPE)
+                    delay(800)
+                    PlayerControl.session?.key("e")
+                    delay(1_200)
+                    photo("editor-subtitulos")
+                    PlayerControl.session?.let { PlayerControl.quit(it) }
+                    delay(2_500)
+                }
+            }
+        } finally {
+            SettingsTourHook.tab = null
+            photos = false
+            window.isAlwaysOnTop = false
+            profiles.delete(guest.id)
+            File(ConfigStore.defaultFile().parentFile, "library-${guest.id}.json").delete()
+        }
+        log("FOTOS hecho")
+    }
+
+    companion object {
+        /** Se están sacando las fotos. */
+        @Volatile var photos = false
     }
 
     private suspend fun news(window: ComposeWindow, navigator: Navigator, repository: DesktopRepository, session: Session, profiles: ProfileStore) {

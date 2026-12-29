@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -263,7 +262,7 @@ private fun QualityFilter(selected: Quality?, all: List<DesktopSource>, onSelect
 @Composable
 private fun BestSource(source: DesktopSource, onPlay: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val hovered = interaction.collectIsHoveredAsState().value || interaction.collectIsFocusedAsState().value
+    val hovered = interaction.isActive()
     val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape)
@@ -307,7 +306,7 @@ private fun SourceGroup(
     row: @Composable (DesktopSource) -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val hovered = interaction.collectIsHoveredAsState().value || interaction.collectIsFocusedAsState().value
+    val hovered = interaction.isActive()
     val rotation by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f)
     val cached = list.count { it.cached }
     val best = list.map { it.quality }.filter { it.rank > 0 }.maxByOrNull { it.rank }
@@ -362,7 +361,7 @@ private fun SourceGroup(
 @Composable
 private fun SourceRow(source: DesktopSource, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val hovered = interaction.collectIsHoveredAsState().value || interaction.collectIsFocusedAsState().value
+    val hovered = interaction.isActive()
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
             .background(if (hovered) Color.White.copy(alpha = 0.07f) else Color.Transparent)

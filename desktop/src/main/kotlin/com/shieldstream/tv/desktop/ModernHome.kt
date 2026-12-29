@@ -448,7 +448,7 @@ private fun HeroPage(hero: Hero, actions: HomeActions, modifier: Modifier) {
 @Composable
 private fun HeroButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, primary: Boolean = false, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val hot = interaction.collectIsHoveredAsState().value || (interaction.collectIsFocusedAsState().value && InputMode.keyboard)
+    val hot = interaction.isHot()
     val scale by animateFloatAsState(if (hot) 1.04f else 1f)
     val ink = if (primary || hot) Color.Black else Color.White
     Row(

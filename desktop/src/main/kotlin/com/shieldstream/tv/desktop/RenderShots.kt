@@ -226,7 +226,7 @@ private fun modernShots(out: File, config: ConfigStore, repository: FakeReposito
 }
 
 /** Imágenes inventadas para las capturas: fondos, carátulas y logos. */
-private object Art {
+internal object Art {
     lateinit var dir: File
 
     private fun image(name: String, w: Int, h: Int, alpha: Boolean = false, draw: java.awt.Graphics2D.() -> Unit): String {
@@ -276,7 +276,7 @@ private object Art {
     }
 }
 
-private class FakeRepository : DesktopRepository {
+internal class FakeRepository : DesktopRepository {
     override suspend fun facts(item: CatalogItem) = item.id.toIntOrNull()?.let { n ->
         com.shieldstream.tv.model.TitleFacts(listOf("Todos", "7+", "12+", "16+", "18+")[n % 5], if (item.type == MediaType.TV) "${n % 6 + 1} temporadas" else "1 h ${10 + n % 45} min", listOf("Aventuras", "Drama", "Misterio").drop(n % 2), Art.logo(n, item.title))
     }

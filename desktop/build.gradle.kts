@@ -85,7 +85,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Bambi"
-            packageVersion = "1.0.13"
+            packageVersion = "1.0.14"
             windows {
                 menuGroup = "Bambi"
                 shortcut = true

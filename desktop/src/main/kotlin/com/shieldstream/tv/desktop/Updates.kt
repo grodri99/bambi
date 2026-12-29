@@ -30,10 +30,10 @@ import java.io.File
  * 6 horas; si hay una versión nueva para Windows (MSI o zip), se avisa, y solo al pulsar se descarga y se instala.
  */
 object Updater {
-    const val VERSION = "1.0.13"
+    const val VERSION = "1.0.14"
 
     /** Se sube en cada instalador nuevo de la misma versión (Windows no deja instalar encima uno con el mismo número); con otra versión, a 1. */
-    const val BUILD = 5
+    const val BUILD = 1
     const val REPO = "grodri99/bambi"
     const val CHECK_EVERY_MS = 6 * 3_600_000L
 
