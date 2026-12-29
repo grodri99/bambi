@@ -1,10 +1,5 @@
 package com.shieldstream.tv.player
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.net.Uri
-import android.util.Log
-import android.util.LruCache
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,10 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,225 +34,88 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.media3.common.MediaItem
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.effect.Presentation
-import androidx.media3.exoplayer.SeekParameters
-import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
-import androidx.media3.common.Effect
-import androidx.media3.common.MimeTypes
-import androidx.media3.effect.SingleColorLut
-import com.shieldstream.tv.player.thumbs.ThumbFrameExtractor
-import kotlin.math.max
-import kotlin.math.pow
-import kotlin.math.roundToInt
-import com.google.common.util.concurrent.MoreExecutors
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
+import androidx.media3.datasource.DataSource
+import androidx.media3.exoplayer.ExoPlayer
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.resume
 
+/** La barra se mueve de 10 en 10 segundos. */
 internal const val THUMB_SLOT_MS = 10_000L
 
-private const val THUMB_HEIGHT_PX = 216
+/** Las de los lados que no se ven, por si se sigue avanzando. */
+private const val AHEAD_SLOTS = 6
 
-private const val CACHE_BYTES = 24 * 1024 * 1024
+/** Mientras llega la suya se enseña, apagada, la más cercana: en el centro, hasta de dos minutos y medio; a los lados, casi la misma. */
+private const val CENTER_TOLERANCE_MS = 160_000L
+private const val SIDE_TOLERANCE_MS = 6_000L
 
-private const val IDLE_RELEASE_MS = 30_000L
+/** El arranque del vídeo, sin competencia. */
+private const val START_DELAY_MS = 4_000L
+private const val PROGRESS_MS = 1_000L
+private const val HEALTHY_BUFFER_MS = 8_000L
 
+/**
+ * Las miniaturas del vídeo que se está viendo; null si están apagadas en Ajustes. Se cierran al salir de la app y se
+ * retoman al volver.
+ */
 @OptIn(UnstableApi::class)
-internal class SeekThumbnails(context: Context, uri: Uri, pqHdr: Boolean) {
-
-    private val extractor = ThumbFrameExtractor(
-        context,
-        ThumbFrameExtractor.Configuration.Builder()
-            .setSeekParameters(SeekParameters.CLOSEST_SYNC)
-            .setMediaCodecSelector(HardwareWithoutDolbyVision)
-            .build(),
-    )
-
-    private val cache = object : LruCache<Long, Bitmap>(CACHE_BYTES) {
-        override fun sizeOf(key: Long, value: Bitmap): Int = value.byteCount
-    }
-    private val failed = HashSet<Long>()
-    private var consecutiveFailures = 0
-    private var released = false
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var worker: Job? = null
-
-    private var wanted: List<Long> = emptyList()
-
-    var version by mutableIntStateOf(0)
-        private set
-
-    var broken by mutableStateOf(false)
-        private set
-
-    init {
-        val effects = buildList<Effect> {
-            add(Presentation.createForHeight(THUMB_HEIGHT_PX))
-            if (pqHdr) add(PqToSdr.lut)
-        }
-        extractor.setMediaItem(MediaItem.fromUri(uri), effects)
-    }
-
-    fun get(slot: Long): Bitmap? = cache.get(slot)
-
-    fun want(slots: List<Long>) {
-        wanted = slots
-        if (worker?.isActive != true && !released && !broken) worker = scope.launch { work() }
-    }
-
-    private suspend fun work() {
-        while (!released && !broken) {
-            val slot = wanted.firstOrNull { cache.get(it) == null && it !in failed } ?: return
-            val result = withTimeoutOrNull(FRAME_TIMEOUT_MS) { frameAt(slot * THUMB_SLOT_MS) }
-            if (released) return
-            when {
-                result == null -> {
-                    Log.w(TAG, "Fotograma ${slot * THUMB_SLOT_MS} ms: sin respuesta en $FRAME_TIMEOUT_MS ms")
-                    broken = true
-                }
-                result.isSuccess -> {
-                    cache.put(slot, result.getOrThrow())
-                    consecutiveFailures = 0
-                    version++
-                }
-                else -> {
-                    failed += slot
-                    if (++consecutiveFailures >= MAX_FAILURES) {
-                        Log.w(TAG, "Sin miniaturas para este archivo (fallan $MAX_FAILURES seguidas)")
-                        broken = true
-                    }
-                }
-            }
-        }
-    }
-
-    private suspend fun frameAt(positionMs: Long): Result<Bitmap> = suspendCancellableCoroutine { cont ->
-        val future = extractor.getFrame(positionMs)
-        future.addListener(
-            {
-                val result = runCatching { future.get().bitmap }
-                    .onFailure { Log.w(TAG, "Fotograma $positionMs ms: ${it.cause?.message ?: it.message}") }
-                if (cont.isActive) cont.resume(result)
-            },
-            MoreExecutors.directExecutor(),
-        )
-    }
-
-    fun release() {
-        if (released) return
-        released = true
-        scope.cancel()
-        runCatching { extractor.release() }
-        cache.evictAll()
-    }
-
-    private companion object {
-        const val TAG = "SeekThumbs"
-        const val FRAME_TIMEOUT_MS = 8_000L
-        const val MAX_FAILURES = 3
-    }
-}
-
-@UnstableApi
-internal val HardwareWithoutDolbyVision = MediaCodecSelector { mimeType, secure, tunneling ->
-    if (mimeType == MimeTypes.VIDEO_DOLBY_VISION) MediaCodecSelector.DEFAULT.getDecoderInfos(MimeTypes.VIDEO_H265, secure, tunneling)
-    else MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, secure, tunneling)
-}
-
-@OptIn(UnstableApi::class)
-internal object PqToSdr {
-    private const val SIZE = 33
-    private const val M1 = 0.1593017578125
-    private const val M2 = 78.84375
-    private const val C1 = 0.8359375
-    private const val C2 = 18.8515625
-    private const val C3 = 18.6875
-    private const val REF_NITS = 100.0
-    private const val WHITE = 1000.0 / REF_NITS
-
-    val lut: SingleColorLut by lazy {
-        val step = 1.0 / (SIZE - 1)
-        SingleColorLut.createFromCube(
-            Array(SIZE) { r -> Array(SIZE) { g -> IntArray(SIZE) { b -> map(r * step, g * step, b * step) } } },
-        )
-    }
-
-    private fun pqToNits(signal: Double): Double {
-        val p = signal.coerceIn(0.0, 1.0).pow(1.0 / M2)
-        return (max(p - C1, 0.0) / (C2 - C3 * p)).pow(1.0 / M1) * 10_000.0
-    }
-
-    private fun map(r: Double, g: Double, b: Double): Int {
-        val rl = pqToNits(r)
-        val gl = pqToNits(g)
-        val bl = pqToNits(b)
-        val y = 0.2627 * rl + 0.6780 * gl + 0.0593 * bl
-        if (y <= 0.0) return android.graphics.Color.BLACK
-        val x = y / REF_NITS
-        val scale = (x * (1 + x / (WHITE * WHITE)) / (1 + x)) / x / REF_NITS
-        val r2 = rl * scale
-        val g2 = gl * scale
-        val b2 = bl * scale
-        fun out(v: Double) = (v.coerceIn(0.0, 1.0).pow(1 / 2.2) * 255).roundToInt()
-        return android.graphics.Color.rgb(
-            out(1.6605 * r2 - 0.5876 * g2 - 0.0728 * b2),
-            out(-0.1246 * r2 + 1.1329 * g2 - 0.0083 * b2),
-            out(-0.0182 * r2 - 0.1006 * g2 + 1.1187 * b2),
-        )
-    }
-}
-
 @Composable
-internal fun rememberSeekThumbnails(uri: Uri?, pqHdr: Boolean, active: Boolean): SeekThumbnails? {
-    val context = LocalContext.current
-    var thumbs by remember(uri, pqHdr) { mutableStateOf<SeekThumbnails?>(null) }
-    LaunchedEffect(uri, pqHdr, active) {
-        if (uri == null) return@LaunchedEffect
-        if (active) {
-            if (thumbs == null) {
-                thumbs = runCatching { SeekThumbnails(context, uri, pqHdr) }
-                    .onFailure { Log.w("SeekThumbs", "No se pudo crear el extractor: ${it.message}") }
-                    .getOrNull()
-            }
-        } else if (thumbs != null) {
-            delay(IDLE_RELEASE_MS)
-            thumbs?.release()
-            thumbs = null
+internal fun rememberStoryboard(
+    player: ExoPlayer?,
+    source: StoryboardSource?,
+    dataSourceFactory: DataSource.Factory,
+    scrubbing: Boolean,
+): Storyboard? {
+    val context = LocalContext.current.applicationContext
+    var storyboard by remember { mutableStateOf<Storyboard?>(null) }
+    LifecycleStartEffect(source) {
+        val opened = source?.let { Storyboard(context, it, dataSourceFactory) }
+        storyboard = opened
+        onStopOrDispose {
+            opened?.close()
+            storyboard = null
         }
     }
-    DisposableEffect(uri, pqHdr) {
-        onDispose {
-            thumbs?.release()
-            thumbs = null
+    LaunchedEffect(storyboard, player) {
+        val board = storyboard ?: return@LaunchedEffect
+        val playing = player ?: return@LaunchedEffect
+        while (playing.playbackState != Player.STATE_READY) delay(PROGRESS_MS)
+        delay(START_DELAY_MS)
+        while (true) {
+            board.progress(playing.currentPosition, playing.hasBufferToSpare())
+            delay(PROGRESS_MS)
         }
     }
-    return thumbs
+    LaunchedEffect(storyboard, scrubbing) { if (!scrubbing) storyboard?.scrubEnded() }
+    return storyboard
 }
+
+/** Va sobrada: no se le quita conexión si está llenando la reserva. */
+private fun Player.hasBufferToSpare(): Boolean =
+    playbackState == Player.STATE_READY && (totalBufferedDuration >= HEALTHY_BUFFER_MS || !isLoading)
 
 @Composable
 internal fun SeekThumbnailStrip(
-    thumbs: SeekThumbnails?,
+    storyboard: Storyboard?,
     targetMs: Long,
     durationMs: Long,
     modifier: Modifier = Modifier,
 ) {
     val lastSlot = (durationMs / THUMB_SLOT_MS).coerceAtLeast(0L)
     val center = (targetMs / THUMB_SLOT_MS).coerceIn(0L, lastSlot)
-    val slots = (-2..2).map { center + it }
-    LaunchedEffect(thumbs, center) {
-        thumbs?.want(listOf(0, -1, 1, -2, 2).map { center + it }.filter { it in 0..lastSlot })
+    var previous by remember { mutableLongStateOf(center) }
+    LaunchedEffect(storyboard, center) {
+        // Hacia donde se va, algunas más de las que se ven.
+        val direction = if (center >= previous) 1 else -1
+        previous = center
+        val slots = listOf(0, direction, -direction, 2 * direction, -2 * direction) + (3..AHEAD_SLOTS).map { it * direction }
+        storyboard?.want(slots.map { center + it }.filter { it in 0..lastSlot }.map { it * THUMB_SLOT_MS })
     }
-    val version = thumbs?.version
+    storyboard?.version // Se repinta con cada una que llega.
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = formatTime(targetMs),
@@ -274,14 +131,14 @@ internal fun SeekThumbnailStrip(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().wrapContentWidth(unbounded = true),
         ) {
-            slots.forEach { slot ->
+            (-2..2).map { center + it }.forEach { slot ->
                 val isCenter = slot == center
+                val inside = slot in 0..lastSlot
                 ThumbCard(
-                    bitmap = if (slot in 0..lastSlot) thumbs?.get(slot) else null,
-                    label = if (slot in 0..lastSlot && !isCenter) formatTime(slot * THUMB_SLOT_MS) else null,
-                    visible = slot in 0..lastSlot,
+                    image = if (inside) storyboard?.image(slot * THUMB_SLOT_MS, if (isCenter) CENTER_TOLERANCE_MS else SIDE_TOLERANCE_MS) else null,
+                    label = if (inside && !isCenter) formatTime(slot * THUMB_SLOT_MS) else null,
+                    visible = inside,
                     highlighted = isCenter,
-                    loading = thumbs != null && thumbs.broken.not() && version != null,
                 )
             }
         }
@@ -289,31 +146,32 @@ internal fun SeekThumbnailStrip(
 }
 
 @Composable
-private fun ThumbCard(bitmap: Bitmap?, label: String?, visible: Boolean, highlighted: Boolean, loading: Boolean) {
+private fun ThumbCard(image: Storyboard.Shown?, label: String?, visible: Boolean, highlighted: Boolean) {
     val width = if (highlighted) 256.dp else 216.dp
     val height = width * 9 / 16
     if (!visible) {
         Spacer(Modifier.size(width, height))
         return
     }
-    val shape = RoundedCornerShape(6.dp)
+    val shape = AppShapes.Image
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(width, height)
             .clip(shape)
-            .background(Color(0xFF15161E))
+            .background(AppColors.Dialog)
             .border(if (highlighted) 2.dp else 1.dp, if (highlighted) Color.White else Color.White.copy(alpha = 0.15f), shape),
     ) {
-        if (bitmap != null) {
+        if (image != null) {
             Image(
-                bitmap = bitmap.asImageBitmap(),
+                bitmap = image.bitmap.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
+                alpha = if (image.exact) 1f else 0.5f,
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (label != null) {
-            Text(label, color = Color.White.copy(alpha = if (loading) 0.35f else 0.6f), style = MaterialTheme.typography.bodyMedium)
+            Text(label, color = Color.White.copy(alpha = 0.5f), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

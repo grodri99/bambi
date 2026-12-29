@@ -43,6 +43,7 @@ class StreamSearchBehaviorTest {
     private val debrid = MutableStateFlow(DebridService.REAL_DEBRID)
     private val settings = mockk<SettingsRepository> {
         every { sourceProviders } returns providers
+        every { addonsOnlySources } returns kotlinx.coroutines.flow.MutableStateFlow(false)
         every { debridService } returns debrid
         every { spanishFirst } returns MutableStateFlow(false)
     }
@@ -88,6 +89,7 @@ class StreamSearchBehaviorTest {
         assertEquals(listOf(hash('a'), hash('b')), native.map { it.infoHash })
         assertEquals("THEPIRATEBAY:${hash('a')}:0", native.first().id)
         assertTrue(native.all { it.season == 1 && it.episode == 2 })
+        assertEquals(listOf(false, true), native.map { it.seasonPack })
 
         debrid.value = DebridService.PREMIUMIZE
         assertEquals(listOf(hash('a')), search(show, episode).map { it.infoHash })
@@ -110,6 +112,25 @@ class StreamSearchBehaviorTest {
         assertEquals(listOf(hash('a'), hash('d')), sources.map { it.infoHash })
         assertEquals(2L * 1024 * 1024 * 1024, sources.first().sizeBytes)
         assertEquals(12, sources.first().seeders)
+    }
+
+    @Test
+    fun `a slow addon does not hold back the sources of a fast one`() = runTest {
+        providers.value = setOf(SourceProvider.AIOSTREAMS)
+        secrets[TokenStore.keyNameFor(ApiService.AIOSTREAMS)] = "https://rapido.test/manifest.json\nhttps://lento.test/manifest.json"
+        coEvery { torrentio.raw(any()) } throws java.io.IOException("sin manifiesto")
+        fun answer(c: Char) = TorrentioStreamResponse(listOf(TorrentioStreamDto(name = "1080p", title = "Example.Movie.2024.1080p", infoHash = hash(c))))
+        coEvery { torrentio.streamsAt(match { "rapido" in it }) } returns answer('a')
+        coEvery { torrentio.streamsAt(match { "lento" in it }) } coAnswers {
+            kotlinx.coroutines.delay(5_000)
+            answer('b')
+        }
+
+        val results = repository.getStreams(movie, null).toList()
+
+        assertTrue(results.any { r -> r.pending.isNotEmpty() && r.sources.map { it.infoHash } == listOf(hash('a')) })
+        assertEquals(listOf(hash('a'), hash('b')), results.last().sources.map { it.infoHash })
+        assertTrue(results.last().pending.isEmpty())
     }
 
     @Test

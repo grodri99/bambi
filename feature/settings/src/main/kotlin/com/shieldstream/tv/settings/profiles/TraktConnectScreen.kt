@@ -1,5 +1,7 @@
 package com.shieldstream.tv.settings.profiles
 
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import androidx.compose.foundation.background
@@ -32,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.shieldstream.tv.settings.QrCode
+import com.shieldstream.tv.ui.component.QrCode
 import com.shieldstream.tv.ui.component.AppIcons
 import com.shieldstream.tv.ui.component.TvButton
 import kotlinx.coroutines.delay
@@ -89,8 +91,8 @@ fun TraktConnectScreen(onDone: () -> Unit, viewModel: TraktConnectViewModel = hi
                                 Box(
                                     Modifier
                                         .size(width = 46.dp, height = 60.dp)
-                                        .background(Color(0xFF1A1C27), RoundedCornerShape(10.dp))
-                                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp)),
+                                        .background(AppColors.Surface, AppShapes.Field)
+                                        .border(1.dp, Color.White.copy(alpha = 0.18f), AppShapes.Field),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
@@ -162,7 +164,7 @@ fun TraktConnectScreen(onDone: () -> Unit, viewModel: TraktConnectViewModel = hi
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .background(Color(0xFF1A1C27), RoundedCornerShape(18.dp))
+                        .background(AppColors.Surface, AppShapes.Card)
                         .padding(22.dp),
                 ) {
                     Box(

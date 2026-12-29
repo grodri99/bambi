@@ -64,6 +64,38 @@ import androidx.compose.ui.unit.sp
 import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.MediaType
 
+/** Una parte del Inicio, en el orden que ha elegido el perfil. Los dos diseños pintan las mismas. */
+sealed interface HomeSection {
+    val key: String
+
+    data class Continue(val entries: List<SavedProgress>) : HomeSection { override val key get() = "continue" }
+    data object Quick : HomeSection { override val key get() = "play-something" }
+    data class Top10(val items: List<CatalogItem>) : HomeSection { override val key get() = "top10" }
+    data class Titles(
+        override val key: String,
+        val row: HomeRow,
+        /** Etiqueta de cada título (por su clave), con el punto de novedad si [dot]. */
+        val badges: Map<String, String> = emptyMap(),
+        val dot: Boolean = false,
+    ) : HomeSection
+}
+
+/** Lo que se puede hacer desde el Inicio. */
+class HomeActions(
+    val open: (CatalogItem) -> Unit,
+    /** «Reproducir» de la portada y «Reproduce algo»: abre la ficha y empieza solo. */
+    val play: (CatalogItem) -> Unit,
+    /** «Seguir viendo»: abre la ficha en ese episodio y empieza solo donde lo dejaste. */
+    val resume: (SavedProgress) -> Unit,
+    val watched: (SavedProgress) -> Unit,
+    val forget: (SavedProgress) -> Unit,
+    val playSomething: () -> Unit,
+    val surprise: () -> Unit,
+    val whatToWatch: (() -> Unit)?,
+    val year: (() -> Unit)?,
+    val category: (com.shieldstream.tv.model.Category) -> Unit,
+)
+
 @Composable
 fun HomeScreen(
     repository: DesktopRepository,
@@ -75,12 +107,15 @@ fun HomeScreen(
     trakt: TraktManager? = null,
     profileId: String? = null,
     hiddenCategories: Set<String> = com.shieldstream.tv.model.Category.DEFAULT_HIDDEN,
-    /** «Reproducir» de la portada y «Reproduce algo»: abre la ficha y empieza solo. */
     onPlay: (CatalogItem) -> Unit = onOpen,
-    /** «Seguir viendo»: abre la ficha en ese episodio y empieza solo donde lo dejaste. */
     onResume: (SavedProgress) -> Unit = { onPlay(it.item.toItem()) },
     /** Qué filas salen, en qué orden, y la portada (Ajustes → Inicio, por perfil). */
     layout: HomeLayout = HomeLayout(),
+    /** Capítulos ya emitidos sin ver, de las series que se siguen. */
+    newEpisodes: List<ReleaseEpisode> = emptyList(),
+    onWhatToWatch: (() -> Unit)? = null,
+    onYear: (() -> Unit)? = null,
+    onCategory: (com.shieldstream.tv.model.Category) -> Unit = {},
     onSettings: () -> Unit,
 ) {
     // Lo ya cargado se enseña al momento (al volver de una ficha no se recarga ni se pierde la posición).
@@ -89,10 +124,14 @@ fun HomeScreen(
         if (cached != null) return@produceState
         value = load { repository.homeRows(catalog, kids) }.also { if (it is Load.Ok) HomeCache.put(catalog, kids, it.value) }
     }
-    val top10 by produceState(emptyList<CatalogItem>(), catalog, kids) { value = runCatching { repository.top10(catalog, kids) }.getOrDefault(emptyList()) }
-    // Las categorías del perfil, una detrás de otra, debajo de las filas fijas (como en la tele).
+    val top10 by produceState(HomeCache.extra<List<CatalogItem>>("top10-$catalog-$kids").orEmpty(), catalog, kids) {
+        if (value.isEmpty()) value = runCatching { repository.top10(catalog, kids) }.getOrDefault(emptyList()).also { HomeCache.extra("top10-$catalog-$kids", it) }
+    }
+    // Las categorías del perfil: en el diseño nuevo son botones que abren la suya; en el Clásico, filas al final.
     val categories = remember(hiddenCategories, catalog, kids) { CategorySpecs.visible(hiddenCategories, catalog, kids) }
-    val categoryRows by produceState(emptyList<HomeRow>(), categories, catalog) {
+    val classic = BambiColors.Classic
+    val categoryRows by produceState(emptyList<HomeRow>(), categories, catalog, classic) {
+        if (!classic) return@produceState
         val loaded = ArrayList<HomeRow>()
         for (c in categories) {
             loaded += runCatching { repository.categoryRows(c, catalog) }.getOrDefault(emptyList())
@@ -100,19 +139,41 @@ fun HomeScreen(
         }
     }
     val scope = rememberCoroutineScope()
-    // Recomendaciones de Trakt (si el perfil está conectado): llegan aparte, sin frenar el Inicio.
-    val recommended by produceState(emptyList<HomeRow>(), trakt, catalog, profileId) {
+    // Recomendaciones de Trakt (si el perfil está conectado) y lo más visto del mes: llegan aparte, sin frenar el Inicio.
+    val recommended by produceState(HomeCache.extra<List<HomeRow>>("trakt-$catalog-$profileId").orEmpty(), trakt, catalog, profileId) {
         val t = trakt ?: return@produceState
+        if (value.isNotEmpty()) return@produceState
         value = listOfNotNull(
             if (catalog != Catalog.SHOWS) HomeRow("Películas recomendadas para ti", t.recommendations(MediaType.MOVIE)) else null,
             if (catalog != Catalog.MOVIES) HomeRow("Series recomendadas para ti", t.recommendations(MediaType.TV)) else null,
-        ).filter { it.items.isNotEmpty() }
+        ).filter { it.items.isNotEmpty() }.also { HomeCache.extra("trakt-$catalog-$profileId", it) }
+    }
+    val mostWatched by produceState(HomeCache.extra<List<HomeRow>>("month-$catalog").orEmpty(), trakt, catalog, kids) {
+        val t = trakt ?: return@produceState
+        if (kids || value.isNotEmpty()) return@produceState
+        value = listOfNotNull(
+            if (catalog != Catalog.SHOWS) HomeRow("Películas más vistas este mes", runCatching { t.mostWatched(MediaType.MOVIE) }.getOrDefault(emptyList())) else null,
+            if (catalog != Catalog.MOVIES) HomeRow("Series más vistas este mes", runCatching { t.mostWatched(MediaType.TV) }.getOrDefault(emptyList())) else null,
+        ).filter { it.items.isNotEmpty() }.also { HomeCache.extra("month-$catalog", it) }
     }
     val wanted: (String) -> Boolean = { type ->
         when (catalog) {
             Catalog.ALL -> true
             Catalog.SHOWS -> type == MediaType.TV.name
             Catalog.MOVIES -> type == MediaType.MOVIE.name
+        }
+    }
+    // «Porque viste…»: lo parecido a lo último que se ha terminado.
+    val finished = remember(library.progress, catalog) {
+        library.progress.filter { it.finished && it.item.title.isNotBlank() && wanted(it.item.type) }
+            .sortedByDescending { it.updatedAt }.distinctBy { it.item.type + it.item.id }.take(2).map { it.item.toItem() }
+    }
+    val because by produceState(emptyList<HomeRow>(), finished.map { it.key }, kids) {
+        value = finished.mapNotNull { seen ->
+            val key = "because-${seen.key}-$kids"
+            val items = HomeCache.extra<List<CatalogItem>>(key)
+                ?: runCatching { repository.similar(seen, kids) }.getOrDefault(emptyList()).also { HomeCache.extra(key, it) }
+            HomeRow("Porque viste ${seen.title}", items).takeIf { items.size >= 4 }
         }
     }
     when (val s = state) {
@@ -124,57 +185,80 @@ fun HomeScreen(
                 Button(onClick = onSettings) { Text("Ir a Ajustes") }
             }
         }
-        is Load.Ok -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 56.dp)) {
+        is Load.Ok -> {
             val continuing = library.continueWatching().filter { wanted(it.item.type) }
             val myList = library.myList.filter { wanted(it.type) }
             // Portada: la que se haya elegido (si no hay de dónde sacarla, la de siempre).
-            val auto = s.value.flatMap { it.items }.firstOrNull { it.backdropUrl != null }
-            val hero = when (layout.billboard) {
-                HomeLayout.NONE -> null
-                HomeLayout.TOP10 -> top10.firstOrNull { it.backdropUrl != null } ?: auto
-                HomeLayout.MYLIST -> myList.map { it.toItem() }.firstOrNull { it.backdropUrl != null } ?: auto
+            val auto = s.value.take(3).flatMap { it.items.filter { i -> i.backdropUrl != null }.take(2) }.distinctBy { it.key }
+            val heroes = when (layout.billboard) {
+                HomeLayout.NONE -> emptyList()
+                HomeLayout.TOP10 -> top10.filter { it.backdropUrl != null }.take(5).ifEmpty { auto }
+                HomeLayout.MYLIST -> myList.map { it.toItem() }.filter { it.backdropUrl != null }.take(5).ifEmpty { auto }
                 else -> auto
             }
-            if (hero != null) item(key = "hero") { Billboard(hero, repository, library, onOpen, onPlay) }
-            else item(key = "space") { Spacer(Modifier.height(if (layout.billboard == HomeLayout.NONE) 96.dp else 80.dp)) }
             val lists = library.lists.associateBy { HomeLayout.listRow(it.id) }
             val catalogRows = s.value.associateBy { HomeLayout.catalogRow(it.title) }
-            val available = HomeLayout.available(s.value.map { it.title }, library.lists)
-            for (id in layout.arrange(available)) {
-                when {
-                    id == HomeLayout.CONTINUE -> if (continuing.isNotEmpty()) item(key = "continue") {
-                        ContinueRow(
-                            continuing,
-                            onOpen = onOpen,
-                            onPlay = onResume,
-                            onWatched = { setWatched(library, trakt, it.item.toItem(), listOf(it.season to it.episode), true) },
-                            onRemove = { library.clear(it.key) },
+            val ranks = top10.take(10).withIndex().associate { (n, item) -> item.key to "N.º ${n + 1} hoy" }
+            val sections = buildList {
+                for (id in layout.arrange(HomeLayout.available(s.value.map { it.title }, library.lists))) when {
+                    id == HomeLayout.CONTINUE -> if (continuing.isNotEmpty()) add(HomeSection.Continue(continuing))
+                    id == HomeLayout.NEW_EPISODES -> {
+                        val shows = newEpisodes.groupBy { it.show.key }.values.sortedByDescending { list -> list.maxOf { it.airDate } }
+                        if (shows.isNotEmpty() && catalog != Catalog.MOVIES) add(
+                            HomeSection.Titles(
+                                id,
+                                HomeRow("Nuevos episodios", shows.map { it.first().show }),
+                                shows.associate { it.first().show.key to if (it.size == 1) "Capítulo nuevo" else "${it.size} capítulos nuevos" },
+                                dot = true,
+                            ),
                         )
                     }
-                    id == HomeLayout.MY_LIST_ROW -> if (myList.isNotEmpty() && catalog == Catalog.ALL) {
-                        item(key = "mylist") { RowSection(HomeRow("Mi lista", myList.map { it.toItem() }), onOpen) }
-                    }
-                    id == HomeLayout.PLAY_SOMETHING -> item(key = "play-something") {
-                        PlaySomething(
-                            onPlaySomething = {
-                                // Como en la tele: lo que estabas viendo, luego Mi lista y, si no hay nada, una tendencia.
-                                val candidates = library.continueWatching().filter { wanted(it.item.type) }.map { it.item.toItem() }
-                                    .ifEmpty { library.myList.filter { wanted(it.type) }.map { it.toItem() } }
-                                    .ifEmpty { top10 }
-                                candidates.randomOrNull()?.let(onPlay)
-                            },
-                            onSurprise = { scope.launch { runCatching { repository.surprise(kids) }.getOrNull()?.let(onOpen) } },
-                        )
-                    }
-                    id == HomeLayout.TOP10_ROW -> if (top10.isNotEmpty()) item(key = "top10") { Top10Row(top10, onOpen) }
-                    id == HomeLayout.TRAKT -> items(recommended, key = { "trakt-" + it.title }) { row -> RowSection(row, onOpen) }
-                    id == HomeLayout.CATEGORIES -> items(categoryRows, key = { "cat-" + it.title }) { row -> RowSection(row, onOpen) }
+                    id == HomeLayout.MY_LIST_ROW -> if (myList.isNotEmpty() && catalog == Catalog.ALL) add(HomeSection.Titles(id, HomeRow("Mi lista", myList.map { it.toItem() })))
+                    id == HomeLayout.PLAY_SOMETHING -> add(HomeSection.Quick)
+                    id == HomeLayout.TOP10_ROW -> if (top10.isNotEmpty()) add(HomeSection.Top10(top10.take(10)))
+                    id == HomeLayout.BECAUSE -> because.forEach { add(HomeSection.Titles("because-" + it.title, it, ranks)) }
+                    id == HomeLayout.TRAKT -> recommended.forEach { add(HomeSection.Titles("trakt-" + it.title, it, ranks)) }
+                    id == HomeLayout.MOST_WATCHED -> mostWatched.forEach { add(HomeSection.Titles("month-" + it.title, it, ranks)) }
+                    id == HomeLayout.CATEGORIES -> categoryRows.forEach { add(HomeSection.Titles("cat-" + it.title, it)) }
                     id in lists -> {
                         val l = lists.getValue(id)
                         val shown = l.items.filter { wanted(it.type) }
-                        if (shown.isNotEmpty()) item(key = id) { RowSection(HomeRow(l.name, shown.map { it.toItem() }), onOpen) }
+                        if (shown.isNotEmpty()) add(HomeSection.Titles(id, HomeRow(l.name, shown.map { it.toItem() })))
                     }
-                    id in catalogRows -> item(key = id) { RowSection(catalogRows.getValue(id), onOpen) }
+                    id in catalogRows -> add(HomeSection.Titles(id, catalogRows.getValue(id), ranks))
+                }
+            }
+            val actions = HomeActions(
+                open = onOpen,
+                play = onPlay,
+                resume = onResume,
+                watched = { setWatched(library, trakt, it.item.toItem(), listOf(it.season to it.episode), true) },
+                forget = { library.clear(it.key) },
+                playSomething = {
+                    // Como en la tele: lo que estabas viendo, luego Mi lista y, si no hay nada, una tendencia.
+                    val candidates = continuing.map { it.item.toItem() }.ifEmpty { myList.map { it.toItem() } }.ifEmpty { top10 }
+                    candidates.randomOrNull()?.let(onPlay)
+                },
+                surprise = { scope.launch { runCatching { repository.surprise(kids) }.getOrNull()?.let(onOpen) } },
+                whatToWatch = onWhatToWatch.takeIf { !kids },
+                year = onYear,
+                category = onCategory,
+            )
+            if (!classic) {
+                ModernHome(sections, heroes, categories, listState, library, actions)
+                return
+            }
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 56.dp)) {
+                val hero = heroes.firstOrNull()
+                if (hero != null) item(key = "hero") { Billboard(hero, repository, library, onOpen, onPlay) }
+                else item(key = "space") { Spacer(Modifier.height(if (layout.billboard == HomeLayout.NONE) 96.dp else 80.dp)) }
+                items(sections, key = { it.key }) { section ->
+                    when (section) {
+                        is HomeSection.Continue -> ContinueRow(section.entries, onOpen, actions.resume, actions.watched, actions.forget)
+                        HomeSection.Quick -> PlaySomething(actions)
+                        is HomeSection.Top10 -> Top10Row(section.items, onOpen)
+                        is HomeSection.Titles -> RowSection(section.row, onOpen, section.badges.takeIf { section.dot }.orEmpty(), section.dot)
+                    }
                 }
             }
         }
@@ -263,7 +347,7 @@ fun PillButton(
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ContinueRow(
+internal fun ContinueRow(
     entries: List<SavedProgress>,
     onOpen: (CatalogItem) -> Unit,
     onPlay: (SavedProgress) -> Unit,
@@ -361,35 +445,54 @@ fun MenuOption(label: String, icon: ImageVector, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RowTitle(text: String) {
+internal fun RowTitle(text: String) {
     Text(text, color = BambiColors.Text, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp, modifier = Modifier.padding(start = 48.dp, top = 22.dp, bottom = 6.dp))
 }
 
 @Composable
-fun RowSection(row: HomeRow, onOpen: (CatalogItem) -> Unit) {
+fun RowSection(row: HomeRow, onOpen: (CatalogItem) -> Unit, badges: Map<String, String> = emptyMap(), dot: Boolean = false) {
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val items = rememberRowItems(row, state)
     Column {
         RowTitle(row.title)
         BambiLazyRow(
-            contentPadding = PaddingValues(horizontal = 48.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            state = state,
+            contentPadding = PaddingValues(horizontal = 48.dp, vertical = if (BambiColors.Classic) 16.dp else 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(TitleCardGap),
         ) {
-            items(row.items, key = { it.key }) { PosterCard(it, onClick = { onOpen(it) }) }
+            items(items, key = { it.key }) { TitleCard(it, onClick = { onOpen(it) }, badge = badges[it.key], badgeDot = dot) }
         }
     }
 }
 
-/** «Reproduce algo» y «Sorpréndeme», como la tarjeta de la tele. */
+/** Los títulos de una fila y, con el catálogo infinito, los que se van cargando al llegar al final. */
 @Composable
-private fun PlaySomething(onPlaySomething: () -> Unit, onSurprise: () -> Unit) {
+private fun rememberRowItems(row: HomeRow, state: androidx.compose.foundation.lazy.LazyListState): List<CatalogItem> {
+    val more = row.more?.takeIf { EndlessRows.enabled } ?: return row.items
+    val loaded = remember(row.title, row.items) { EndlessRows.of(row) }
+    LaunchedEffect(loaded) {
+        androidx.compose.runtime.snapshotFlow {
+            val last = state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            last >= loaded.items.size - 6
+        }.collect { near -> if (near) loaded.loadMore(more) }
+    }
+    return loaded.items
+}
+
+/** Botones rápidos: «¿Qué vemos?», «Reproduce algo», «Sorpréndeme» y, en su época, «Tu año en Bambi». */
+@Composable
+private fun PlaySomething(actions: HomeActions) {
     Row(Modifier.padding(start = 48.dp, top = 18.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("¿No sabes qué ver?", color = BambiColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(end = 6.dp))
-        QuickChip("Reproduce algo", AppIcons.Play, onPlaySomething)
-        QuickChip("Sorpréndeme", AppIcons.Star, onSurprise)
+        actions.whatToWatch?.let { QuickChip("¿Qué vemos?", AppIcons.Bolt, it) }
+        QuickChip("Reproduce algo", AppIcons.Play, actions.playSomething)
+        QuickChip("Sorpréndeme", AppIcons.Star, actions.surprise)
+        actions.year?.let { QuickChip("Tu ${YearInBambi.current()} en Bambi", AppIcons.Star, it) }
     }
 }
 
 @Composable
-private fun QuickChip(text: String, icon: ImageVector, onClick: () -> Unit) {
+internal fun QuickChip(text: String, icon: ImageVector, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered = interaction.collectIsHoveredAsState().value || interaction.collectIsFocusedAsState().value
     Row(
@@ -408,13 +511,27 @@ private fun QuickChip(text: String, icon: ImageVector, onClick: () -> Unit) {
 
 /** Top 10 de hoy: el número grande detrás del póster, como en Netflix. */
 @Composable
-private fun Top10Row(items: List<CatalogItem>, onOpen: (CatalogItem) -> Unit) {
+internal fun Top10Row(items: List<CatalogItem>, onOpen: (CatalogItem) -> Unit) {
     Column(Modifier.padding(top = 8.dp)) {
         RowTitle("Top 10 hoy")
         BambiLazyRow(contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(items.take(10).withIndex().toList(), key = { "top-" + it.value.key }) { (index, item) ->
                 // Número hueco con filo, medio escondido detrás del póster, como el Top 10 de Netflix.
-                Row(verticalAlignment = Alignment.Bottom) {
+                if (!BambiColors.Classic) {
+                    // Con las horizontales, el número va al lado, entero.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${index + 1}",
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 92.sp,
+                            letterSpacing = (-6).sp,
+                            fontWeight = FontWeight.Black,
+                            style = androidx.compose.ui.text.TextStyle(drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = 4f)),
+                            modifier = Modifier.padding(start = 6.dp, end = 10.dp),
+                        )
+                        TitleCard(item, onClick = { onOpen(item) })
+                    }
+                } else Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         "${index + 1}",
                         color = Color.White.copy(alpha = 0.55f),
@@ -456,6 +573,62 @@ object HomeCache {
     fun put(catalog: Catalog, kids: Boolean, value: List<HomeRow>) {
         rows["$catalog-$kids"] = System.currentTimeMillis() to value
     }
+
+    @Synchronized
+    fun clear() {
+        rows.clear()
+        extras.clear()
+        EndlessRows.clear()
+    }
+
+    private val extras = HashMap<String, Pair<Long, Any>>()
+
+    /** Lo que llega aparte de las filas (Top 10, recomendadas…), para no volver a pedirlo al volver al Inicio. */
+    @Suppress("UNCHECKED_CAST")
+    @Synchronized
+    fun <T : Any> extra(key: String): T? = extras[key]?.takeIf { System.currentTimeMillis() - it.first < TTL_MS }?.second as T?
+
+    @Synchronized
+    fun extra(key: String, value: Any) {
+        if ((value as? Collection<*>)?.isEmpty() == true) return
+        extras[key] = System.currentTimeMillis() to value
+    }
+}
+
+/** Catálogo infinito (Ajustes → Inicio): lo que ya se ha cargado de cada fila. */
+object EndlessRows {
+    @Volatile
+    var enabled = false
+
+    class Loaded(first: List<CatalogItem>) {
+        var items by mutableStateOf(first)
+        private var page = 1
+        private var done = false
+        private var loading = false
+
+        suspend fun loadMore(fetch: suspend (Int) -> List<CatalogItem>) {
+            if (loading || done) return
+            loading = true
+            try {
+                // Una página entera puede venir repetida o sin estrenar: se prueban unas cuantas seguidas.
+                repeat(3) {
+                    val next = runCatching { fetch(page + 1) }.getOrNull() ?: return
+                    page++
+                    if (next.isEmpty() || page >= 40) { done = true; return }
+                    val known = items.mapTo(HashSet()) { it.key }
+                    val fresh = next.filter { it.key !in known }.distinctBy { it.key }
+                    if (fresh.isNotEmpty()) { items = items + fresh; return }
+                }
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    private val rows = HashMap<String, Loaded>()
+
+    @Synchronized
+    fun of(row: HomeRow): Loaded = rows.getOrPut(row.title + row.items.firstOrNull()?.key) { Loaded(row.items) }
 
     @Synchronized
     fun clear() = rows.clear()

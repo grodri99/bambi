@@ -42,6 +42,7 @@ fun SearchScreen(
     /** Perfil infantil: pedir a un adulto lo que no es para niños. */
     onRequest: ((CatalogItem) -> Unit)? = null,
     isRequested: (CatalogItem) -> Boolean = { false },
+    library: LibraryStore? = null,
 ) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<Load<List<CatalogItem>>>(Load.Ok(emptyList())) }
@@ -72,6 +73,13 @@ fun SearchScreen(
         )
         // Teclado en pantalla, como en la tele (para manejar Bambi con el ratón o un mando desde el sofá).
         OnScreenKeyboard(onKey = { query += it }, onDelete = { query = query.dropLast(1) }, onClear = { query = "" })
+        if (query.isBlank() && library != null && library.recentSearches.isNotEmpty()) {
+            androidx.compose.foundation.layout.Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("Recientes", color = BambiColors.Muted, fontSize = 13.sp)
+                library.recentSearches.forEach { q -> GhostButton(q) { query = q } }
+                GhostButton("Borrar") { library.forgetSearches() }
+            }
+        }
         Spacer(Modifier.height(18.dp))
         when (val r = results) {
             Load.Loading -> Text("Buscando…", color = BambiColors.Muted)
@@ -81,24 +89,24 @@ fun SearchScreen(
             } else {
                 val shown = if (query.isBlank()) today else r.value
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(150.dp),
+                    columns = GridCells.Adaptive(TitleCardWidth),
                     contentPadding = PaddingValues(bottom = 48.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(TitleCardGap),
+                    verticalArrangement = Arrangement.spacedBy(if (BambiColors.Classic) 20.dp else 14.dp),
                 ) {
                     if (query.isBlank() && shown.isNotEmpty()) {
                         item(key = "today", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                             Text("Lo más visto hoy", color = BambiColors.Text, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         }
                     }
-                    items(shown, key = { it.key }) { PosterCard(it, onClick = { onOpen(it) }) }
+                    items(shown, key = { it.key }) { TitleCard(it, onClick = { library?.rememberSearch(query); onOpen(it) }) }
                     if (outside.isNotEmpty() && onRequest != null) {
                         item(key = "outside", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                             Text("Fuera de tu perfil: pídeselo a un adulto", color = BambiColors.Text, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
                         }
                         items(outside, key = { "out-" + it.key }) { item ->
                             Column {
-                                PosterCard(item, onClick = { if (!isRequested(item)) onRequest(item) })
+                                TitleCard(item, onClick = { if (!isRequested(item)) onRequest(item) })
                                 Text(
                                     if (isRequested(item)) "Pedido" else "Pedir",
                                     color = if (isRequested(item)) BambiColors.Muted else BambiColors.Accent,

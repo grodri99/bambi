@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -81,6 +82,14 @@ fun DetailsScreen(
     /** «Solo en español» (guardado en Ajustes): también para «Reproducir» y el siguiente episodio. */
     spanishOnly: Boolean = false,
     onSpanishOnly: (Boolean) -> Unit = {},
+    downloads: DownloadManager? = null,
+    kids: Boolean = false,
+    /** Difumina la imagen de los capítulos sin ver. */
+    hideSpoilers: Boolean = false,
+    /** Segundos que se retrocede al reanudar. */
+    resumeRewind: Int = 0,
+    /** Seguir la serie con la misma release si está lista. */
+    sameSource: Boolean = false,
 ) {
     val details by produceState<Load<TitleDetails>>(Load.Loading, item) { value = load { repository.details(item) } }
     val info = (details as? Load.Ok)?.value
@@ -113,13 +122,17 @@ fun DetailsScreen(
         fromStart = false
         val tracks = library.tracksFor(full)
         return PlayRequest(
-            source, full, episode, label, saved?.positionSec ?: 0.0,
+            source, full, episode, label, saved?.positionSec?.let { (it - resumeRewind).coerceAtLeast(0.0) } ?: 0.0,
             alternatives = rest,
             service = service,
             audioLang = tracks?.audioLang,
             subLang = tracks?.subLang,
             autoNext = isShow && autoNext,
             matchRefresh = matchRefresh,
+            next = episode?.let { now -> (episodes as? Load.Ok)?.value?.firstOrNull { it.season == now.season && it.number == now.number + 1 && !it.isUpcoming() } },
+            info = info?.let { i ->
+                com.shieldstream.tv.model.PlaybackInfo(i.logoUrl, episode?.overview?.ifBlank { null } ?: i.item.overview, i.creditScene)
+            },
         )
     }
     // Probar fuentes en orden hasta que una dé vídeo (o solo la elegida, si así está en Ajustes).
@@ -127,6 +140,8 @@ fun DetailsScreen(
     var trying by remember(item) { mutableStateOf<String?>(null) }
     // Panel de fuentes: se abre con el botón «Fuentes» (como en la tele), no siempre a la vista.
     var showSources by remember(item) { mutableStateOf(DetailsTourHook.openSources) }
+    // La misma lista, para elegir qué descargar.
+    var picking by remember(item) { mutableStateOf(false) }
     fun play(all: List<DesktopSource>) {
         val candidates = if (spanishOnly) all.filter { it.spanish } else all
         if (spanishOnly && candidates.isEmpty() && all.isNotEmpty()) {
@@ -139,6 +154,7 @@ fun DetailsScreen(
         scope.launch {
             when (val pick = pickPlayable(candidates, service, onTrying = { trying = "Probando ${it.quality.label} · ${it.section}…" })) {
                 is Pick.Ready -> {
+                    pick.source.stream?.takeIf { isShow }?.let { library.saveRelease(full, com.shieldstream.tv.model.SourceMemory.signature(it)) }
                     val segments = if (isShow) runCatching { repository.skipSegments(full, episode) }.getOrNull() else null
                     onPlay(request(pick.source, pick.rest).copy(segments = segments))
                 }
@@ -150,7 +166,7 @@ fun DetailsScreen(
     // El episodio que toca: el primero sin terminar de la temporada (o el primero).
     fun nextEpisode(): Episode? {
         val list = (episodes as? Load.Ok)?.value.orEmpty()
-        return list.firstOrNull { library.progressFor(full, it.season, it.number)?.finished != true } ?: list.firstOrNull()
+        return list.firstOrNull { !it.isUpcoming() && library.progressFor(full, it.season, it.number)?.finished != true } ?: list.firstOrNull()
     }
     // «Reproducir»: la primera fuente (en caché y con mejor calidad) en cuanto estén cargadas.
     var autoPlay by remember(item) { mutableStateOf(autoPlayOnOpen) }
@@ -162,10 +178,19 @@ fun DetailsScreen(
             episode = it
             return@LaunchedEffect
         }
-        val pending = list.firstOrNull { library.progressFor(full, it.season, it.number)?.finished != true }
+        val pending = list.firstOrNull { !it.isUpcoming() && library.progressFor(full, it.season, it.number)?.finished != true }
         // Temporada terminada: se sigue con la primera de la siguiente.
         val nextSeason = info?.seasons?.map { it.number }?.filter { it > (season ?: 0) }?.minOrNull()
         if (pending == null && nextSeason != null) season = nextSeason else episode = pending ?: list.firstOrNull()
+    }
+    LaunchedEffect(autoPlay, episode, info) {
+        // Lo descargado se pone desde el disco, sin esperar a las fuentes.
+        if (!autoPlay || (isShow && episode == null) || (!isShow && info == null && details !is Load.Failed)) return@LaunchedEffect
+        val file = downloads?.fileFor(full, episode?.season, episode?.number) ?: return@LaunchedEffect
+        autoPlay = false
+        val d = downloads.of(full, episode?.season, episode?.number)!!
+        val segments = if (isShow) runCatching { repository.skipSegments(full, episode) }.getOrNull() else null
+        onPlay(request(DesktopSource(d.source, "Descarga", com.shieldstream.tv.model.Quality.entries.firstOrNull { it.label == d.quality } ?: com.shieldstream.tv.model.Quality.UNKNOWN, cached = true, url = file.path)).copy(segments = segments))
     }
     LaunchedEffect(sources, autoPlay) {
         val state = (sources as? Load.Ok)?.value ?: return@LaunchedEffect
@@ -174,11 +199,15 @@ fun DetailsScreen(
         val list = state.sources
         if (autoPlay) {
             autoPlay = false
-            play(list.filterNot { broken.isBroken(it.title) })
+            val usable = list.filterNot { broken.isBroken(it.title) }
+            // La serie sigue con la release del capítulo anterior, si está lista (no cambian el idioma ni el audio).
+            val memory = library.releaseFor(full)?.takeIf { sameSource && isShow }
+            play(usable.preferring(memory, spanishOnly))
         }
     }
     // Panel de fuentes: se abre con el botón «Fuentes» (como en la tele), no siempre a la vista.
     androidx.compose.runtime.DisposableEffect(showSources) {
+        if (!showSources) picking = false
         if (!showSources) return@DisposableEffect onDispose {}
         // Mientras está abierto, Escape / «Atrás» lo cierran; al cerrarse, Atrás vuelve a cambiar de pantalla.
         val close: () -> Boolean = { showSources = false; true }
@@ -194,7 +223,110 @@ fun DetailsScreen(
         }
     }
 
+    fun pickSource(chosen: DesktopSource) {
+        if (picking) {
+            val problem = downloads?.add(full, episode, chosen)
+            onNotice(problem ?: "En Descargas: $label")
+            if (problem == null) showSources = false
+            return
+        }
+        val list = (sources as? Load.Ok)?.value?.sources.orEmpty().filterNot { broken.isBroken(it.title) }
+        play(if (keepChosenSource) listOf(chosen) else listOf(chosen) + list.filter { it != chosen })
+    }
+    val similar by produceState(emptyList<CatalogItem>(), full.id, full.type, info != null) {
+        if (info != null) value = runCatching { repository.similar(full, kids) }.getOrDefault(emptyList())
+    }
+    fun openSources(ep: Episode?, download: Boolean) {
+        if (isShow) episode = ep ?: episode ?: nextEpisode()
+        picking = download
+        showSources = true
+    }
+    fun playTrailer(key: String) = onPlay(
+        PlayRequest(
+            source = DesktopSource("Tráiler", "YouTube", com.shieldstream.tv.model.Quality.UNKNOWN, cached = true, url = "https://www.youtube.com/watch?v=$key"),
+            item = full,
+            episode = null,
+            title = "${full.title} · Tráiler",
+            trailer = true,
+        ),
+    )
+    // Una temporada entera: la mejor fuente lista de cada capítulo que falta por ver, uno detrás de otro.
+    fun downloadSeason(list: List<Episode>) {
+        val manager = downloads ?: return
+        val wanted = list.filter { !it.isUpcoming() && library.progressFor(full, it.season, it.number)?.finished != true && manager.of(full, it.season, it.number) == null }
+        if (wanted.isEmpty()) return onNotice("No queda nada por descargar de esta temporada.")
+        onNotice("Buscando fuentes para ${wanted.size} capítulos…")
+        scope.launch {
+            var added = 0
+            for (ep in wanted) {
+                var last: SourcesState? = null
+                runCatching { kotlinx.coroutines.withTimeout(40_000) { repository.sources(full, ep).collect { last = it } } }
+                val usable = last?.sources.orEmpty().filterNot { broken.isBroken(it.title) }.filter { !spanishOnly || it.spanish }
+                val best = DownloadManager.recommend(usable.preferring(library.releaseFor(full), spanishOnly), manager.folder.usableSpace.takeIf { it > 0 } ?: Long.MAX_VALUE) ?: continue
+                if (manager.add(full, ep, best) == null) added++
+            }
+            onNotice(if (added == 0) "No hay fuentes listas para descargar esos capítulos." else "$added capítulos en Descargas.")
+        }
+    }
+    val resumable = library.progressFor(full, episode?.season, episode?.number)?.resumable == true
+    val watchedMovie = !isShow && library.progressFor(full)?.finished == true
+    val downloaded = downloads?.of(full, episode?.season, episode?.number)
+    val actions = buildList {
+        add(DetailAction(playLabel, AppIcons.Play, primary = true) {
+            if (isShow && episode == null) episode = nextEpisode()
+            autoPlay = true
+        })
+        if (resumable) add(DetailAction("Desde el principio", AppIcons.SkipNext) { fromStart = true; autoPlay = true })
+        add(DetailAction("Fuentes", AppIcons.List) { openSources(null, download = false) })
+        info?.trailerKey?.let { key -> add(DetailAction("Tráiler", AppIcons.Movie) { playTrailer(key) }) }
+        val listed = library.inMyList(full)
+        add(DetailAction(if (listed) "En Mi lista" else "Mi lista", if (listed) AppIcons.Check else AppIcons.Add) { library.toggleMyList(full) })
+        if (downloads != null) add(
+            DetailAction(
+                when (downloaded?.state) {
+                    null, DownloadState.FAILED -> "Descargar"
+                    DownloadState.DONE -> "Descargada"
+                    else -> "Descargando · ${(downloaded.fraction * 100).toInt()} %"
+                },
+                LineIcons.Download,
+            ) {
+                if (downloaded == null || downloaded.state == DownloadState.FAILED) openSources(null, download = true)
+                else onNotice(if (downloaded.state == DownloadState.DONE) "Ya está en este PC: «Reproducir» la pone desde el disco." else "Se está descargando: míralo en Descargas.")
+            },
+        )
+        if (!isShow) add(DetailAction(if (watchedMovie) "Vista" else "Marcar vista", AppIcons.Check) { setWatched(library, trakt, full, listOf(null to null), !watchedMovie) })
+    }
+
     Box(Modifier.fillMaxSize()) {
+        if (!BambiColors.Classic) {
+            ModernDetails(
+                full = full,
+                info = info,
+                actions = actions,
+                lists = { ListsButton(library, full, trakt) },
+                rating = { if (trakt?.canRate() == true && full.id.toIntOrNull() != null) TraktRating(trakt, full) },
+                episodes = if (!isShow) null else EpisodesBlock(
+                    item = full,
+                    seasons = info?.seasons.orEmpty(),
+                    season = season,
+                    onSeason = { season = it; episode = null },
+                    list = episodes,
+                    selected = episode,
+                    library = library,
+                    hideSpoilers = hideSpoilers,
+                    downloads = downloads,
+                    onPlay = { episode = it; autoPlay = true },
+                    onSources = { openSources(it, download = false) },
+                    onDownload = { openSources(it, download = true) },
+                    onWatched = { eps, on -> setWatched(library, trakt, full, eps.map { it.season to it.number }, on) },
+                    onDownloadSeason = downloads?.let { { list -> downloadSeason(list) } },
+                ),
+                similar = similar,
+                cast = info?.cast.orEmpty().takeIf { showCast }.orEmpty(),
+                onPerson = onPerson,
+                onOpen = onOpen,
+            )
+        } else {
         RemoteImage(full.backdropUrl, Modifier.fillMaxWidth().height(560.dp))
         Box(Modifier.fillMaxWidth().height(560.dp).background(Brush.horizontalGradient(0f to BambiColors.Background, 0.7f to Color.Transparent)))
         Box(Modifier.fillMaxWidth().height(560.dp).background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to BambiColors.Background)))
@@ -209,46 +341,8 @@ fun DetailsScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.padding(top = 22.dp),
                     ) {
-                        PillButton(playLabel, AppIcons.Play, primary = true) {
-                            if (isShow && episode == null) episode = nextEpisode()
-                            autoPlay = true
-                        }
-                        val resumable = library.progressFor(full, episode?.season, episode?.number)?.resumable == true
-                        if (resumable) {
-                            PillButton("Desde el principio", null) {
-                                fromStart = true
-                                autoPlay = true
-                            }
-                        }
-                        PillButton("Fuentes", AppIcons.List) {
-                            if (isShow && episode == null) episode = nextEpisode()
-                            showSources = true
-                        }
-                        val listed = library.inMyList(full)
-                        PillButton(if (listed) "En Mi lista" else "Mi lista", if (listed) AppIcons.Check else AppIcons.Add) { library.toggleMyList(full) }
-                        // Más listas (propias): añadir o quitar, o crear una nueva con este título.
-                        ListsButton(library, full)
-                        // Tráiler dentro de Bambi, con el mismo reproductor (en la tele, igual); el navegador solo si falla.
-                        info?.trailerKey?.let { key ->
-                            PillButton("Tráiler", AppIcons.Play) {
-                                val url = "https://www.youtube.com/watch?v=$key"
-                                onPlay(
-                                    PlayRequest(
-                                        source = DesktopSource("Tráiler", "YouTube", com.shieldstream.tv.model.Quality.UNKNOWN, cached = true, url = url),
-                                        item = full,
-                                        episode = null,
-                                        title = "${full.title} · Tráiler",
-                                        trailer = true,
-                                    ),
-                                )
-                            }
-                        }
-                        if (!isShow) {
-                            val watched = library.progressFor(full)?.finished == true
-                            PillButton(if (watched) "Vista" else "Marcar vista", if (watched) AppIcons.Check else null) {
-                                setWatched(library, trakt, full, listOf(null to null), !watched)
-                            }
-                        }
+                        actions.forEach { a -> PillButton(a.label, a.icon, primary = a.primary, onClick = a.onClick) }
+                        ListsButton(library, full, trakt)
                     }
                 }
                 if (trakt?.canRate() == true && full.id.toIntOrNull() != null) {
@@ -297,7 +391,8 @@ fun DetailsScreen(
                             // Clic derecho: marcar visto o no visto (en la tele, mantener OK).
                             androidx.compose.foundation.ContextMenuArea(items = {
                                 listOf(
-                                    androidx.compose.foundation.ContextMenuItem("Ver fuentes") { episode = ep; showSources = true },
+                                    androidx.compose.foundation.ContextMenuItem("Ver fuentes") { openSources(ep, download = false) },
+                                    androidx.compose.foundation.ContextMenuItem("Descargar") { openSources(ep, download = true) },
                                     androidx.compose.foundation.ContextMenuItem(if (watched) "Marcar como no visto" else "Marcar como visto") {
                                         setWatched(library, trakt, full, listOf(ep.season to ep.number), !watched)
                                     },
@@ -308,6 +403,7 @@ fun DetailsScreen(
                                     selected = episode == ep,
                                     progress = library.progressFor(full, ep.season, ep.number)?.let { if (it.finished) 1f else it.fraction },
                                     watched = watched,
+                                    blur = hideSpoilers && !watched,
                                     onClick = {
                                         episode = ep
                                         autoPlay = true
@@ -319,6 +415,14 @@ fun DetailsScreen(
                 }
                 if (showCast && info?.cast.orEmpty().isNotEmpty()) {
                     item(key = "cast") { CastRow(info!!.cast, onPerson) }
+                }
+                if (similar.isNotEmpty()) item(key = "similar") {
+                    Column(Modifier.padding(top = 24.dp)) {
+                        Text("Más como esto", color = BambiColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        BambiLazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 10.dp)) {
+                            items(similar, key = { it.key }) { other -> PosterCard(other, onClick = { onOpen(other) }, width = 130.dp) }
+                        }
+                    }
                 }
                 info?.saga?.let { saga ->
                     item(key = "saga") {
@@ -334,9 +438,29 @@ fun DetailsScreen(
                 }
             }
         }
+        }
         // Panel lateral de fuentes, encima de la ficha (clic fuera, la X o Escape lo cierran).
         androidx.compose.animation.AnimatedVisibility(
-            showSources,
+            showSources && !BambiColors.Classic,
+            enter = androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.fadeOut(),
+        ) {
+            SourcesScreen(
+                title = full.title,
+                subtitle = episode?.let { "T${it.season} E${it.number} · ${it.title}" },
+                sources = sources,
+                hint = if (isShow && episode == null) "Elige un episodio para ver sus fuentes." else "Buscando fuentes…",
+                trying = trying,
+                broken = broken,
+                spanishOnly = spanishOnly,
+                onSpanishOnly = onSpanishOnly,
+                forDownload = picking,
+                onPick = { pickSource(it) },
+                onClose = { showSources = false },
+            )
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            showSources && BambiColors.Classic,
             enter = androidx.compose.animation.fadeIn(),
             exit = androidx.compose.animation.fadeOut(),
         ) {
@@ -346,23 +470,20 @@ fun DetailsScreen(
             )
         }
         androidx.compose.animation.AnimatedVisibility(
-            showSources,
+            showSources && BambiColors.Classic,
             enter = androidx.compose.animation.slideInHorizontally { it } + androidx.compose.animation.fadeIn(),
             exit = androidx.compose.animation.slideOutHorizontally { it } + androidx.compose.animation.fadeOut(),
             modifier = Modifier.align(Alignment.CenterEnd),
         ) {
             SourcesPanel(
                 sources = sources,
-                subtitle = episode?.let { "${full.title} · T${it.season} E${it.number} · ${it.title}" } ?: full.title.takeIf { !isShow },
+                subtitle = (if (picking) "Elige qué descargar · " else "") + (episode?.let { "${full.title} · T${it.season} E${it.number} · ${it.title}" } ?: full.title.takeIf { !isShow }.orEmpty()),
                 hint = if (isShow) "Elige un episodio para ver sus fuentes." else "Buscando fuentes…",
                 trying = trying,
                 broken = broken,
                 spanishOnly = spanishOnly,
                 onSpanishOnly = onSpanishOnly,
-                onPlay = { chosen ->
-                    val list = (sources as? Load.Ok)?.value?.sources.orEmpty().filterNot { broken.isBroken(it.title) }
-                    play(if (keepChosenSource) listOf(chosen) else listOf(chosen) + list.filter { it != chosen })
-                },
+                onPlay = { chosen -> pickSource(chosen) },
                 onClose = { showSources = false },
                 modifier = Modifier.width(700.dp).fillMaxHeight().padding(top = 96.dp, bottom = 24.dp, end = 24.dp)
                     // Que el clic dentro del panel no lo cierre.
@@ -411,7 +532,7 @@ private fun Title(text: String) {
 }
 
 @Composable
-private fun EpisodeRow(episode: Episode, selected: Boolean, progress: Float?, watched: Boolean, onClick: () -> Unit) {
+private fun EpisodeRow(episode: Episode, selected: Boolean, progress: Float?, watched: Boolean, blur: Boolean = false, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered = interaction.collectIsHoveredAsState().value || interaction.collectIsFocusedAsState().value
     val shape = RoundedCornerShape(8.dp)
@@ -424,7 +545,7 @@ private fun EpisodeRow(episode: Episode, selected: Boolean, progress: Float?, wa
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box(Modifier.width(176.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp)).background(BambiColors.SurfaceHigh)) {
-            RemoteImage(episode.stillUrl, Modifier.fillMaxSize())
+            RemoteImage(episode.stillUrl, Modifier.fillMaxSize().then(if (blur) Modifier.blur(16.dp) else Modifier))
             if (progress != null && progress > 0f) ProgressBar(progress, Modifier.align(Alignment.BottomCenter).padding(6.dp))
         }
         Column(Modifier.weight(1f)) {
@@ -433,7 +554,7 @@ private fun EpisodeRow(episode: Episode, selected: Boolean, progress: Float?, wa
                 if (watched) Icon(AppIcons.Check, contentDescription = "Visto", tint = BambiColors.Accent, modifier = Modifier.size(16.dp))
             }
             Text(
-                listOfNotNull(episode.airDate?.let { formatDate(it) }, episode.runtimeMinutes?.let { "$it min" }).joinToString("  ·  "),
+                listOfNotNull(episode.airDate?.let { formatDate(it) }, episode.runtimeMinutes?.let { "$it min" }, episode.rating?.let { "★ %.1f".format(it).replace('.', ',') }).joinToString("  ·  "),
                 color = BambiColors.Muted,
                 fontSize = 12.sp,
             )
@@ -454,7 +575,7 @@ fun formatClock(seconds: Double): String {
 
 /** Tu nota en Trakt (1–10), como «Puntuar» en la tele. Pulsar la nota que ya tienes la quita. */
 @Composable
-private fun TraktRating(trakt: TraktManager, item: CatalogItem) {
+internal fun TraktRating(trakt: TraktManager, item: CatalogItem) {
     val target = if (item.type == MediaType.TV) com.shieldstream.tv.domain.TraktRatingTarget.Show(item.id)
     else com.shieldstream.tv.domain.TraktRatingTarget.Movie(item.id)
     var rating by remember(item.key) { mutableStateOf<Int?>(null) }
@@ -490,7 +611,7 @@ private fun TraktRating(trakt: TraktManager, item: CatalogItem) {
  * con todo lo que ha hecho, como en la tele.
  */
 @Composable
-private fun CastRow(cast: List<CastMember>, onPerson: (CastMember) -> Unit) {
+internal fun CastRow(cast: List<CastMember>, onPerson: (CastMember) -> Unit) {
     Column(Modifier.padding(top = 24.dp)) {
         Text("Reparto", color = BambiColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         BambiLazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 10.dp)) {

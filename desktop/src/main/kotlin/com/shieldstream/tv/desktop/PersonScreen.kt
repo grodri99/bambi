@@ -60,7 +60,7 @@ fun PersonScreen(repository: DesktopRepository, cast: CastMember, onOpen: (Catal
         }
     }
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(158.dp),
+        columns = GridCells.Adaptive(TitleCardWidth),
         modifier = Modifier.fillMaxSize().padding(horizontal = 48.dp),
         contentPadding = PaddingValues(top = 104.dp, bottom = 48.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -123,7 +123,7 @@ fun PersonScreen(repository: DesktopRepository, cast: CastMember, onOpen: (Catal
                     }
                 }
             }
-            items(shown, key = { it.key }) { item -> PosterCard(item, onClick = { onOpen(item) }) }
+            items(shown, key = { it.key }) { item -> TitleCard(item, onClick = { onOpen(item) }) }
         } else if (person is Load.Ok) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text("TMDB no tiene su filmografía.", color = BambiColors.Muted, modifier = Modifier.padding(top = 12.dp))

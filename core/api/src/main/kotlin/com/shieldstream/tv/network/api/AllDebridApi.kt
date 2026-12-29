@@ -125,11 +125,26 @@ data class AllDebridUploadMagnetDto(
     val error: AllDebridErrorDto? = null,
 )
 
+/**
+ * AllDebrid `v4.1/magnet/status` devuelve `magnets` como lista, pero cuando se pide un solo `id` lo devuelve como un
+ * objeto suelto. Se aceptan las dos formas y el objeto se trata como una lista de un elemento.
+ */
 @Serializable
 data class AllDebridStatusDataDto(
     @Serializable(with = AllDebridStatusListSerializer::class)
     val magnets: List<AllDebridStatusDto> = emptyList(),
 )
+
+object AllDebridStatusListSerializer :
+    JsonTransformingSerializer<List<AllDebridStatusDto>>(ListSerializer(AllDebridStatusDto.serializer())) {
+    override fun transformDeserialize(element: JsonElement): JsonElement = when {
+        element !is JsonObject -> element
+        "id" in element -> JsonArray(listOf(element))
+        // Algunas respuestas indexan los magnets por id: {"123": {...}, "456": {...}}.
+        element.values.isNotEmpty() && element.values.all { it is JsonObject } -> JsonArray(element.values.toList())
+        else -> JsonArray(emptyList())
+    }
+}
 
 @Serializable
 data class AllDebridStatusDto(
@@ -174,7 +189,5 @@ open class ObjectOrListSerializer<T>(element: KSerializer<T>) : JsonTransforming
 }
 
 object AllDebridUploadListSerializer : ObjectOrListSerializer<AllDebridUploadMagnetDto>(AllDebridUploadMagnetDto.serializer())
-
-object AllDebridStatusListSerializer : ObjectOrListSerializer<AllDebridStatusDto>(AllDebridStatusDto.serializer())
 
 object AllDebridFilesListSerializer : ObjectOrListSerializer<AllDebridMagnetFilesDto>(AllDebridMagnetFilesDto.serializer())

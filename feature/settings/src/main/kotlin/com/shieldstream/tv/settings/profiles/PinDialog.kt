@@ -1,5 +1,7 @@
 package com.shieldstream.tv.settings.profiles
 
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,8 +74,8 @@ fun PinDialog(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .background(Color(0xFF15161E), RoundedCornerShape(20.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+                .background(AppColors.Dialog, AppShapes.Dialog)
+                .border(1.dp, AppColors.Outline, AppShapes.Dialog)
                 .padding(horizontal = 40.dp, vertical = 28.dp)
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -140,7 +141,7 @@ private fun PinKey(label: String, modifier: Modifier = Modifier, onClick: () -> 
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(width = 64.dp, height = 46.dp)
-            .background(if (focused) Color.White else Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
+            .background(if (focused) Color.White else Color.White.copy(alpha = 0.08f), AppShapes.Field)
             .onFocusChanged { focused = it.isFocused }
             .tvClickable(onClick = onClick),
     ) {

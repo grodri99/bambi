@@ -57,14 +57,20 @@ import okhttp3.Request
 
 /** Colores de Bambi: los mismos tokens que la app de la tele (core/ui AppColors). */
 object BambiColors {
-    // Negro cálido y superficies con un punto de profundidad, como las apps de cine de escritorio.
-    val Background = Color(0xFF09090B)
-    val BackgroundRaised = Color(0xFF111115)
-    val Surface = Color(0xFF141418)
-    val SurfaceHigh = Color(0xFF212128)
-    val Placeholder = Color(0xFF1B1B21)
+    /** Tema de la app (Ajustes → Apariencia): Bambi, OLED, Cristal o Clásico. */
+    var skin by mutableStateOf(com.shieldstream.tv.model.AppSkin.BAMBI)
+    private val tokens: SkinTokens get() = Skins.of(skin)
+
+    /** Tema Clásico: el diseño de antes, con carátulas verticales. */
+    val Classic: Boolean get() = tokens.classic
+    val FloatingBar: Boolean get() = tokens.floatingBar
+    val Background: Color get() = tokens.background
+    val BackgroundRaised: Color get() = tokens.raised
+    val Surface: Color get() = tokens.surface
+    val SurfaceHigh: Color get() = tokens.surfaceHigh
+    val Placeholder: Color get() = tokens.placeholder
     /** Borde fino de tarjetas y paneles. */
-    val Stroke = Color.White.copy(alpha = 0.07f)
+    val Stroke: Color get() = tokens.stroke
     /** Fondo de los botones secundarios y paneles sobre imagen. */
     val Glass = Color.White.copy(alpha = 0.12f)
     val Gold = Color(0xFFF5C451)
@@ -80,11 +86,11 @@ object BambiColors {
 
 /** Radios de las esquinas, como AppShapes en la tele. */
 object BambiShapes {
-    val Badge = RoundedCornerShape(5.dp)
-    val Control = RoundedCornerShape(10.dp)
-    val Panel = RoundedCornerShape(18.dp)
+    val Badge: RoundedCornerShape get() = Skins.of(BambiColors.skin).badge
+    val Control: RoundedCornerShape get() = Skins.of(BambiColors.skin).control
+    val Panel: RoundedCornerShape get() = Skins.of(BambiColors.skin).panel
     val Pill = RoundedCornerShape(50)
-    val Poster = RoundedCornerShape(12.dp)
+    val Poster: RoundedCornerShape get() = Skins.of(BambiColors.skin).poster
 }
 
 @Composable
@@ -118,6 +124,11 @@ fun BambiTheme(content: @Composable () -> Unit) {
 
 /** Letra del sistema: Segoe UI Variable en Windows 11 (la de las apps nativas); si no está, la normal. */
 object BambiFonts {
+    /** La de los titulares grandes, la misma de la tele. */
+    val display: androidx.compose.ui.text.font.FontFamily by lazy {
+        runCatching { androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.platform.Font("bebas_neue.ttf")) }.getOrDefault(androidx.compose.ui.text.font.FontFamily.Default)
+    }
+
     @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
     val ui: androidx.compose.ui.text.font.FontFamily by lazy {
         runCatching {
@@ -138,6 +149,8 @@ object ImageCache {
     private val cache = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 300
     }
+
+    fun clear() = synchronized(cache) { cache.clear() }
 
     suspend fun load(url: String): ImageBitmap? {
         if (url.startsWith(BundledImages.ANDROID_ASSET)) return BundledImages.get(url.removePrefix(BundledImages.ANDROID_ASSET))

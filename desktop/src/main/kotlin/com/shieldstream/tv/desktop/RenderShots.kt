@@ -19,7 +19,9 @@ fun main(args: Array<String>) {
     val config = ConfigStore(File(out, "config.json")).apply {
         save(DesktopConfig(tmdbKey = "demo", debrid = DebridService.REAL_DEBRID.name, debridKey = "demo"))
     }
+    Art.dir = File(out, "art").apply { mkdirs() }
     val repository = FakeRepository()
+    modernShots(out, config, repository)
     // Perfiles de prueba, como recién migrados (Principal) y con los de la Fase 1: PIN, infantil y temas.
     val profiles = ProfileStore(File(out, "perfiles").apply { deleteRecursively() }).apply {
         save(profiles.single().copy(name = "Gonza", image = "${BundledImages.ANDROID_ASSET}profile_icons_bambi/05_palomitas.webp").withPin("1234"))
@@ -133,11 +135,125 @@ fun main(args: Array<String>) {
     }
 }
 
+/** Lo de la 1.0.13: los cuatro temas y las pantallas nuevas, con imágenes inventadas. */
+@OptIn(ExperimentalComposeUiApi::class)
+private fun modernShots(out: File, config: ConfigStore, repository: FakeRepository) {
+    val profiles = ProfileStore(File(out, "perfiles-nuevos").apply { deleteRecursively() }).apply { save(profiles.single().copy(name = "Gonza")) }
+    val library = profiles.library(profiles.profiles.first())
+    val now = System.currentTimeMillis()
+    fun saved(item: CatalogItem, season: Int? = null, episode: Int? = null, at: Double, of: Double, days: Int, finished: Boolean = false) =
+        library.record(SavedProgress(SavedItem.of(item), season = season, episode = episode, positionSec = at, durationSec = of, updatedAt = now - days * 86_400_000L, finished = finished))
+    (1..9).forEach { saved(FakeRepository.show(20 + it % 3), 1, it, 3_000.0, 3_000.0, it * 3, finished = true) }
+    (1..5).forEach { saved(FakeRepository.movie(30 + it), at = 7_000.0, of = 7_000.0, days = it * 9, finished = true) }
+    saved(FakeRepository.movie(1), at = 2_400.0, of = 7_680.0, days = 0)
+    saved(FakeRepository.show(2), 1, 3, 900.0, 3_100.0, 1)
+    val downloads = DownloadManager(config, File(out, "bajadas").apply { mkdirs() }, SecretStore(File(out, "bajadas/secrets.dat")))
+    fun shot(name: String, skin: com.shieldstream.tv.model.AppSkin = com.shieldstream.tv.model.AppSkin.BAMBI, height: Int = 880, wait: Int = 16, screen: Screen = Screen.Home) {
+        config.save(config.current.copy(skin = skin.name, mdbListKey = ""))
+        val navigator = Navigator(Screen.Home).apply { if (screen != Screen.Home) open(screen) }
+        val scene = ImageComposeScene(width = 1600, height = height, density = Density(1f)) {
+            BambiApp(repository, config, profiles, navigator, Session(profiles.profiles.first()), downloads = downloads)
+        }
+        var time = 0L
+        repeat(wait) { scene.render(time); time += 200_000_000L; Thread.sleep(70) }
+        File(out, "$name.png").writeBytes(scene.render(time).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        scene.close()
+        println("captura: $name.png")
+    }
+    com.shieldstream.tv.model.AppSkin.entries.forEach { skin ->
+        shot("n-inicio-${skin.name.lowercase()}", skin)
+        shot("n-peli-${skin.name.lowercase()}", skin, screen = Screen.Details(FakeRepository.movie(1)))
+    }
+    shot("n-inicio-alto", height = 2200)
+    shot("n-serie", height = 1500, screen = Screen.Details(FakeRepository.show(2)))
+    shot("n-serie-clasico", com.shieldstream.tv.model.AppSkin.CLASSIC, height = 1500, screen = Screen.Details(FakeRepository.show(2)))
+    DetailsTourHook.openSources = true
+    shot("n-fuentes", screen = Screen.Details(FakeRepository.movie(1)))
+    shot("n-fuentes-clasico", com.shieldstream.tv.model.AppSkin.CLASSIC, screen = Screen.Details(FakeRepository.movie(1)))
+    DetailsTourHook.openSources = false
+    shot("n-que-vemos", screen = Screen.WhatToWatch)
+    shot("n-tu-anio", screen = Screen.Year(java.time.LocalDate.now().year), wait = 24)
+    shot("n-categoria", screen = Screen.CategoryRows(com.shieldstream.tv.model.Category.entries.first()))
+    shot("n-descargas", screen = Screen.Downloads)
+    for (tab in SettingsTab.entries) {
+        SettingsTourHook.tab = tab
+        shot("n-ajustes-${tab.name.lowercase()}", height = 1500, wait = 10, screen = Screen.Settings)
+    }
+    SettingsTourHook.tab = null
+    config.save(config.current.copy(skin = com.shieldstream.tv.model.AppSkin.BAMBI.name))
+}
+
+/** Imágenes inventadas para las capturas: fondos, carátulas y logos. */
+private object Art {
+    lateinit var dir: File
+
+    private fun image(name: String, w: Int, h: Int, alpha: Boolean = false, draw: java.awt.Graphics2D.() -> Unit): String {
+        val file = File(dir, name)
+        if (!file.exists()) {
+            val image = java.awt.image.BufferedImage(w, h, if (alpha) java.awt.image.BufferedImage.TYPE_INT_ARGB else java.awt.image.BufferedImage.TYPE_INT_RGB)
+            image.createGraphics().apply {
+                setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+                draw()
+                dispose()
+            }
+            javax.imageio.ImageIO.write(image, "png", file)
+        }
+        return file.toURI().toString()
+    }
+
+    private fun scene(g: java.awt.Graphics2D, n: Int, w: Int, h: Int) {
+        val hue = (n * 0.137f) % 1f
+        g.paint = java.awt.GradientPaint(0f, 0f, java.awt.Color.getHSBColor(hue, 0.55f, 0.85f), 0f, h.toFloat(), java.awt.Color.getHSBColor((hue + 0.12f) % 1f, 0.7f, 0.25f))
+        g.fillRect(0, 0, w, h)
+        g.color = java.awt.Color(255, 240, 200, 200)
+        g.fillOval((w * (0.55 + (n % 4) * 0.08)).toInt(), h / 7, h / 4, h / 4)
+        for (layer in 0..2) {
+            g.color = java.awt.Color.getHSBColor(hue, 0.6f, 0.34f - layer * 0.1f)
+            val hill = java.awt.Polygon().apply { addPoint(0, h) }
+            for (x in 0..w step 20) hill.addPoint(x, (h * (0.55 + layer * 0.13) + Math.sin(x * 0.006 * (layer + 1) + n) * h * 0.07).toInt())
+            hill.addPoint(w, h)
+            g.fillPolygon(hill)
+        }
+    }
+
+    fun backdrop(n: Int) = image("fondo-$n.png", 1280, 720) { scene(this, n, 1280, 720) }
+
+    fun poster(n: Int, title: String) = image("cartel-$n.png", 400, 600) {
+        scene(this, n, 400, 600)
+        color = java.awt.Color.WHITE
+        font = java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.BOLD, 44)
+        title.uppercase().split(' ').forEachIndexed { i, word -> drawString(word, 28, 440 + i * 48) }
+    }
+
+    fun logo(n: Int, title: String) = image("logo-$n.png", 640, 200, alpha = true) {
+        color = java.awt.Color.WHITE
+        font = java.awt.Font(java.awt.Font.SERIF, java.awt.Font.BOLD, 84)
+        val scale = minOf(1.0, 620.0 / fontMetrics.stringWidth(title.uppercase()))
+        scale(scale, scale)
+        drawString(title.uppercase(), 4, 130)
+    }
+}
+
 private class FakeRepository : DesktopRepository {
+    override suspend fun facts(item: CatalogItem) = item.id.toIntOrNull()?.let { n ->
+        com.shieldstream.tv.model.TitleFacts(listOf("Todos", "7+", "12+", "16+", "18+")[n % 5], if (item.type == MediaType.TV) "${n % 6 + 1} temporadas" else "1 h ${10 + n % 45} min", listOf("Aventuras", "Drama", "Misterio").drop(n % 2), Art.logo(n, item.title))
+    }
+
+    override suspend fun similar(item: CatalogItem, kids: Boolean) = (50..60).map { if (it % 2 == 0) movie(it) else show(it) }
+
+    override suspend fun picks(pick: com.shieldstream.tv.model.WatchPick, listed: Set<String>, seen: (CatalogItem) -> Boolean) = (60..64).map { movie(it) }
+
+    override suspend fun yearDetail(type: MediaType, id: String) = id.toIntOrNull()?.let { n ->
+        YearDetail(if (type == MediaType.TV) show(n) else movie(n), Art.logo(n, if (type == MediaType.TV) show(n).title else movie(n).title), listOf("Drama", "Aventuras", "Ciencia ficción").drop(n % 2), emptyList())
+    }
+
+    override suspend fun categoryRows(category: com.shieldstream.tv.model.Category, catalog: Catalog) = listOf(HomeRow("Populares", (70..80).map { movie(it) }), HomeRow("Series", (81..90).map { show(it) }))
+
     override suspend fun homeRows(catalog: Catalog, kids: Boolean) = listOf(
-        HomeRow("Películas en tendencia", (1..9).map { movie.copy(id = "m$it", title = "Película de prueba $it") }),
-        HomeRow("Series en tendencia", (1..9).map { show.copy(id = "s$it", title = "Serie de prueba $it") }),
-        HomeRow("Películas populares", (1..9).map { movie.copy(id = "p$it", title = "Popular $it") }),
+        HomeRow("Películas en tendencia", (1..12).map { movie(it) }),
+        HomeRow("Series en tendencia", (13..24).map { show(it) }),
+        HomeRow("Populares en Bambi", (30..42).map { movie(it) }),
+        HomeRow("Series populares", (43..54).map { show(it) }),
     )
 
     override suspend fun search(query: String, kids: Boolean) = emptyList<CatalogItem>()
@@ -152,6 +268,11 @@ private class FakeRepository : DesktopRepository {
         cast = (1..8).map { CastMember("Actriz o actor $it", "Personaje $it", null, id = it) },
         releaseDate = if (item.type == MediaType.MOVIE) "2026-03-14" else "2021-03-11",
         imdbRating = "8.1",
+        logoUrl = item.id.toIntOrNull()?.let { Art.logo(it, item.title) },
+        ratings = com.shieldstream.tv.model.ExternalRatings(imdb = 8.1f, rottenTomatoes = 91, metacritic = 78, letterboxd = 4.1f),
+        creditScene = com.shieldstream.tv.model.CreditScene.entries.first().takeIf { item.type == MediaType.MOVIE },
+        madeBy = "Una directora cualquiera",
+        nextEpisode = Episode(season = 3, number = 9, title = "El que viene", overview = "", stillUrl = null, runtimeMinutes = 50, airDate = java.time.LocalDate.now().plusDays(3).toString()).takeIf { item.type == MediaType.TV },
         trailerKey = "demo",
         saga = if (item.type == MediaType.MOVIE) HomeRow("Saga de prueba", (1..4).map { movie.copy(id = "saga$it", title = "Parte $it") }) else null,
     )
@@ -173,10 +294,10 @@ private class FakeRepository : DesktopRepository {
         return (1..5).map { ReleaseEpisode(show, 2, it, "Episodio $it", today.minusDays(14L - it * 4)) }
     }
 
-    override suspend fun top10(catalog: Catalog, kids: Boolean) = (1..10).map { movie.copy(id = "t$it", title = "Top $it") }
+    override suspend fun top10(catalog: Catalog, kids: Boolean) = (90..99).map { movie(it) }
 
     override suspend fun episodes(item: CatalogItem, season: Int) = (1..6).map {
-        Episode(season = season, number = it, title = "Episodio $it", overview = "Resumen del episodio $it de ejemplo, con un par de frases para ver cómo se corta el texto.", stillUrl = null, runtimeMinutes = 52, airDate = "2026-0$season-1$it")
+        Episode(season = season, number = it, title = "Episodio $it", overview = "Resumen del episodio $it de ejemplo, con un par de frases para ver cómo se corta el texto.", stillUrl = Art.backdrop(it + 7), runtimeMinutes = 52, airDate = "2026-0$season-1$it")
     }
 
     override fun sources(item: CatalogItem, episode: Episode?) = kotlinx.coroutines.flow.flowOf(SourcesState(listOf(
@@ -187,6 +308,11 @@ private class FakeRepository : DesktopRepository {
     ), pending = setOf("Comet"), unavailable = mapOf("Addon de Stremio" to "Sin fuentes para esto")))
 
     companion object {
+        private val names = listOf("Marea alta", "El faro", "Norte", "Cielo roto", "La última isla", "Polvo", "Vértigo azul", "Los inviernos", "Bruma", "Sal", "Doce lunas", "Ceniza")
+        private fun named(n: Int) = names[n % names.size]
+        fun movie(n: Int) = movie.copy(id = "$n", title = named(n), posterUrl = Art.poster(n, named(n)), backdropUrl = Art.backdrop(n), rating = 6f + n % 4, year = 2015 + n % 12)
+        fun show(n: Int) = movie(n).copy(type = MediaType.TV)
+
         val movie = CatalogItem(
             id = "demo-movie",
             imdbId = "tt0000001",

@@ -88,10 +88,9 @@
     <string name="data_dns_resolve_failed">Couldn\'t resolve %1$s (not even via DNS-over-HTTPS)</string>
     <string name="data_zip_episode_mismatch">The zip doesn\'t identify episode %1$sx%2$s</string>
     <string name="data_premium_days_left">%1$s · Premium: %2$d days left</string>
+    <string name="data_subscription_active">%1$s · Subscription active</string>
     <string name="data_no_premium">%1$s · no Premium</string>
     <string name="data_torrentio_no_links">Torrentio returned no %1$s links. Try again later.</string>
-    <string name="data_test_sources">Connected · %1$d test sources</string>
-    <string name="data_addons_test_sources">%1$d of %2$d addons · %3$d test sources</string>
     <string name="data_subdl_http_error">SubDL responded with error %1$d</string>
     <string name="data_service_http_error">The service responded with error %1$d</string>
     <string name="data_subscription_expired">Your %1$s subscription has expired or isn\'t valid.</string>
@@ -119,4 +118,19 @@
     <string name="data_imdb_id_missing">Couldn\'t find the IMDb id for “%1$s”</string>
     <string name="data_provider_unavailable">%1$s isn\'t responding right now. Try again later.</string>
     <string name="data_debrid_key_missing">%1$s key missing. Add it in Settings (gear, top right).</string>
+    <string name="data_addon_ok">%1$s · responding</string>
+    <string name="data_addons_ok">%1$s · responding</string>
+    <string name="data_addons_ok_count">All %1$d addons responding</string>
+    <string name="data_addon_not_responding">Not responding: %1$s</string>
+    <string name="data_addons_some_down">%1$d of %2$d responding · not responding: %3$s</string>
+    <string name="data_addon_no_test_sources">%1$s responds, but no sources in the test</string>
+    <string name="data_addons_no_test_sources">%1$d of %2$d responding · no sources in the test: %3$s</string>
+    <string name="data_most_watched_movies_month">Most watched movies this month</string>
+    <string name="data_most_watched_tv_month">Most watched shows this month</string>
+    <string name="data_most_watched_month">Most watched this month</string>
+    <string name="data_most_watched_all">Most watched of all time</string>
+    <string name="data_years_before">Before %1$d</string>
+    <string name="data_years_decade">The %1$ds</string>
+    <string name="data_addons_only_without_addons">“Stremio addons only” is on but no addon has been added. Add one in Settings › Other services.</string>
+    <string name="data_opensubtitles_http_error">OpenSubtitles answered with error %1$d</string>
 </resources>

@@ -9,6 +9,8 @@ import com.shieldstream.tv.domain.NewEpisodes
 import com.shieldstream.tv.domain.ProfileRepository
 import com.shieldstream.tv.domain.SettingsRepository
 import com.shieldstream.tv.domain.TraktRepository
+import com.shieldstream.tv.domain.TraktListsRepository
+import com.shieldstream.tv.domain.TraktPersonalList
 import com.shieldstream.tv.domain.WatchProgressRepository
 import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.CatalogRow
@@ -42,6 +44,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -82,6 +85,7 @@ class HomeViewModelsTest {
             trakt = mockk(),
             texts = mockk(relaxed = true),
             preloader = mockk { every { refreshed } returns MutableStateFlow(0) },
+            traktLists = traktLists(),
         )
 
         viewModel.load(HomeFilter.ALL)
@@ -153,6 +157,7 @@ class HomeViewModelsTest {
             trakt = trakt,
             texts = mockk(relaxed = true),
             preloader = mockk { every { refreshed } returns MutableStateFlow(0) },
+            traktLists = traktLists(),
         )
 
         viewModel.load(HomeFilter.ALL)
@@ -553,14 +558,22 @@ class HomeViewModelsTest {
     }
 
     @Test
-    fun `up next focus key follows show identity after reordering`() {
-        val first = item("first", MediaType.TV, "First")
-        val second = item("second", MediaType.TV, "Second")
-        val row = CatalogRow("up_next", "Up next", listOf(second, first), style = RowStyle.UP_NEXT)
+    fun `a row follows its title when it changes`() {
+        val keys = listOf("c", "a", "b", "d")
+        assertEquals(1, followTitle(keys, "a", 2))
+        assertEquals(0, followTitle(keys, "c", 3))
+        assertEquals(0, followTitle(keys, "a", 0)) // En la primera entra lo último que se ha visto.
+        assertEquals(2, followTitle(keys, "quitado", 2))
+        assertEquals(3, followTitle(keys, "quitado", 9))
+    }
 
-        assertEquals("up_next/0", focusKeyForItem(listOf(row), row.id, second.key))
-        assertEquals("up_next/1", focusKeyForItem(listOf(row), row.id, first.key))
-        assertNull(focusKeyForItem(listOf(row), row.id, "missing"))
+    @Test
+    fun `dismissing a show in episodes moves to the next one`() {
+        val keys = listOf("new:TV_1", "new:TV_2", "soon:TV_2", "soon:TV_3")
+        assertEquals("new:TV_2", neighbourOf(keys, "new:TV_1", "TV_1"))
+        assertEquals("soon:TV_3", neighbourOf(keys, "new:TV_2", "TV_2"))
+        assertEquals("soon:TV_2", neighbourOf(keys, "soon:TV_3", "TV_3"))
+        assertNull(neighbourOf(listOf("new:TV_1", "soon:TV_1"), "new:TV_1", "TV_1"))
     }
 
     @Test
@@ -585,6 +598,7 @@ class HomeViewModelsTest {
             watchProgress = mockk { every { progress } returns MutableStateFlow(emptyMap()) },
             episodeReleases = releases,
             tracking = tracking(),
+            traktLists = traktLists(),
         )
         backgroundScope.launch { viewModel.uiState.collect {} }
         advanceUntilIdle()
@@ -631,6 +645,31 @@ class HomeViewModelsTest {
         coVerify(exactly = 0) { catalog.getHome(HomeFilter.MOVIES, any()) }
     }
 
+    @Test
+    fun `billboard trailers follow the settings flow`() = runTest {
+        val billboard = MutableStateFlow(true)
+        val settings = mockk<SettingsRepository> {
+            every { hiddenCategories } returns MutableStateFlow(emptySet())
+            every { homeRowItemLimit } returns MutableStateFlow(SettingsRepository.DEFAULT_HOME_ROW_ITEM_LIMIT)
+            every { billboardTrailers } returns billboard
+            every { billboardTrailersEnabled } returns true
+            every { infiniteCatalog } returns MutableStateFlow(false)
+        }
+        val viewModel = homeViewModel(
+            catalog = mockk(relaxed = true),
+            trakt = mockk(relaxed = true),
+            active = profileFlow(),
+            settings = settings,
+        )
+
+        assertTrue(viewModel.billboardTrailers.value)
+
+        billboard.value = false
+        advanceUntilIdle()
+
+        assertFalse(viewModel.billboardTrailers.value)
+    }
+
     private fun MyListViewModel.content() = uiState.value as MyListUiState.Content
 
     private fun HomeViewModel.rowIds() = (uiState.value as HomeUiState.Content).rows.map { it.id }
@@ -661,24 +700,62 @@ class HomeViewModelsTest {
         episodeTracking: EpisodeTrackingRepository = tracking(),
         myList: MyListRepository? = null,
         rowItemLimit: MutableStateFlow<Int> = MutableStateFlow(SettingsRepository.DEFAULT_HOME_ROW_ITEM_LIMIT),
+        settings: SettingsRepository = homeSettings(rowItemLimit),
+        traktLists: TraktListsRepository = traktLists(),
     ) = HomeViewModel(
         catalogRepository = catalog,
         watchProgress = watchProgress ?: mockk { every { this@mockk.progress } returns MutableStateFlow(progress) },
         episodeReleases = mockk(),
         tracking = episodeTracking,
-        settings = homeSettings(rowItemLimit),
+        settings = settings,
         myList = myList ?: mockk { every { entries } returns MutableStateFlow(emptyList()) },
         profiles = mockk { every { this@mockk.active } returns active },
         trakt = trakt,
         texts = mockk(relaxed = true),
         preloader = mockk { every { refreshed } returns MutableStateFlow(0) },
+        traktLists = traktLists,
     )
+
+    private fun traktLists(vararg lists: TraktPersonalList) = object : TraktListsRepository {
+        override val lists = MutableStateFlow(lists.toList())
+    }
+
+    @Test
+    fun `personal Trakt lists become rows after My List in their own order`() = runTest {
+        val movie = item("movie", MediaType.MOVIE, "Movie")
+        val show = item("show", MediaType.TV, "Show")
+        val list = TraktPersonalList(
+            id = 7,
+            name = "Lista de prueba",
+            entries = listOf(MyListEntry(MediaType.TV, "show", 2), MyListEntry(MediaType.MOVIE, "movie", 1)),
+        )
+        val viewModel = homeViewModel(
+            catalog(movie, show),
+            mockk<TraktRepository>(relaxed = true),
+            profileFlow(),
+            traktLists = traktLists(list),
+        )
+
+        viewModel.load(HomeFilter.ALL)
+        advanceUntilIdle()
+        val row = (viewModel.uiState.value as HomeUiState.Content).rows.first { it.id == "trakt_list_7" }
+        assertEquals("Lista de prueba", row.title)
+        assertEquals(listOf("show", "movie"), row.items.map { it.id })
+
+        viewModel.load(HomeFilter.MOVIES)
+        advanceUntilIdle()
+        val movies = (viewModel.uiState.value as HomeUiState.Content).rows.first { it.id == "trakt_list_7" }
+        assertEquals(listOf("movie"), movies.items.map { it.id })
+    }
 
     private fun homeSettings(
         rowItemLimit: MutableStateFlow<Int> = MutableStateFlow(SettingsRepository.DEFAULT_HOME_ROW_ITEM_LIMIT),
     ) = mockk<SettingsRepository> {
         every { hiddenCategories } returns MutableStateFlow(emptySet())
         every { homeRowItemLimit } returns rowItemLimit
+        every { billboardTrailers } returns MutableStateFlow(true)
+        every { billboardTrailersEnabled } returns true
+        every { infiniteCatalog } returns MutableStateFlow(false)
     }
 
     private fun catalog(base: CatalogItem, vararg hydrated: CatalogItem): CatalogRepository {

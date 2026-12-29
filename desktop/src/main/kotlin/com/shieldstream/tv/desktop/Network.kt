@@ -106,12 +106,13 @@ class LinkResolver(base: OkHttpClient = DesktopHttp.client) {
 
     /** Los vídeos de aviso de Torrentio, con el mismo significado que en la tele. */
     private fun staticVideoProblem(url: String, service: String): LinkCheck.Problem? {
-        if (!isTorrentio(url) || !url.contains("/videos/")) return null
+        // Peerflix es del mismo estilo: sus avisos llegan igual.
+        if (!(isTorrentio(url) || host(url).contains("peerflix")) || !url.contains("/videos/")) return null
         val file = url.substringAfterLast('/')
         return when {
             file.startsWith("downloading") -> LinkCheck.Problem("$service lo está descargando: aún no está en caché.")
             file.startsWith("download_failed") -> LinkCheck.Problem("$service no pudo descargarlo.")
-            file.startsWith("failed_access") -> LinkCheck.Problem("Clave de $service no válida o caducada.", stop = true)
+            file.startsWith("failed_access") || file.startsWith("access_denied") -> LinkCheck.Problem("Clave de $service no válida o caducada.", stop = true)
             file.startsWith("failed_rar") -> LinkCheck.Problem("Esta fuente viene en un RAR.")
             file.startsWith("failed_too_big") -> LinkCheck.Problem("Demasiado grande para $service.")
             file.startsWith("failed_opening") -> LinkCheck.Problem("$service no pudo abrir esta fuente.")
@@ -119,7 +120,7 @@ class LinkResolver(base: OkHttpClient = DesktopHttp.client) {
             file.startsWith("limits_exceeded") -> LinkCheck.Problem("Has llegado al límite de descargas de $service.", stop = true)
             file.startsWith("blocked_access") -> LinkCheck.Problem("$service ha bloqueado el acceso: revisa tu cuenta.", stop = true)
             file.startsWith("failed_unavailable") -> LinkCheck.Problem("$service no está disponible ahora mismo.", stop = true)
-            else -> LinkCheck.Problem("Torrentio no pudo preparar esta fuente con $service.")
+            else -> LinkCheck.Problem("El buscador no pudo preparar esta fuente con $service.")
         }
     }
 

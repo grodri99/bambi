@@ -43,9 +43,26 @@ object StremioAddons {
     fun serialize(addons: List<StremioAddon>): String = addons.joinToString(" ") { it.manifestUrl }
 
     fun baseUrl(manifestUrl: String): String? {
-        val normalized = manifestUrl.trim().replaceFirst("stremio://", "https://")
+        val trimmed = manifestUrl.trim()
+        // stremio:// no dice el protocolo: https salvo en la red de casa, donde los addons autoalojados van por http (#3).
+        val normalized = if (trimmed.startsWith("stremio://")) {
+            val rest = trimmed.removePrefix("stremio://")
+            (if (isLocalHost(rest.substringBefore('/').substringBeforeLast(':'))) "http://" else "https://") + rest
+        } else {
+            trimmed
+        }
         if (!normalized.startsWith("http") || !normalized.endsWith("/manifest.json")) return null
         return normalized.removeSuffix("/manifest.json")
+    }
+
+    /** IP privada (10.x, 172.16-31.x, 192.168.x), localhost o un nombre .local/.lan de la red de casa. */
+    fun isLocalHost(host: String): Boolean {
+        val h = host.lowercase().trim('[', ']')
+        if (h == "localhost" || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home")) return true
+        val parts = h.split('.').map { it.toIntOrNull() ?: return false }
+        if (parts.size != 4) return false
+        return parts[0] == 10 || parts[0] == 127 || (parts[0] == 192 && parts[1] == 168) ||
+            (parts[0] == 172 && parts[1] in 16..31)
     }
 
     private fun hostOf(manifestUrl: String): String = runCatching {

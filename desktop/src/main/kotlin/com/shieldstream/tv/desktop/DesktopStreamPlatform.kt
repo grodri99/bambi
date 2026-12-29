@@ -47,7 +47,11 @@ class DesktopStreamPlatform(private val config: ConfigStore) : StreamTexts, Stre
         }?.takeIf { it.isNotBlank() }
     }
 
-    override suspend fun sourceProviders(): Set<SourceProvider> = SourceProvider.entries.toSet()
+    override fun addonsOnlyWithoutAddons() = "Has elegido usar solo addons, pero no hay ninguno. Añádelo en Ajustes → Addons."
+
+    override suspend fun addonsOnly(): Boolean = config.current.addonsOnly
+    override suspend fun sourceProviders(): Set<SourceProvider> =
+        SourceProvider.entries.filterTo(LinkedHashSet()) { it.name !in config.current.disabledProviders }
     override suspend fun debridService(): DebridService = config.current.debridService
     override suspend fun spanishFirst(): Boolean = config.current.spanishFirst
 

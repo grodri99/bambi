@@ -1,5 +1,6 @@
 package com.shieldstream.tv.ui.component
 
+import com.shieldstream.tv.ui.theme.glassRim
 import com.shieldstream.tv.ui.theme.AppShapes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -47,8 +48,9 @@ fun TvButton(
     Row(
         modifier = modifier
             .onFocusChanged { focused = it.isFocused }
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+            .clip(AppShapes.Button)
             .background(background)
+            .then(if (focused) Modifier else Modifier.glassRim(AppShapes.Button))
             .tvClickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -29,6 +29,9 @@ interface DownloadsRepository {
      */
     fun enqueue(download: Download, expectedBytes: Long): DownloadEnqueueResult
 
+    /** Sitio para una descarga nueva en la carpeta elegida, sin contar el margen ni lo que falta de las que están en cola. */
+    fun availableBytes(): Long
+
     fun find(id: String): Download?
 
     /** Fichero local reproducible de una descarga terminada, o null. */

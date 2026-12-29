@@ -1,5 +1,6 @@
 package com.shieldstream.tv.settings.profiles
 
+import com.shieldstream.tv.ui.component.SmoothImage
 import com.shieldstream.tv.ui.theme.AppColors
 
 import com.shieldstream.tv.strings.R as StringsR
@@ -53,7 +54,7 @@ import com.shieldstream.tv.ui.component.onBackKey
 import com.shieldstream.tv.ui.component.tvClickable
 import kotlinx.coroutines.delay
 
-internal val ProfileBackground = Brush.verticalGradient(listOf(Color(0xFF14151F), Color.Black))
+internal val ProfileBackground: Brush get() = AppColors.ScreenGradient
 internal val ProfileMuted = Color.White.copy(alpha = 0.55f)
 
 @Composable
@@ -65,7 +66,7 @@ fun ProfilePickerScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val ready = state as? ProfilesUiState.Ready ?: run {
-        Box(Modifier.fillMaxSize().background(Color.Black))
+        Box(Modifier.fillMaxSize().background(AppColors.Canvas))
         return
     }
     var manage by remember { mutableStateOf(false) }
@@ -106,7 +107,7 @@ fun ProfilePickerScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 32.dp),
         ) {
-            Image(painterResource(R.drawable.bambi_logo), contentDescription = "Bambi", modifier = Modifier.size(40.dp))
+            SmoothImage(R.drawable.bambi_logo, contentDescription = "Bambi", size = 40.dp)
             Spacer(Modifier.width(12.dp))
             Image(painterResource(R.drawable.bambi_wordmark), contentDescription = null, modifier = Modifier.height(22.dp))
         }

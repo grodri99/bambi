@@ -28,6 +28,9 @@ dependencies {
     implementation("net.java.dev.jna:jna-platform:5.15.0")
     // DNS cifrado si la operadora bloquea un dominio (como la tele).
     implementation(libs.okhttp.dnsoverhttps)
+    // Encontrar las teles de casa (mDNS, lo mismo que NSD en Android) y hablar con ellas.
+    implementation(libs.nanohttpd)
+    implementation("org.jmdns:jmdns:3.5.9")
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(libs.kotlinx.coroutines.swing)
@@ -60,9 +63,20 @@ val generateBuiltInTrakt by tasks.registering {
 }
 kotlin.sourceSets["main"].kotlin.srcDir(generateBuiltInTrakt)
 
+// Lo que es Kotlin puro dentro de los módulos de Android de la tele y aquí se usa tal cual: «¿Qué vemos?», «Por años» y
+// lo que se dicen dos aparatos de casa para pasarse un vídeo (así una tele y un PC se entienden siempre).
+val sharedWithTv by tasks.registering(Sync::class) {
+    from("../core/data/src/main/kotlin/com/shieldstream/tv/data/repository") { include("WatchPicker.kt", "YearRanges.kt") }
+    from("../feature/settings/src/main/kotlin/com/shieldstream/tv/settings/nearby") { include("HandoffCodec.kt", "NearbyLink.kt") }
+    into(layout.buildDirectory.dir("generated/shared/kotlin"))
+}
+kotlin.sourceSets["main"].kotlin.srcDir(sharedWithTv)
+
 // Las imágenes de la tele (logo, letras, gatitos de perfil) y la lista de iconos de Netflix, sin copiarlas.
 sourceSets["main"].resources.srcDir("../core/ui/src/main/res/drawable-nodpi")
 sourceSets["main"].resources.srcDir("../feature/settings/src/main/assets")
+// La letra de los titulares grandes de la tele.
+sourceSets["main"].resources.srcDir("../core/ui/src/main/res/font")
 
 compose.desktop {
     application {
@@ -70,7 +84,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Bambi"
-            packageVersion = "1.0.9"
+            packageVersion = "1.0.13"
             windows {
                 menuGroup = "Bambi"
                 shortcut = true
@@ -285,6 +299,20 @@ val windowsDist by tasks.registering(Copy::class) {
         // (Si ese Bambi antiguo está abierto, Windows no deja borrarlo: se queda, pero no va en el zip.)
         listOf("jre", "bambi.jar", "Bambi.bat", "Instalar Bambi.bat", "Desinstalar Bambi.bat", "bambi.ico")
             .forEach { name -> runCatching { delete(File(target, name)) } }
+    }
+}
+
+// Abre la app en Windows en modo recorrido (Tour.kt) y deja las capturas en _shots/tour. Qué recorrido, en tour-solo.txt.
+tasks.register<Exec>("windowsTour") {
+    group = "verification"
+    dependsOn(fatJar, windowsJreUnpacked, windowsMpvDir, windowsYtdlpDir)
+    val shots = rootProject.layout.projectDirectory.dir("_shots/tour").asFile
+    workingDir = rootProject.layout.projectDirectory.dir("_windows/Bambi").asFile
+    executable = layout.buildDirectory.file("winjre/bin/java.exe").get().asFile.absolutePath
+    isIgnoreExitValue = true
+    doFirst {
+        shots.mkdirs()
+        args("-Dbambi.tour=" + windowsPath(shots), "-jar", windowsPath(fatJar.get().archiveFile.get().asFile))
     }
 }
 

@@ -13,11 +13,16 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.flow.map
 import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
 object UseCaseModule {
+
+    @Provides
+    @Singleton
+    fun provideRemoteBridge(): com.shieldstream.tv.domain.RemoteBridge = com.shieldstream.tv.domain.RemoteBridge()
 
     @Provides
     @Singleton
@@ -41,6 +46,9 @@ object UseCaseModule {
         allDebrid,
         settings.debridService,
         texts,
+        backupDebrid = settings.extras.map { extras ->
+            com.shieldstream.tv.domain.DebridService.entries.firstOrNull { it.name == extras.backupDebrid }
+        },
     )
 
     @Provides

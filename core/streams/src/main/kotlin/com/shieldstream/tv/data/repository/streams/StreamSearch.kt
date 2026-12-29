@@ -47,10 +47,13 @@ class StreamSearch(
     fun streams(item: CatalogItem, episode: Episode?): Flow<StreamResults> = channelFlow {
         val aioConfigured = !store.secret(ApiService.AIOSTREAMS).isNullOrBlank()
         val enabled = settings.sourceProviders()
+        val addonsOnly = settings.addonsOnly()
+        if (addonsOnly && !aioConfigured) error(texts.addonsOnlyWithoutAddons())
         // Los buscadores propios (castellano, The Pirate Bay, Knaben, Nyaa) dan torrents sueltos: se resuelven con el
         // servicio activo, sea cual sea (por su API o, si la app no la tiene, a través de Torrentio).
         val providers = SourceProvider.entries.filter {
-            it in enabled && (it != SourceProvider.AIOSTREAMS || aioConfigured)
+            if (addonsOnly) it == SourceProvider.AIOSTREAMS
+            else it in enabled && (it != SourceProvider.AIOSTREAMS || aioConfigured)
         }
         val imdbId = item.imdbId ?: resolveImdb(item) ?: error(texts.imdbMissing(item.title))
         val (type, streamId) = if (item.type == MediaType.TV) {
@@ -60,11 +63,14 @@ class StreamSearch(
             "movie" to imdbId.orEmpty()
         }
         val done = LinkedHashMap<SourceProvider, Result<List<StreamSource>>>()
+        val partial = HashMap<SourceProvider, List<StreamSource>>() // Lo que ya ha dado un buscador que aún no ha acabado.
         val lock = Mutex()
         fun snapshot(): StreamResults {
             val sources = providers.flatMap { p ->
-                done[p]?.getOrNull().orEmpty().map {
-                    val section = if (p == SourceProvider.CASTELLANO && it.provider.isNotBlank()) it.provider else texts.providerSection(p)
+                (done[p]?.getOrNull() ?: partial[p].takeIf { p !in done }).orEmpty().map {
+                    // Castellano (por sitio) y addons de Stremio (por addon) traen su propia sección.
+                    val ownSection = (p == SourceProvider.CASTELLANO || p == SourceProvider.AIOSTREAMS) && it.provider.isNotBlank()
+                    val section = if (ownSection) it.provider else texts.providerSection(p)
                     it.copy(id = "${p.name}:${it.id}", provider = section)
                 }
             }.distinctBy { it.provider + ":" + if (it.resolveUrl == null) it.infoHash.lowercase() else it.id }
@@ -73,7 +79,9 @@ class StreamSearch(
             val pending = sections.filter { (_, ps) -> ps.any { it !in done } }.keys
             val unavailable = sections.mapNotNull { (section, ps) ->
                 when {
-                    section in pending || section in withSources -> null
+                    // Los addons se reparten en secciones con su nombre: la genérica no está vacía si alguno dio fuentes.
+                    section in pending || section in withSources ||
+                        ps.any { done[it]?.getOrNull()?.isNotEmpty() == true } -> null
                     ps.all { done[it]?.isFailure == true } -> section to texts.notResponding()
                     else -> section to texts.noSources()
                 }
@@ -85,7 +93,14 @@ class StreamSearch(
             providers.map { p ->
                 launch {
                     val r = try {
-                        Result.success(withTimeout(PROVIDER_TIMEOUT_MS) { providerStreams(p, item, type, streamId) })
+                        Result.success(withTimeout(PROVIDER_TIMEOUT_MS) {
+                            providerStreams(p, item, type, streamId) { list ->
+                                lock.withLock {
+                                    partial[p] = list
+                                    send(snapshot())
+                                }
+                            }
+                        })
                     } catch (e: TimeoutCancellationException) {
                         Result.failure(e)
                     } catch (e: CancellationException) {
@@ -114,14 +129,27 @@ class StreamSearch(
         }
     }
 
-    private suspend fun providerStreams(p: SourceProvider, item: CatalogItem, type: String, streamId: String): List<StreamSource> =
+    private suspend fun providerStreams(
+        p: SourceProvider,
+        item: CatalogItem,
+        type: String,
+        streamId: String,
+        onPartial: suspend (List<StreamSource>) -> Unit,
+    ): List<StreamSource> =
         when (p) {
             SourceProvider.CASTELLANO -> castellano.streams(item, type, streamId)
-            SourceProvider.AIOSTREAMS -> addons.userAddons(item, type, streamId)
+            SourceProvider.AIOSTREAMS -> {
+                // Sin servicio debrid solo se pueden reproducir los enlaces directos; los torrents sueltos fallarían.
+                val onlyDirect = settings.addonsOnly() && !hasDebridKey()
+                fun usable(list: List<StreamSource>) = if (onlyDirect) list.filter { it.resolveUrl != null } else list
+                usable(addons.userAddons(item, type, streamId) { onPartial(usable(it)) })
+            }
             SourceProvider.THEPIRATEBAY, SourceProvider.KNABEN, SourceProvider.NYAA -> scrapers.streams(p, item, streamId)
             SourceProvider.COMET -> addons.comet(item, type, streamId)
             SourceProvider.TORRENTIO, SourceProvider.PEERFLIX -> torrentioSearch.streams(p, item, type, streamId)
         }
+
+    private suspend fun hasDebridKey(): Boolean = !store.secret(settings.debridService().apiService).isNullOrBlank()
 
     private suspend fun canPickFile(): Boolean = settings.canPickFile()
 

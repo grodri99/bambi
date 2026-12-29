@@ -6,6 +6,7 @@ import com.shieldstream.tv.network.dto.TmdbImageDto
 import com.shieldstream.tv.network.dto.TmdbImagesDto
 import com.shieldstream.tv.network.dto.TmdbMovieDto
 import com.shieldstream.tv.network.dto.TmdbSearchResultDto
+import com.shieldstream.tv.network.dto.TmdbTranslationsDto
 import com.shieldstream.tv.network.dto.TmdbTvDto
 
 object TmdbImages {
@@ -34,6 +35,19 @@ object TmdbImages {
     }
 }
 
+/** Sinopsis de otro idioma para los títulos que no la tienen en el de la app: español de otro país, inglés o la que haya. */
+fun fallbackOverview(translations: TmdbTranslationsDto?, languageCode: String): String? =
+    translations?.translations.orEmpty()
+        .filter { !it.data?.overview.isNullOrBlank() }
+        .minByOrNull {
+            when (it.iso_639_1) {
+                languageCode -> 0
+                "en" -> 1
+                else -> 2
+            }
+        }
+        ?.data?.overview
+
 fun TmdbMovieDto.toCatalogItem() = CatalogItem(
     id = id.toString(),
     imdbId = null,
@@ -44,7 +58,22 @@ fun TmdbMovieDto.toCatalogItem() = CatalogItem(
     backdropUrl = backdrop_path?.let(TmdbImages::backdrop),
     year = release_date?.take(4)?.toIntOrNull(),
     rating = vote_average.toFloat(),
+    releaseDate = release_date?.takeIf { it.isNotBlank() },
 )
+
+/**
+ * «Series populares» de TMDB mezcla telediarios, programas de entrevistas y culebrones diarios de cualquier país. Los dos
+ * primeros no son series; los culebrones solo valen en el idioma de la app.
+ */
+fun TmdbTvDto.isPopularSeries(languageCode: String): Boolean = when {
+    genre_ids.any { it == TV_NEWS || it == TV_TALK } -> false
+    TV_SOAP in genre_ids -> original_language == languageCode
+    else -> true
+}
+
+private const val TV_NEWS = 10763
+private const val TV_SOAP = 10766
+private const val TV_TALK = 10767
 
 fun TmdbTvDto.toCatalogItem() = CatalogItem(
     id = id.toString(),
@@ -56,6 +85,7 @@ fun TmdbTvDto.toCatalogItem() = CatalogItem(
     backdropUrl = backdrop_path?.let(TmdbImages::backdrop),
     year = first_air_date?.take(4)?.toIntOrNull(),
     rating = vote_average.toFloat(),
+    releaseDate = first_air_date?.takeIf { it.isNotBlank() },
 )
 
 fun TmdbSearchResultDto.toCatalogItemOrNull(): CatalogItem? {
@@ -73,6 +103,7 @@ fun TmdbSearchResultDto.toCatalogItemOrNull(): CatalogItem? {
         posterUrl = poster_path?.let(TmdbImages::poster),
         backdropUrl = backdrop_path?.let(TmdbImages::backdrop),
         year = (release_date ?: first_air_date)?.take(4)?.toIntOrNull(),
+        releaseDate = (release_date ?: first_air_date)?.takeIf { it.isNotBlank() },
         rating = vote_average.toFloat(),
     )
 }

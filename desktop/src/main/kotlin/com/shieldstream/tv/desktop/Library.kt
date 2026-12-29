@@ -71,6 +71,8 @@ data class DesktopProfile(
     val pinHash: String? = null,
     /** Perfil infantil: Inicio, portada y búsqueda solo con títulos para niños. */
     val kids: Boolean = false,
+    /** Edad máxima del catálogo de un perfil infantil. */
+    val kidsMaxAge: Int = com.shieldstream.tv.model.KidsAge.DEFAULT,
     /** Acento del perfil (Bambi, Océano, Bosque, Oro, Violeta, Rosa): focos, progreso y reproductor. */
     val theme: String = ProfileTheme.BAMBI.name,
     /** Usuario de Trakt conectado en este perfil (la sesión va cifrada aparte). */
@@ -102,6 +104,9 @@ data class LibraryFile(
     val progress: List<SavedProgress> = emptyList(),
     /** Audio y subtítulos elegidos por serie (clave: "TV:id"), como «memoria de pistas» en la tele. */
     val tracks: Map<String, TrackPreference> = emptyMap(),
+    /** Con qué fuente se vio cada serie (release, calidad y buscador), para seguir con la misma. */
+    val releases: Map<String, String> = emptyMap(),
+    val recentSearches: List<String> = emptyList(),
     /** Listas propias del perfil («Para ver en familia», «Pendientes de terror»…) y listas de Trakt añadidas. */
     val lists: List<CustomList> = emptyList(),
 )
@@ -301,6 +306,23 @@ class LibraryStore(private val file: File) {
         if (preference.audioLang == null && preference.subLang == null) return
         write(data.copy(tracks = data.tracks + ("${item.type.name}:${item.id}" to preference)))
     }
+
+    fun releaseFor(item: CatalogItem): String? = data.releases["${item.type.name}:${item.id}"]
+
+    fun saveRelease(item: CatalogItem, signature: String) {
+        if (releaseFor(item) == signature) return
+        write(data.copy(releases = data.releases + ("${item.type.name}:${item.id}" to signature)))
+    }
+
+    val recentSearches: List<String> get() = data.recentSearches
+
+    fun rememberSearch(query: String) {
+        val q = query.trim()
+        if (q.length < 2) return
+        write(data.copy(recentSearches = (listOf(q) + data.recentSearches.filterNot { it.equals(q, true) }).take(8)))
+    }
+
+    fun forgetSearches() = write(data.copy(recentSearches = emptyList()))
 
     // --------------------------------------------------------------- lo que llega de Trakt (sin volver a subirlo)
 

@@ -80,6 +80,7 @@ fun SettingsScreen(
     requests: RequestStore? = null,
     profiles: ProfileStore? = null,
     update: Updater.Update? = null,
+    downloads: DownloadManager? = null,
 ) {
     var draft by remember { mutableStateOf(config.current) }
     val scope = rememberCoroutineScope()
@@ -138,8 +139,10 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(14.dp))
             }
-            tabs.forEach { t -> SettingsNavItem(t, selected = tab == t) { tab = t } }
-            Spacer(Modifier.weight(1f))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                tabs.forEach { t -> SettingsNavItem(t, selected = tab == t) { tab = t } }
+            }
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp)) {
                 if (saveError == null) {
                     Icon(AppIcons.Check, contentDescription = null, tint = BambiColors.Cached, modifier = Modifier.size(16.dp))
@@ -202,10 +205,51 @@ fun SettingsScreen(
                             }
                         }
                     }
+                    SettingsGroup("Debrid de reserva", footer = "Si el tuyo no tiene la fuente en caché o el enlace falla, Bambi prueba con este antes de pasar a otra.") {
+                        SettingRow(AppIcons.Bolt, Color(0xFFFF9F43), "Segundo servicio", "Opcional: otra cuenta de debrid.")
+                        Pills(
+                            listOf("Ninguno" to "") + DebridService.entries.filter { it != draft.debridService }.map { it.title to it.name },
+                            selected = draft.backupDebrid,
+                            modifier = Modifier.padding(start = 70.dp, end = 20.dp, bottom = 16.dp),
+                        ) { update(draft.copy(backupDebrid = it, backupKey = if (it == draft.backupDebrid) draft.backupKey else "")) }
+                        draft.backupService?.let { service ->
+                            RowDivider()
+                            KeyRow(
+                                icon = AppIcons.Key, tint = BambiColors.Gold, title = "Clave de ${service.title}", hint = "La API key de esa cuenta.",
+                                value = draft.backupKey, status = null, checking = false, link = keyPage(service),
+                            ) { update(draft.copy(backupKey = it.trim())) }
+                        }
+                    }
+                    SettingsGroup("Claves opcionales", footer = "Las dos son gratis. Sin ellas Bambi funciona igual.") {
+                        KeyRow(
+                            icon = AppIcons.Star, tint = BambiColors.Gold, title = "MDBList", hint = "Notas de IMDb, Rotten Tomatoes, Metacritic y Letterboxd en las fichas. mdblist.com → Preferences.",
+                            value = draft.mdbListKey, status = null, checking = false, link = "https://mdblist.com/preferences/", optional = true,
+                        ) { update(draft.copy(mdbListKey = it.trim())) }
+                        RowDivider()
+                        KeyRow(
+                            icon = AppIcons.Subtitles, tint = Color(0xFF46D369), title = "OpenSubtitles.com", hint = "Muchos más subtítulos al buscar en internet. opensubtitles.com → API consumers.",
+                            value = draft.openSubtitlesKey, status = null, checking = false, link = "https://www.opensubtitles.com/es/consumers", optional = true,
+                        ) { update(draft.copy(openSubtitlesKey = it.trim())) }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         GhostButton("Comprobar las claves", enabled = !checking) { checkKeys(draft) }
                         if (checking) CircularProgressIndicator(Modifier.size(18.dp), color = BambiColors.Accent, strokeWidth = 2.dp)
                         if (keys?.tmdb?.ok == true) GhostButton("Ir al Inicio", primary = true) { onDone() }
+                    }
+                }
+                SettingsTab.LOOK -> {
+                    SettingsGroup("Tema") {
+                        SkinPicker(draft.appSkin) { update(draft.copy(skin = it.name)) }
+                    }
+                    SettingsGroup("Fichas") {
+                        SwitchRow(LineIcons.Eye, Color(0xFFFF6FAE), "Ocultar spoilers", "Difumina la imagen y la sinopsis de los capítulos que no has visto.", draft.hideSpoilers) { update(draft.copy(hideSpoilers = it)) }
+                        RowDivider()
+                        SwitchRow(AppIcons.List, Color(0xFFFF9F43), "Reparto en las fichas", "Actores y personajes debajo de la sinopsis.", draft.showCast) { update(draft.copy(showCast = it)) }
+                    }
+                    SettingsGroup("Salvapantallas", footer = "Fondos de películas y series con la hora. Nunca sale mientras ves algo.") {
+                        SettingRow(AppIcons.Tv, Color(0xFFB18CFF), "Sin tocar nada durante", null) {
+                            Pills(listOf("Nunca" to 0, "3 min" to 3, "8 min" to 8, "15 min" to 15, "30 min" to 30), selected = draft.screensaverMinutes) { update(draft.copy(screensaverMinutes = it)) }
+                        }
                     }
                 }
                 SettingsTab.PLAYBACK -> {
@@ -214,7 +258,31 @@ fun SettingsScreen(
                         RowDivider()
                         SwitchRow(AppIcons.Tv, Color(0xFFB18CFF), "Ajustar a la frecuencia de la pantalla", "Movimiento más suave en películas a 24 fps.", draft.matchRefresh) { update(draft.copy(matchRefresh = it)) }
                         RowDivider()
-                        SwitchRow(AppIcons.List, Color(0xFFFF9F43), "Reparto en las fichas", "Actores y personajes debajo de la sinopsis.", draft.showCast) { update(draft.copy(showCast = it)) }
+                        SwitchRow(AppIcons.Info, Color(0xFFFF9F43), "De qué va, al pausar", "El logo y la sinopsis de lo que estás viendo.", draft.pauseInfo) { update(draft.copy(pauseInfo = it)) }
+                        RowDivider()
+                        SwitchRow(AppIcons.Movie, Color(0xFF46D369), "Miniaturas en la barra de tiempo", "El fotograma de cada momento al pasar el ratón. Abre el vídeo una segunda vez.", draft.thumbnails) { update(draft.copy(thumbnails = it)) }
+                        RowDivider()
+                        SwitchRow(AppIcons.Star, BambiColors.Gold, "Preguntar la nota al terminar", "Al acabar una película o el último capítulo, para guardarla en Trakt.", draft.askRating) { update(draft.copy(askRating = it)) }
+                        RowDivider()
+                        SettingRow(AppIcons.Backspace, Color(0xFF4FA3FF), "Al reanudar, retroceder", null) {
+                            Pills(listOf("Nada" to 0, "5 s" to 5, "10 s" to 10, "20 s" to 20), selected = draft.resumeRewind) { update(draft.copy(resumeRewind = it)) }
+                        }
+                    }
+                    SettingsGroup("Sonido", footer = "También en el reproductor, con la tecla O. Lo que cambies allí se guarda aquí.") {
+                        SettingRow(AppIcons.Hdr, Color(0xFFB18CFF), "Ecualizador", "«Noche» suaviza los graves; «Voces claras» realza los diálogos.")
+                        Pills(
+                            listOf("Apagado", "Voces claras", "Noche", "Graves", "Agudos").zip(com.shieldstream.tv.model.EqualizerPreset.entries),
+                            selected = draft.equalizerPreset,
+                            modifier = Modifier.padding(start = 70.dp, end = 20.dp, bottom = 16.dp),
+                        ) { update(draft.copy(equalizer = it.name)) }
+                        RowDivider()
+                        SettingRow(AppIcons.FastForward, Color(0xFFFF6FAE), "Retardo del audio", "Si las voces van antes que los labios, súbelo.") {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                GhostButton("−") { update(draft.copy(audioDelayMs = (draft.audioDelayMs - 25).coerceAtLeast(-1000))) }
+                                Text("${draft.audioDelayMs} ms", color = Color.White, fontSize = 15.sp)
+                                GhostButton("+") { update(draft.copy(audioDelayMs = (draft.audioDelayMs + 25).coerceAtMost(1000))) }
+                            }
+                        }
                     }
                     SettingsGroup("Subtítulos", footer = "En el reproductor, botón CC (o la tecla C): «En internet» busca más y «Editar subtítulos» cambia color, fondo, letra, posición y sincronía en vivo.") {
                         SwitchRow(
@@ -231,6 +299,8 @@ fun SettingsScreen(
                                 selected = draft.subtitleStyle.size,
                             ) { update(draft.copy(subtitleStyle = draft.subtitleStyle.copy(size = it))) }
                         }
+                        RowDivider()
+                        SwitchRow(AppIcons.Subtitles, Color(0xFFFF9F43), "Sobre las franjas negras", "En películas con franjas, los subtítulos bajan a ellas y no tapan la imagen.", draft.subtitlesOnBars) { update(draft.copy(subtitlesOnBars = it)) }
                     }
                     SettingsGroup("Idioma del contenido", footer = "Títulos, sinopsis y audio preferido. Los menús siguen en español.") {
                         SettingRow(AppIcons.Translate, Color(0xFFFF6FAE), "Idioma", null) {
@@ -258,9 +328,32 @@ fun SettingsScreen(
                             BambiTextField(draft.mpvPath, "Ruta de mpv (opcional; Bambi ya lleva el suyo)") { update(draft.copy(mpvPath = it)) }
                         }
                     }
+                    val players = remember { ExternalPlayer.installed() }
+                    SettingsGroup("Abrir en otro reproductor", footer = "Lo que veas fuera de Bambi no guarda por dónde vas ni pasa solo al siguiente.") {
+                        Pills(
+                            listOf("El de Bambi" to "") + players,
+                            selected = draft.externalPlayer,
+                            modifier = Modifier.padding(20.dp),
+                        ) { update(draft.copy(externalPlayer = it)) }
+                        RowDivider()
+                        Box(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                            BambiTextField(draft.externalPlayer, "O la ruta de otro .exe") { update(draft.copy(externalPlayer = it)) }
+                        }
+                    }
                 }
                 SettingsTab.SOURCES -> {
+                    SettingsGroup("Dónde buscar", footer = if (draft.addonsOnly) "Solo buscan tus addons de Stremio (Ajustes → Addons)." else "Apaga los que no uses: la lista llega antes.") {
+                        SwitchRow(AppIcons.Extension, Color(0xFFB18CFF), "Solo mis addons", "Apaga los buscadores de Bambi y usa solo tus addons de Stremio.", draft.addonsOnly) { update(draft.copy(addonsOnly = it)) }
+                        if (!draft.addonsOnly) com.shieldstream.tv.domain.SourceProvider.entries.filter { it != com.shieldstream.tv.domain.SourceProvider.AIOSTREAMS }.forEach { p ->
+                            RowDivider()
+                            SwitchRow(AppIcons.Search, Color(0xFF46D369), providerName(p), providerHint(p), p.name !in draft.disabledProviders) { on ->
+                                update(draft.copy(disabledProviders = if (on) draft.disabledProviders - p.name else draft.disabledProviders + p.name))
+                            }
+                        }
+                    }
                     SettingsGroup("Al elegir fuente") {
+                        SwitchRow(AppIcons.SkipNext, Color(0xFF46D369), "La misma fuente en toda la serie", "El siguiente capítulo empieza con la misma versión si está lista.", draft.sameSource) { update(draft.copy(sameSource = it)) }
+                        RowDivider()
                         SwitchRow(AppIcons.Star, BambiColors.Gold, "Castellano primero", "Las fuentes en castellano van delante y «Reproducir» las prueba antes.", draft.spanishFirst) { update(draft.copy(spanishFirst = it)) }
                         RowDivider()
                         SwitchRow(AppIcons.Star, Color(0xFFE50914), "Solo fuentes en español", "Lo mismo que «Solo en español» del panel de fuentes: «Reproducir» y el siguiente episodio solo prueban fuentes con audio en español.", draft.spanishOnly) { update(draft.copy(spanishOnly = it)) }
@@ -283,7 +376,30 @@ fun SettingsScreen(
                 }
                 SettingsTab.ADDONS -> SettingsCard(null, null) { AddonsSection(draft.addons, repository) { update(draft.copy(addons = it)) } }
                 SettingsTab.TRAKT -> SettingsCard(null, null) { TraktSection(draft, onChange = { update(it) }, profile = profile, trakt = trakt) }
+                SettingsTab.DOWNLOADS -> {
+                    SettingsGroup("Descargas", footer = "Van de una en una y siguen donde estaban si se corta la red o cierras Bambi. Se empiezan desde la ficha o desde Fuentes.") {
+                        SettingRow(LineIcons.Download, Color(0xFF46D369), "Carpeta", downloads?.folder?.path ?: draft.downloadDir.ifBlank { "Vídeos\\Bambi" }) {
+                            GhostButton("Abrir") { downloads?.folder?.let { f -> f.mkdirs(); runCatching { java.awt.Desktop.getDesktop().open(f) } } }
+                        }
+                        RowDivider()
+                        Box(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                            BambiTextField(draft.downloadDir, "Otra carpeta (por ejemplo, D:\\Películas)") { update(draft.copy(downloadDir = it)) }
+                        }
+                    }
+                }
+                SettingsTab.NEARBY -> {
+                    SettingsGroup("Seguir en otra pantalla", footer = "Funciona con las teles y los PC de casa que tengan Bambi con las mismas claves, por tu red y cifrado. La primera vez, el cortafuegos de Windows puede pedir permiso: acéptalo en redes privadas.") {
+                        SwitchRow(AppIcons.Tv, Color(0xFF4FA3FF), "Pasar lo que ves a otra tele, o recibirlo", "En el reproductor: tecla O → «Pasar a otra tele».", draft.nearby) { update(draft.copy(nearby = it)) }
+                        RowDivider()
+                        Box(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                            BambiTextField(draft.deviceName, "Nombre de este PC (${System.getenv("COMPUTERNAME") ?: "PC"})") { update(draft.copy(deviceName = it.take(40))) }
+                        }
+                    }
+                }
                 SettingsTab.HOME -> if (profile != null && profiles != null) {
+                    SettingsGroup("Catálogo") {
+                        SwitchRow(AppIcons.Trending, Color(0xFFFF9F43), "Filas sin fin", "Al llegar al final de una fila, carga más títulos.", draft.endless) { update(draft.copy(endless = it)) }
+                    }
                     HomeLayoutSection(profile, profiles)
                     SettingsCard(null, null) { CategoriesSection(profile, profiles) }
                 }
@@ -292,6 +408,7 @@ fun SettingsScreen(
                     SettingsCard(null, null) {
                         UpdatesSection(update) { kotlin.system.exitProcess(0) }
                     }
+                    BackupSection()
                     Text("Tus ajustes están en ${ConfigStore.defaultFile().parentFile}. Las claves van cifradas con tu usuario de Windows.", color = BambiColors.Muted, fontSize = 12.sp)
                 }
             }
@@ -301,11 +418,14 @@ fun SettingsScreen(
 
 enum class SettingsTab(val label: String, val hint: String) {
     ACCOUNT("Cuenta y claves", "Las claves con las que Bambi busca el catálogo y reproduce. Se guardan cifradas con tu usuario de Windows."),
+    LOOK("Apariencia", "El tema de la app, las fichas y el salvapantallas."),
     PLAYBACK("Reproducción", "Cómo se ve: siguiente episodio, subtítulos, idioma y el reproductor."),
     SOURCES("Fuentes", "Qué fuentes salen, en qué orden y cuáles no quieres ver nunca."),
     ADDONS("Addons", "Más fuentes con tus addons de Stremio."),
     TRAKT("Trakt", "Sincroniza lo que ves con la tele y con otros PC."),
     HOME("Inicio", "Qué sale en el Inicio de este perfil: la portada, las filas y su orden, y las categorías."),
+    DOWNLOADS("Descargas", "Dónde se guarda lo que bajas para ver sin conexión."),
+    NEARBY("Otras teles", "Sigue en la tele lo que estás viendo aquí, o al revés."),
     FAMILY("Peticiones", "Lo que han pedido los perfiles infantiles."),
     ABOUT("Bambi", "Instalación, actualizaciones y dónde se guarda todo."),
     ;
@@ -313,6 +433,9 @@ enum class SettingsTab(val label: String, val hint: String) {
     val icon: ImageVector
         get() = when (this) {
             ACCOUNT -> AppIcons.Key
+            LOOK -> AppIcons.Edit
+            DOWNLOADS -> LineIcons.Download
+            NEARBY -> AppIcons.Tv
             PLAYBACK -> AppIcons.Play
             SOURCES -> AppIcons.List
             ADDONS -> AppIcons.Extension
@@ -325,6 +448,9 @@ enum class SettingsTab(val label: String, val hint: String) {
     val tint: Color
         get() = when (this) {
             ACCOUNT -> Color(0xFFF5C451)
+            LOOK -> Color(0xFFFF6FAE)
+            DOWNLOADS -> Color(0xFF46D369)
+            NEARBY -> Color(0xFF4FA3FF)
             PLAYBACK -> Color(0xFF4FA3FF)
             SOURCES -> Color(0xFF46D369)
             ADDONS -> Color(0xFFB18CFF)
@@ -529,6 +655,7 @@ private fun KeyRow(
     status: KeyStatus?,
     checking: Boolean,
     link: String,
+    optional: Boolean = false,
     onChange: (String) -> Unit,
 ) {
     var editing by remember(title) { mutableStateOf(value.isBlank()) }
@@ -540,6 +667,7 @@ private fun KeyRow(
         SettingRow(icon, tint, title, if (status != null && !status.ok) status.message else hint) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 when {
+                    value.isBlank() && optional -> Text("Opcional", color = BambiColors.Muted, fontSize = 13.sp)
                     value.isBlank() -> StatusPill("Falta", ok = false)
                     checking && status == null -> CircularProgressIndicator(Modifier.size(16.dp), color = BambiColors.Muted, strokeWidth = 2.dp)
                     status != null -> StatusPill(if (status.ok) "Correcta" else "No vale", ok = status.ok)
@@ -771,4 +899,103 @@ private fun ExclusionsSection(draft: DesktopConfig, onChange: (DesktopConfig) ->
 object SettingsTourHook {
     @Volatile
     var tab: SettingsTab? = null
+}
+
+/** Los cuatro temas, cada uno con su miniatura. */
+@Composable
+private fun SkinPicker(selected: com.shieldstream.tv.model.AppSkin, onSelect: (com.shieldstream.tv.model.AppSkin) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        com.shieldstream.tv.model.AppSkin.entries.forEach { skin ->
+            val tokens = Skins.of(skin)
+            val on = skin == selected
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { onSelect(skin) },
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(12.dp)).background(tokens.background)
+                        .border(if (on) 2.dp else 1.dp, if (on) Color.White else Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth(if (tokens.floatingBar) 0.7f else 1f).height(12.dp).align(Alignment.CenterHorizontally)
+                            .clip(if (tokens.floatingBar) CircleShape else RoundedCornerShape(3.dp)).background(tokens.surfaceHigh),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        repeat(if (tokens.classic) 5 else 3) { i ->
+                            Box(
+                                Modifier.weight(1f).height(if (tokens.classic) 50.dp else 36.dp).clip(tokens.poster)
+                                    .background(if (i == 0) BambiColors.Accent.copy(alpha = 0.85f) else tokens.placeholder).border(1.dp, tokens.stroke, tokens.poster),
+                            )
+                        }
+                    }
+                }
+                Text(Skins.label(skin), color = if (on) Color.White else BambiColors.Muted, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+            }
+        }
+    }
+}
+
+/** Copia de seguridad y limpieza de lo guardado para ir más rápido. */
+@Composable
+private fun BackupSection() {
+    var message by remember { mutableStateOf<String?>(null) }
+    var restored by remember { mutableStateOf(false) }
+    SettingsGroup("Copia de seguridad", footer = message ?: "Perfiles, listas, lo visto y los ajustes. Las claves no van dentro.") {
+        SettingRow(AppIcons.Memory, Color(0xFF4FA3FF), "Llevarlo a otro PC", "Guarda la copia en un archivo y elígelo en el otro.") {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GhostButton("Guardar") {
+                    Backup.chooseSave()?.let { file ->
+                        message = runCatching { Backup.write(file); "Guardada en $file" }.getOrElse { "No se ha podido guardar (${it.message})." }
+                    }
+                }
+                GhostButton("Recuperar") {
+                    Backup.chooseOpen()?.let { file ->
+                        runCatching { Backup.read(file) }
+                            .onSuccess { restored = true; message = "Recuperada. Cierra Bambi y vuelve a abrirlo para verla." }
+                            .onFailure { message = it.message ?: "No se ha podido leer ese archivo." }
+                    }
+                }
+            }
+        }
+        if (restored) {
+            RowDivider()
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.End) {
+                // Sin guardar nada más: lo recuperado es lo que tiene que quedar.
+                GhostButton("Cerrar Bambi", primary = true) { Runtime.getRuntime().halt(0) }
+            }
+        }
+        RowDivider()
+        var cleaned by remember { mutableStateOf(false) }
+        SettingRow(AppIcons.Delete, BambiColors.Accent, "Limpiar la caché", "Imágenes, logos y filas del Inicio. Se vuelven a bajar solas.") {
+            GhostButton(if (cleaned) "Hecho" else "Limpiar", enabled = !cleaned) {
+                HomeCache.clear()
+                TitleFactsStore.clear()
+                ImageCache.clear()
+                cleaned = true
+            }
+        }
+    }
+}
+
+private fun providerName(p: com.shieldstream.tv.domain.SourceProvider): String = when (p) {
+    com.shieldstream.tv.domain.SourceProvider.CASTELLANO -> "Castellano"
+    com.shieldstream.tv.domain.SourceProvider.TORRENTIO -> "Torrentio"
+    com.shieldstream.tv.domain.SourceProvider.PEERFLIX -> "Peerflix"
+    com.shieldstream.tv.domain.SourceProvider.KNABEN -> "Knaben"
+    com.shieldstream.tv.domain.SourceProvider.THEPIRATEBAY -> "The Pirate Bay"
+    com.shieldstream.tv.domain.SourceProvider.NYAA -> "Nyaa"
+    com.shieldstream.tv.domain.SourceProvider.COMET -> "Comet"
+    com.shieldstream.tv.domain.SourceProvider.AIOSTREAMS -> "AIOStreams"
+}
+
+private fun providerHint(p: com.shieldstream.tv.domain.SourceProvider): String = when (p) {
+    com.shieldstream.tv.domain.SourceProvider.CASTELLANO -> "El buscador propio de Bambi en webs españolas."
+    com.shieldstream.tv.domain.SourceProvider.TORRENTIO -> "El más completo; también dice qué está en caché."
+    com.shieldstream.tv.domain.SourceProvider.PEERFLIX -> "Más fuentes en español."
+    com.shieldstream.tv.domain.SourceProvider.KNABEN, com.shieldstream.tv.domain.SourceProvider.THEPIRATEBAY -> "Buscador propio de Bambi."
+    com.shieldstream.tv.domain.SourceProvider.NYAA -> "Anime."
+    com.shieldstream.tv.domain.SourceProvider.COMET -> "Otro buscador, con tu clave de debrid."
+    com.shieldstream.tv.domain.SourceProvider.AIOSTREAMS -> ""
 }

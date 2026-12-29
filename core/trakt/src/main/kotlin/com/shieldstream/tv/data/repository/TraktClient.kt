@@ -15,7 +15,14 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 
-data class TraktResponse(val code: Int, val body: JsonElement?) {
+data class TraktResponse(
+    val code: Int,
+    val body: JsonElement?,
+    /** `X-Pagination-Page-Count`, cuando Trakt pagina la respuesta. */
+    val pageCount: Int? = null,
+    /** `X-Pagination-Limit`: el tamaño de página que Trakt aplicó (puede ser menor que el pedido). */
+    val pageLimit: Int? = null,
+) {
     val ok: Boolean get() = code in 200..299
 }
 
@@ -56,7 +63,12 @@ open class TraktClient(
             client.newCall(request).execute().use { response ->
                 val text = response.body?.string().orEmpty()
                 val parsed = if (text.isBlank()) null else runCatching { json.parseToJsonElement(text) }.getOrNull()
-                TraktResponse(response.code, parsed)
+                TraktResponse(
+                    response.code,
+                    parsed,
+                    response.header("X-Pagination-Page-Count")?.trim()?.toIntOrNull(),
+                    response.header("X-Pagination-Limit")?.trim()?.toIntOrNull(),
+                )
             }
         }
 

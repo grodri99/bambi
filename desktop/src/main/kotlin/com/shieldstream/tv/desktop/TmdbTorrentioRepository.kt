@@ -10,6 +10,8 @@ import com.shieldstream.tv.network.ApiFactory
 import com.shieldstream.tv.network.api.TmdbApi
 import com.shieldstream.tv.network.api.TorrentioApi
 import com.shieldstream.tv.network.tmdb.TmdbImages
+import com.shieldstream.tv.network.tmdb.fallbackOverview
+import com.shieldstream.tv.network.tmdb.isPopularSeries
 import com.shieldstream.tv.network.tmdb.toCatalogItem
 import com.shieldstream.tv.network.tmdb.toCatalogItemOrNull
 import com.shieldstream.tv.data.repository.streams.StreamSearch
@@ -51,31 +53,35 @@ class TmdbTorrentioRepository(
     private suspend fun released(items: List<CatalogItem>): List<CatalogItem> =
         if (config.current.hideUnreleased) releases.filter(items) else items
 
-    private fun row(title: String, fetch: suspend () -> List<CatalogItem>) = title to fetch
+    private fun row(title: String, fetch: suspend (page: Int) -> List<CatalogItem>) = title to fetch
+
+    /** La primera página de una fila y cómo pedir las siguientes. */
+    private suspend fun homeRow(title: String, fetch: suspend (Int) -> List<CatalogItem>) =
+        HomeRow(title, released(fetch(1))) { page -> released(fetch(page)) }
 
     override suspend fun homeRows(catalog: Catalog, kids: Boolean): List<HomeRow> = coroutineScope {
         val k = key()
         if (kids) return@coroutineScope kidsRows(k, catalog)
-        val movies: List<Pair<String, suspend () -> List<CatalogItem>>> = listOf(
-            row("Películas en tendencia") { tmdb.trendingMovies(k).results.map { it.toCatalogItem() } },
-            row("Populares en Bambi") { tmdb.popularMovies(k).results.map { it.toCatalogItem() } },
-            row("En cines") { tmdb.nowPlayingMovies(k).results.map { it.toCatalogItem() } },
-            row("Películas mejor valoradas") { tmdb.topRatedMovies(k).results.map { it.toCatalogItem() } },
-            row("Acción") { tmdb.discoverMovies(k, "28").results.map { it.toCatalogItem() } },
-            row("Comedias") { tmdb.discoverMovies(k, "35").results.map { it.toCatalogItem() } },
-            row("Terror") { tmdb.discoverMovies(k, "27").results.map { it.toCatalogItem() } },
-            row("Ciencia ficción") { tmdb.discoverMovies(k, "878").results.map { it.toCatalogItem() } },
-            row("Animación") { tmdb.discoverMovies(k, "16").results.map { it.toCatalogItem() } },
+        val movies: List<Pair<String, suspend (Int) -> List<CatalogItem>>> = listOf(
+            row("Películas en tendencia") { p -> tmdb.trendingMovies(k, page = p).results.map { it.toCatalogItem() } },
+            row("Populares en Bambi") { p -> tmdb.popularMovies(k, page = p).results.map { it.toCatalogItem() } },
+            row("En cines") { p -> tmdb.nowPlayingMovies(k, page = p).results.map { it.toCatalogItem() } },
+            row("Películas mejor valoradas") { p -> tmdb.topRatedMovies(k, page = p).results.map { it.toCatalogItem() } },
+            row("Acción") { p -> tmdb.discoverMovies(k, "28", page = p).results.map { it.toCatalogItem() } },
+            row("Comedias") { p -> tmdb.discoverMovies(k, "35", page = p).results.map { it.toCatalogItem() } },
+            row("Terror") { p -> tmdb.discoverMovies(k, "27", page = p).results.map { it.toCatalogItem() } },
+            row("Ciencia ficción") { p -> tmdb.discoverMovies(k, "878", page = p).results.map { it.toCatalogItem() } },
+            row("Animación") { p -> tmdb.discoverMovies(k, "16", page = p).results.map { it.toCatalogItem() } },
         )
-        val shows: List<Pair<String, suspend () -> List<CatalogItem>>> = listOf(
-            row("Series en tendencia") { tmdb.trendingTv(k).results.map { it.toCatalogItem() } },
-            row("Series populares") { tmdb.popularTv(k).results.map { it.toCatalogItem() } },
-            row("Series mejor valoradas") { tmdb.topRatedTv(k).results.map { it.toCatalogItem() } },
-            row("Dramas") { tmdb.discoverTv(k, "18").results.map { it.toCatalogItem() } },
-            row("Comedias") { tmdb.discoverTv(k, "35").results.map { it.toCatalogItem() } },
-            row("Crimen") { tmdb.discoverTv(k, "80").results.map { it.toCatalogItem() } },
-            row("Ciencia ficción y fantasía") { tmdb.discoverTv(k, "10765").results.map { it.toCatalogItem() } },
-            row("Animación") { tmdb.discoverTv(k, "16").results.map { it.toCatalogItem() } },
+        val shows: List<Pair<String, suspend (Int) -> List<CatalogItem>>> = listOf(
+            row("Series en tendencia") { p -> tmdb.trendingTv(k, page = p).results.map { it.toCatalogItem() } },
+            row("Series populares") { p -> tmdb.popularTv(k, page = p).results.filter { it.isPopularSeries(Lang.current.code) }.map { it.toCatalogItem() } },
+            row("Series mejor valoradas") { p -> tmdb.topRatedTv(k, page = p).results.map { it.toCatalogItem() } },
+            row("Dramas") { p -> tmdb.discoverTv(k, "18", page = p).results.map { it.toCatalogItem() } },
+            row("Comedias") { p -> tmdb.discoverTv(k, "35", page = p).results.map { it.toCatalogItem() } },
+            row("Crimen") { p -> tmdb.discoverTv(k, "80", page = p).results.map { it.toCatalogItem() } },
+            row("Ciencia ficción y fantasía") { p -> tmdb.discoverTv(k, "10765", page = p).results.map { it.toCatalogItem() } },
+            row("Animación") { p -> tmdb.discoverTv(k, "16", page = p).results.map { it.toCatalogItem() } },
         )
         val sources = when (catalog) {
             Catalog.MOVIES -> movies
@@ -83,16 +89,24 @@ class TmdbTorrentioRepository(
             // Inicio: tendencias de las dos y luego alternando, como en la tele.
             Catalog.ALL -> listOf(movies[0], shows[0], movies[1], shows[1], movies[3], shows[2], movies[4], shows[3])
         }
-        sources.map { (title, fetch) -> async { runCatching { HomeRow(title, released(fetch())) }.getOrNull() } }
+        sources.map { (title, fetch) -> async { runCatching { homeRow(title, fetch) }.getOrNull() } }
             .awaitAll().filterNotNull().filter { it.items.isNotEmpty() }
             .ifEmpty { error("No se pudo cargar el catálogo de TMDB. Revisa la clave en Ajustes y la conexión.") }
     }
 
     override suspend fun search(query: String, kids: Boolean): List<CatalogItem> =
-        if (query.isBlank()) emptyList()
-        else tmdb.search(key(), query.trim()).results
-            .filter { !kids || it.genre_ids.any { g -> g in KIDS_GENRES } }
-            .mapNotNull { it.toCatalogItemOrNull() }
+        if (query.isBlank()) emptyList() else coroutineScope {
+            // Lo que empieza como lo escrito va primero («los mi» → Los Minions): para eso se miran varias páginas.
+            val tokens = com.shieldstream.tv.domain.SearchRanking.tokens(query)
+            val partial = tokens.isNotEmpty() && tokens.last().length < com.shieldstream.tv.domain.SearchRanking.PARTIAL_WORD_MAX
+            val pages = if (partial) 1..com.shieldstream.tv.domain.SearchRanking.COMPLETION_PAGES else 1..1
+            val found = pages.map { page -> async { runCatching { tmdb.search(key(), query.trim(), page = page).results }.also { if (page == 1) it.getOrThrow() }.getOrDefault(emptyList()) } }
+                .awaitAll().flatten()
+                .filter { !kids || it.genre_ids.any { g -> g in KIDS_GENRES } }
+                .mapNotNull { it.toCatalogItemOrNull() }
+                .distinctBy { it.key }
+            com.shieldstream.tv.domain.SearchRanking.rank(found, tokens) { it.title }
+        }
 
     private val introDb = com.shieldstream.tv.data.skip.IntroDbRepository(DesktopHttp.client, ApiFactory.json())
 
@@ -146,20 +160,21 @@ class TmdbTorrentioRepository(
      * películas, y series infantiles y de dibujos.
      */
     private suspend fun kidsRows(k: String, catalog: Catalog): List<HomeRow> = coroutineScope {
-        fun movies(genres: String, extra: Map<String, String> = emptyMap()): suspend () -> List<CatalogItem> = {
+        fun movies(genres: String, extra: Map<String, String> = emptyMap()): suspend (Int) -> List<CatalogItem> = { page ->
             tmdb.discoverMovieQuery(
                 k,
                 mapOf(
                     "with_genres" to genres,
                     "certification_country" to "US",
-                    "certification.lte" to "PG",
+                    "certification.lte" to com.shieldstream.tv.model.KidsAge.usCertification(kidsMaxAge),
                     "include_adult" to "false",
                     "sort_by" to "popularity.desc",
+                    "page" to "$page",
                 ) + extra,
             ).results.map { it.toCatalogItem() }
         }
-        fun shows(genres: String, extra: Map<String, String> = emptyMap()): suspend () -> List<CatalogItem> = {
-            tmdb.discoverTvQuery(k, mapOf("with_genres" to genres, "include_adult" to "false", "sort_by" to "popularity.desc") + extra)
+        fun shows(genres: String, extra: Map<String, String> = emptyMap()): suspend (Int) -> List<CatalogItem> = { page ->
+            tmdb.discoverTvQuery(k, mapOf("with_genres" to genres, "include_adult" to "false", "sort_by" to "popularity.desc", "page" to "$page") + extra)
                 .results.map { it.toCatalogItem() }
         }
         val top = mapOf("sort_by" to "vote_average.desc", "vote_count.gte" to "300")
@@ -172,14 +187,14 @@ class TmdbTorrentioRepository(
         val showRows = listOf(
             row("Series infantiles", shows("10762")),
             row("Dibujos animados", shows("10762,16")),
-            row("Más series", shows("10762", mapOf("page" to "2"))),
+            row("Para los más pequeños", shows("10762", mapOf("sort_by" to "vote_average.desc", "vote_count.gte" to "50"))),
         )
         val sources = when (catalog) {
             Catalog.MOVIES -> movieRows
             Catalog.SHOWS -> showRows
             Catalog.ALL -> listOf(movieRows[0], showRows[0], movieRows[1], showRows[1], movieRows[2], movieRows[3])
         }
-        sources.map { (title, fetch) -> async { runCatching { HomeRow(title, released(fetch())) }.getOrNull() } }
+        sources.map { (title, fetch) -> async { runCatching { homeRow(title, fetch) }.getOrNull() } }
             .awaitAll().filterNotNull().filter { it.items.isNotEmpty() }
             .ifEmpty { error("No se pudo cargar el catálogo de TMDB. Revisa la clave en Ajustes y la conexión.") }
     }
@@ -188,7 +203,7 @@ class TmdbTorrentioRepository(
         val id = item.id.toIntOrNull() ?: return@coroutineScope TitleDetails(item)
         val language = if (Lang.isEnglish) "en" else "es"
         if (item.type == MediaType.MOVIE) {
-            val d = tmdb.movieDetails(id, key(), append = "images,translations,release_dates,credits,videos")
+            val d = tmdb.movieDetails(id, key(), append = "images,translations,release_dates,credits,videos,keywords")
             val saga = d.belongs_to_collection?.let { ref ->
                 async {
                     runCatching {
@@ -200,12 +215,13 @@ class TmdbTorrentioRepository(
                 }
             }
             val imdb = (d.imdb_id ?: item.imdbId)?.let { async { imdbRating("movie", it) } }
+            val ratings = async { mdbRatings("movie", id) }
             TitleDetails(
                 // Lo que llega solo con el id (de Trakt) se completa aquí: título, póster, año y nota.
                 item = item.copy(
                     title = item.title.ifBlank { d.title },
                     imdbId = d.imdb_id ?: item.imdbId,
-                    overview = d.overview.ifBlank { item.overview },
+                    overview = d.overview.ifBlank { item.overview }.ifBlank { fallbackOverview(d.translations, language).orEmpty() },
                     posterUrl = item.posterUrl ?: d.poster_path?.let(TmdbImages::poster),
                     backdropUrl = d.backdrop_path?.let(TmdbImages::backdrop) ?: item.backdropUrl,
                     year = item.year ?: d.release_date?.take(4)?.toIntOrNull(),
@@ -215,21 +231,26 @@ class TmdbTorrentioRepository(
                 tagline = d.tagline?.takeIf { it.isNotBlank() },
                 runtimeMinutes = d.runtime,
                 genres = d.genres.map { it.name },
-                ageRating = movieAge(d.release_dates),
+                ageRating = AgeLabels.movie(d.release_dates),
                 cast = cast(d.credits),
                 trailerKey = trailer(d.videos),
                 saga = saga?.await(),
                 releaseDate = d.release_date?.takeIf { it.isNotBlank() },
                 imdbRating = imdb?.await(),
+                ratings = ratings.await(),
+                creditScene = com.shieldstream.tv.model.CreditScene.of(d.keywords?.keywords.orEmpty().map { it.id }),
+                madeBy = d.credits?.crew.orEmpty().filter { it.job == "Director" }.map { it.name }.distinct().take(2)
+                    .takeIf { it.isNotEmpty() }?.joinToString(" y ", prefix = "Dirigida por "),
             )
         } else {
             val d = tmdb.tvDetails(id, key(), append = "images,external_ids,translations,content_ratings,aggregate_credits,videos")
             val imdb = (d.external_ids?.imdb_id ?: item.imdbId)?.let { async { imdbRating("series", it) } }
+            val ratings = async { mdbRatings("show", id) }
             TitleDetails(
                 item = item.copy(
                     title = item.title.ifBlank { d.name },
                     imdbId = d.external_ids?.imdb_id ?: item.imdbId,
-                    overview = d.overview.ifBlank { item.overview },
+                    overview = d.overview.ifBlank { item.overview }.ifBlank { fallbackOverview(d.translations, language).orEmpty() },
                     posterUrl = item.posterUrl ?: d.poster_path?.let(TmdbImages::poster),
                     backdropUrl = d.backdrop_path?.let(TmdbImages::backdrop) ?: item.backdropUrl,
                     year = item.year ?: d.first_air_date?.take(4)?.toIntOrNull(),
@@ -241,25 +262,19 @@ class TmdbTorrentioRepository(
                 genres = d.genres.map { TvGenres.localized(it.name) },
                 seasons = d.seasons.filter { it.season_number > 0 && it.episode_count > 0 }
                     .map { SeasonInfo(it.season_number, it.name, it.episode_count, it.air_date?.takeIf { d -> d.isNotBlank() }) },
-                ageRating = d.content_ratings?.results?.let { list ->
-                    (list.firstOrNull { it.iso_3166_1 == "ES" } ?: list.firstOrNull { it.iso_3166_1 == "US" })?.rating?.takeIf { it.isNotBlank() }
-                },
+                ageRating = AgeLabels.tv(d.content_ratings),
                 cast = cast(d.aggregate_credits ?: d.credits),
                 trailerKey = trailer(d.videos),
                 releaseDate = d.first_air_date?.takeIf { it.isNotBlank() },
                 imdbRating = imdb?.await(),
+                ratings = ratings.await(),
+                madeBy = d.created_by.map { it.name }.filter { it.isNotBlank() }.distinct().take(2)
+                    .takeIf { it.isNotEmpty() }?.joinToString(" y ", prefix = "Creada por "),
+                nextEpisode = d.next_episode_to_air?.let { e ->
+                    Episode(e.season_number, e.episode_number, e.name, e.overview, e.still_path?.let(TmdbImages::still), e.runtime, e.air_date)
+                },
             )
         }
-    }
-
-    private fun movieAge(dates: com.shieldstream.tv.network.dto.TmdbReleaseDatesDto?): String? {
-        val list = dates?.results.orEmpty()
-        for (country in listOf("ES", "US")) {
-            list.firstOrNull { it.iso_3166_1 == country }?.release_dates
-                ?.map { it.certification.trim() }?.firstOrNull { it.isNotEmpty() }
-                ?.let { return it }
-        }
-        return null
     }
 
     private fun cast(credits: com.shieldstream.tv.network.dto.TmdbCreditsDto?): List<CastMember> =
@@ -333,15 +348,114 @@ class TmdbTorrentioRepository(
         )
     }
 
-    /** Tráiler de YouTube: oficial y en el idioma de la app primero, como en la tele. */
+    /** El mismo orden que la tele: en castellano primero (el de España antes que el latino) y el oficial. */
     private fun trailer(videos: com.shieldstream.tv.network.dto.TmdbVideosDto?): String? {
-        val list = videos?.results.orEmpty().filter { it.site == "YouTube" && it.key.isNotBlank() }
-        val lang = if (Lang.isEnglish) "en" else "es"
-        return list.sortedWith(
-            compareByDescending<com.shieldstream.tv.network.dto.TmdbVideoDto> { it.type == "Trailer" }
-                .thenByDescending { it.iso_639_1 == lang }
-                .thenByDescending { it.official },
-        ).firstOrNull()?.key
+        val list = videos?.results.orEmpty()
+            .map { com.shieldstream.tv.model.VideoInfo(it.key, it.site, it.type, it.official, it.iso_639_1, it.iso_3166_1, it.name) }
+        return com.shieldstream.tv.model.Trailers.rank(list, if (Lang.isEnglish) "en" else "es").firstOrNull()
+    }
+
+    /** Edad con la que se filtra el catálogo del perfil infantil abierto (la pone BambiApp). */
+    @Volatile
+    var kidsMaxAge: Int = com.shieldstream.tv.model.KidsAge.DEFAULT
+
+    override suspend fun facts(item: CatalogItem): com.shieldstream.tv.model.TitleFacts? {
+        val id = item.id.toIntOrNull() ?: return null
+        val language = Lang.current.code
+        return TitleFactsStore.get(item) {
+            if (item.type == MediaType.MOVIE) {
+                val d = tmdb.movieDetails(id, key(), append = "images,release_dates,translations")
+                com.shieldstream.tv.model.TitleFacts(
+                    AgeLabels.movie(d.release_dates),
+                    d.runtime?.takeIf { it > 0 }?.let(::runtimeLabel),
+                    d.genres.map { it.name }.take(3),
+                    TmdbImages.logo(d.images, language),
+                    if (item.overview.isBlank()) d.overview.ifBlank { fallbackOverview(d.translations, language).orEmpty() } else null,
+                )
+            } else {
+                val d = tmdb.tvDetails(id, key(), append = "images,content_ratings,translations")
+                com.shieldstream.tv.model.TitleFacts(
+                    AgeLabels.tv(d.content_ratings),
+                    d.number_of_seasons.takeIf { it > 0 }?.let { if (it == 1) "1 temporada" else "$it temporadas" },
+                    d.genres.map { TvGenres.localized(it.name) }.take(3),
+                    TmdbImages.logo(d.images, language),
+                    if (item.overview.isBlank()) d.overview.ifBlank { fallbackOverview(d.translations, language).orEmpty() } else null,
+                )
+            }
+        }
+    }
+
+    override suspend fun similar(item: CatalogItem, kids: Boolean): List<CatalogItem> {
+        val id = item.id.toIntOrNull() ?: return emptyList()
+        val kind = if (item.type == MediaType.TV) "tv" else "movie"
+        suspend fun load(list: String) = tmdb.related(kind, id, list, key()).results
+            .map { it.copy(media_type = it.media_type.ifBlank { kind }) }
+            .filter { !kids || it.genre_ids.any { g -> g in KIDS_GENRES } }
+            .mapNotNull { it.toCatalogItemOrNull() }
+            .filter { it.posterUrl != null && it.key != item.key }
+        return released(load("recommendations").ifEmpty { load("similar") }.distinctBy { it.key })
+    }
+
+    override suspend fun picks(pick: com.shieldstream.tv.model.WatchPick, listed: Set<String>, seen: (CatalogItem) -> Boolean): List<CatalogItem> = coroutineScope {
+        val k = key()
+        val today = java.time.LocalDate.now().toString()
+        val movies = com.shieldstream.tv.data.repository.WatchPicker.movies(pick, today)
+            .map { q -> async { runCatching { tmdb.discoverMovieQuery(k, q).results.map { it.toCatalogItem() } } } }
+        val series = com.shieldstream.tv.data.repository.WatchPicker.series(pick, today)
+            .map { q -> async { runCatching { tmdb.discoverTvQuery(k, q).results.map { it.toCatalogItem() } } } }
+        val results = (movies + series).awaitAll()
+        if (results.none { it.isSuccess }) throw results.first().exceptionOrNull() ?: IllegalStateException()
+        val found = results.map { released(it.getOrDefault(emptyList())) }
+        com.shieldstream.tv.data.repository.WatchPicker.choose(found, pick, (System.currentTimeMillis() / 86_400_000L).toInt(), listed, seen)
+    }
+
+    override suspend fun playbackInfo(item: CatalogItem, episode: Episode?): com.shieldstream.tv.model.PlaybackInfo? {
+        val id = item.id.toIntOrNull() ?: return null
+        val language = Lang.current.code
+        if (item.type == MediaType.MOVIE) {
+            val d = tmdb.movieDetails(id, key(), append = "images,translations,keywords")
+            return com.shieldstream.tv.model.PlaybackInfo(
+                TmdbImages.logo(d.images, language),
+                d.overview.ifBlank { fallbackOverview(d.translations, language).orEmpty() },
+                com.shieldstream.tv.model.CreditScene.of(d.keywords?.keywords.orEmpty().map { it.id }),
+            )
+        }
+        val d = tmdb.tvDetails(id, key(), append = "images,translations")
+        return com.shieldstream.tv.model.PlaybackInfo(
+            TmdbImages.logo(d.images, language),
+            episode?.overview.orEmpty().ifBlank { d.overview }.ifBlank { fallbackOverview(d.translations, language).orEmpty() },
+        )
+    }
+
+    override suspend fun yearDetail(type: MediaType, id: String): YearDetail? {
+        val tmdbId = id.toIntOrNull() ?: return null
+        val language = Lang.current.code
+        fun people(cast: List<com.shieldstream.tv.network.dto.TmdbCastDto>) = cast.sortedBy { it.order }.take(8)
+            .map { com.shieldstream.tv.model.Person(it.id, it.name, null, it.profile_path?.let(TmdbImages::profile)) }
+        return if (type == MediaType.TV) {
+            val d = tmdb.tvDetails(tmdbId, key(), append = "aggregate_credits,images")
+            YearDetail(
+                CatalogItem(id, null, type, d.name, d.overview, d.poster_path?.let(TmdbImages::poster), d.backdrop_path?.let(TmdbImages::backdrop), d.first_air_date?.take(4)?.toIntOrNull(), d.vote_average.toFloat()),
+                TmdbImages.logo(d.images, language), d.genres.map { TvGenres.localized(it.name) }, people(d.aggregate_credits?.cast.orEmpty()),
+            )
+        } else {
+            val d = tmdb.movieDetails(tmdbId, key(), append = "credits,images")
+            YearDetail(
+                CatalogItem(id, null, type, d.title, d.overview, d.poster_path?.let(TmdbImages::poster), d.backdrop_path?.let(TmdbImages::backdrop), d.release_date?.take(4)?.toIntOrNull(), d.vote_average.toFloat()),
+                TmdbImages.logo(d.images, language), d.genres.map { it.name }, people(d.credits?.cast.orEmpty()),
+            )
+        }
+    }
+
+    /** Rotten Tomatoes, Metacritic y Letterboxd: solo con la clave gratuita de MDBList. */
+    private suspend fun mdbRatings(kind: String, id: Int): com.shieldstream.tv.model.ExternalRatings? {
+        val key = config.current.mdbListKey.trim().ifBlank { return null }
+        return runCatching {
+            kotlinx.coroutines.withTimeout(5_000) {
+                val body = torrentio.raw("https://api.mdblist.com/tmdb/$kind/$id?apikey=$key").use { it.string() }
+                MdbList.parse(body)
+            }
+        }.getOrNull()
     }
 
     override suspend fun top10(catalog: Catalog, kids: Boolean): List<CatalogItem> {
@@ -361,6 +475,7 @@ class TmdbTorrentioRepository(
      */
     override suspend fun categoryRows(category: com.shieldstream.tv.model.Category, catalog: Catalog): List<HomeRow> = coroutineScope {
         val k = key()
+        if (category == com.shieldstream.tv.model.Category.YEARS) return@coroutineScope yearRows(k, catalog)
         val spec = CategorySpecs.of(category)
         val movie = spec.movie.takeIf { catalog != Catalog.SHOWS }
         val tv = spec.tv.takeIf { catalog != Catalog.MOVIES }
@@ -386,8 +501,38 @@ class TmdbTorrentioRepository(
         listOf(
             "$name: lo más popular" to suspend { mix(movies(popular), shows(popular)) },
             "$name: lo mejor valorado" to suspend { mix(movies(acclaimed), shows(acclaimed)) },
+            "$name: lo más nuevo" to suspend { mix(movies(recent("primary_release_date")), shows(recent("first_air_date"))) },
         ).map { (title, load) -> async { runCatching { HomeRow(title, released(load().filter { it.posterUrl != null }.distinctBy { it.key })) }.getOrNull() } }
             .awaitAll().filterNotNull().filter { it.items.isNotEmpty() }
+    }
+
+    private fun recent(field: String): Map<String, String> {
+        val today = java.time.LocalDate.now()
+        return mapOf("sort_by" to "popularity.desc", "$field.gte" to today.minusMonths(14).toString(), "$field.lte" to today.toString(), "vote_count.gte" to "20")
+    }
+
+    /** «Por años»: una fila por cada uno de los últimos años y luego por décadas. */
+    private suspend fun yearRows(k: String, catalog: Catalog): List<HomeRow> = coroutineScope {
+        com.shieldstream.tv.data.repository.YearRanges.forYear(java.time.LocalDate.now().year).map { range ->
+            fun params(field: String) = buildMap {
+                put("sort_by", "popularity.desc")
+                put("vote_count.gte", if (range.from == null || range.from!! < 2000) "200" else "50")
+                range.from?.let { put("$field.gte", "$it-01-01") }
+                range.to?.let { put("$field.lte", "$it-12-31") }
+            }
+            val title = when {
+                range.from == null -> "Antes de ${range.to!! + 1}"
+                range.from == range.to -> "${range.from}"
+                else -> "${range.from} – ${range.to}"
+            }
+            async {
+                runCatching {
+                    val m = if (catalog != Catalog.SHOWS) tmdb.discoverMovieQuery(k, params("primary_release_date")).results.map { it.toCatalogItem() } else emptyList()
+                    val s = if (catalog != Catalog.MOVIES) tmdb.discoverTvQuery(k, params("first_air_date")).results.map { it.toCatalogItem() } else emptyList()
+                    HomeRow(title, released(mix(m, s).filter { it.posterUrl != null }))
+                }.getOrNull()
+            }
+        }.awaitAll().filterNotNull().filter { it.items.isNotEmpty() }
     }
 
     private fun mix(a: List<CatalogItem>, b: List<CatalogItem>): List<CatalogItem> =
@@ -416,6 +561,7 @@ class TmdbTorrentioRepository(
                 stillUrl = it.still_path?.let(TmdbImages::still),
                 runtimeMinutes = it.runtime,
                 airDate = it.air_date,
+                rating = it.vote_average.toFloat().takeIf { v -> v > 0f },
             )
         }
 
@@ -458,7 +604,7 @@ class TmdbTorrentioRepository(
         val debrid = cfg.debridService
         val debridKey = cfg.debridKey.trim()
         return streamSearch.streams(item, episode).map { results ->
-            if (debridKey.isBlank()) error("Pon la clave de ${debrid.title} en Ajustes para ver fuentes.")
+            if (debridKey.isBlank() && !cfg.addonsOnly) error("Pon la clave de ${debrid.title} en Ajustes para ver fuentes.")
             // El mismo orden que la tele (caché > calidad > HDR > castellano, seeds y tamaño; castellano primero si
             // está activado). mpv decodifica todo y convierte el HDR a la pantalla, así que no se descarta nada por eso.
             val ordered = prioritize(
@@ -468,23 +614,7 @@ class TmdbTorrentioRepository(
                 preferSpanish = cfg.spanishFirst,
             )
             SourcesState(
-                sources = ordered.map { s ->
-                    DesktopSource(
-                        title = s.title,
-                        detail = listOfNotNull(
-                            s.hdrType.takeIf { it != HdrType.SDR }?.label,
-                            s.sizeBytes.takeIf { it > 0 }?.let { "%.1f GB".format(it / 1_073_741_824.0) },
-                            s.seeders?.takeIf { it > 0 }?.let { "Seeds $it" },
-                            s.languages.takeIf { it.isNotEmpty() }?.joinToString("/"),
-                        ).joinToString(" · "),
-                        quality = s.quality,
-                        cached = s.isCached,
-                        url = s.resolveUrl ?: torrentioResolveUrl(debrid, debridKey, s.infoHash, s.fileIdx, s.fileName ?: s.title),
-                        section = s.provider,
-                        spanish = s.advertisesSpanishAudio,
-                        sizeBytes = s.sizeBytes,
-                    )
-                },
+                sources = ordered.map(::desktopSource),
                 pending = results.pending,
                 // Lo de las webs españolas sale con el nombre de cada web: si alguna dio algo, «En castellano» no está vacío.
                 unavailable = results.unavailable.filterKeys { key ->
@@ -495,6 +625,33 @@ class TmdbTorrentioRepository(
         // Leer, ordenar y clasificar cientos de fuentes (idioma, calidad, HDR…) fuera del hilo de la interfaz: antes
         // se hacía en él y la ficha se quedaba congelada unos segundos al abrirla (lo contaron en el foro).
         }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+    }
+
+    /** Una fuente de la búsqueda (o llegada de otra tele) con el enlace que la resuelve con el servicio de este PC. */
+    override fun desktopSource(stream: com.shieldstream.tv.model.StreamSource): DesktopSource {
+        val s = stream
+        val cfg = config.current
+        val debrid = cfg.debridService
+        val debridKey = cfg.debridKey.trim()
+        val backup = cfg.backupService?.let { it to cfg.backupKey.trim() }?.takeIf { it.second.isNotBlank() && it.first != debrid }
+        return DesktopSource(
+            title = s.title,
+            detail = listOfNotNull(
+                s.hdrType.takeIf { it != HdrType.SDR }?.label,
+                s.sizeBytes.takeIf { it > 0 }?.let { "%.1f GB".format(it / 1_073_741_824.0) },
+                s.seeders?.takeIf { it > 0 }?.let { "Seeds $it" },
+                s.languages.takeIf { it.isNotEmpty() }?.joinToString("/"),
+            ).joinToString(" · "),
+            quality = s.quality,
+            cached = s.isCached,
+            url = s.resolveUrl ?: torrentioResolveUrl(debrid, debridKey, s.infoHash, s.fileIdx, s.fileName ?: s.title),
+            section = s.provider,
+            spanish = s.advertisesSpanishAudio,
+            sizeBytes = s.sizeBytes,
+            backupUrl = backup?.takeIf { s.resolveUrl == null || s.debrid == null }
+                ?.let { (service, k) -> torrentioResolveUrl(service, k, s.infoHash, s.fileIdx, s.fileName ?: s.title) },
+            stream = s,
+        )
     }
 
     /** Enlace /resolve/ de Torrentio para un torrent: el servicio debrid lo convierte en el vídeo al abrirlo. */

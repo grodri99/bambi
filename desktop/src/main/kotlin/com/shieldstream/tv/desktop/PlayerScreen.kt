@@ -28,6 +28,22 @@ object PlayerPrefs {
     @Volatile
     var subtitleStyle = SubtitleStyle()
 
+    @Volatile
+    var config = DesktopConfig()
+
+    /** Las teles de casa, para pasarles el vídeo; null si está apagado. */
+    @Volatile
+    var nearby: DesktopNearby? = null
+
+    /** A qué tele se acaba de pasar el vídeo («» = se queda esperando). */
+    @Volatile
+    var handedTo: String? = null
+
+    fun load(config: DesktopConfig, nearby: DesktopNearby?) {
+        this.config = config
+        this.nearby = nearby?.takeIf { config.nearby }
+    }
+
     /** Al cambiar el estilo en el editor del reproductor: se guarda en los ajustes. */
     @Volatile
     var onStyleChanged: (SubtitleStyle) -> Unit = {}
@@ -152,7 +168,7 @@ object PlayerControl {
             KeyEvent.VK_PAGE_DOWN -> "PGDWN"
             else -> char.takeIf { it.isLetterOrDigit() || it in "#[]{}<>+-=*/." }?.toString() ?: return false
         }
-        if (name == "c" || name == "e") lastUiKey = System.currentTimeMillis()
+        if (name == "c" || name == "e" || name == "o") lastUiKey = System.currentTimeMillis()
         send { it.key(name) }
         return true
     }
@@ -276,12 +292,24 @@ fun PlayerScreen(
             }
             PlayerControl.session = s
             PlayerControl.overlayOpen = false
+            val thumbs = if (PlayerPrefs.config.thumbnails && !request.trailer) MpvPlayer.find(mpvPath)?.let { ThumbServer(it, request.source.url, s.dir) } else null
+            s.onClose = { thumbs?.close() }
+            val handoff = PlayerPrefs.nearby?.takeIf { !request.trailer }?.let { HandoffFromPlayer(it, request, s, subs) }
+            subs.launch { runCatching { PauseCard.write(s.dir, request) } }
             val online = OnlineSubtitles(s, ExternalSubs.Target(request.item, request.episode, request.source.title))
             s.listen(
                 onConnected = { s.setProperty("user-data/bambi/fs", PlayerControl.isFullscreen().toString()) },
                 onRequest = { what ->
-                    System.err.println("mpv pide: $what")
+                    if (!what.startsWith("th:")) System.err.println("mpv pide: $what")
                     when {
+                        what.startsWith("th:") -> what.removePrefix("th:").toIntOrNull()?.let { second ->
+                            thumbs?.request(second) { at, file ->
+                                s.commands("[\"script-message\",\"bambi-thumb\",\"$at\",${kotlinx.serialization.json.JsonPrimitive(file.absolutePath)},\"${ThumbServer.WIDTH}\",\"${ThumbServer.HEIGHT}\"]")
+                            }
+                        }
+                        what == "tvs1" -> handoff?.open()
+                        what == "tvs0" -> handoff?.close()
+                        what.startsWith("tv:") -> handoff?.send(what)
                         what == "ui1" || what == "ui0" -> if (PlayerControl.session === s) PlayerControl.overlayOpen = what == "ui1"
                         what.startsWith("st:") -> SubtitleStyle.decode(what.removePrefix("st:"))?.let {
                             PlayerPrefs.subtitleStyle = it
@@ -318,6 +346,7 @@ fun PlayerScreen(
     DisposableEffect(request) {
         onDispose {
             gone.set(true)
+            PlayerPrefs.nearby?.stopLooking()
             mine.get()?.let { s ->
                 PlayerControl.quit(s)
                 // Las teclas vuelven a la app al momento, aunque mpv tarde en cerrarse.

@@ -489,6 +489,36 @@ class TraktManager(
         }
     }
 
+    /** Lo que más se ha visto en Trakt este mes, con sus reproducciones de verdad (no hace falta conectar la cuenta). */
+    suspend fun mostWatched(type: MediaType, limit: Int = 20): List<CatalogItem> {
+        val kind = if (type == MediaType.MOVIE) "movies" else "shows"
+        val field = if (type == MediaType.MOVIE) "movie" else "show"
+        val response = publicClient().get("/$kind/watched/monthly?limit=$limit", null)
+        if (!response.ok) return emptyList()
+        val ids = (response.body as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { e ->
+            val ids = ((e as? kotlinx.serialization.json.JsonObject)?.get(field) as? kotlinx.serialization.json.JsonObject)?.get("ids") as? kotlinx.serialization.json.JsonObject
+            (ids?.get("tmdb") as? JsonPrimitive)?.contentOrNull?.takeIf { it != "null" }
+        }
+        val gate = kotlinx.coroutines.sync.Semaphore(8)
+        return coroutineScope {
+            ids.map { id -> async { gate.withPermit { runCatching { repository.details(blank(type, id)).item }.getOrNull() } } }
+                .awaitAll().filterNotNull().filter { it.posterUrl != null }
+        }
+    }
+
+    // --------------------------------------------------------------- listas personales y «Tu año»
+
+    /** Las listas personales del perfil en Trakt (no la watchlist, que es Mi lista). */
+    fun personalLists(): kotlinx.coroutines.flow.StateFlow<List<com.shieldstream.tv.domain.TraktPersonalList>>? =
+        if (canRate()) sync()?.lists else null
+
+    suspend fun setListed(listId: Long, item: CatalogItem, listed: Boolean): Boolean =
+        sync()?.setListed(listId, item.type, item.id, listed) ?: false
+
+    /** Lo visto entre dos fechas según Trakt; null si el perfil no está conectado. */
+    suspend fun history(from: Long, to: Long): List<com.shieldstream.tv.model.YearPlay>? =
+        if (canRate()) sync()?.history(from, to) else null
+
     suspend fun rating(target: TraktRatingTarget): Int? = sync()?.getRating(target)
 
     suspend fun rate(target: TraktRatingTarget, rating: Int?) {

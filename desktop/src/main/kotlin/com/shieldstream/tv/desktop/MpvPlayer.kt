@@ -33,6 +33,13 @@ data class PlayRequest(
     val retried: Boolean = false,
     /** Tráiler de YouTube (con yt-dlp): ni progreso, ni Trakt, ni siguiente episodio. */
     val trailer: Boolean = false,
+    /** Empieza en pausa: viene de otra tele de casa ([arrivedFrom]). */
+    val paused: Boolean = false,
+    val arrivedFrom: String? = null,
+    /** El capítulo que va detrás (para contárselo a la tele si se pasa a ella). */
+    val next: Episode? = null,
+    /** Logo y sinopsis para la pausa, y si hay escena en los créditos. */
+    val info: com.shieldstream.tv.model.PlaybackInfo? = null,
 )
 
 /**
@@ -77,7 +84,13 @@ class MpvSession internal constructor(
     private val pipe: String,
     /** Se pidió salir (aunque haya que cerrarlo a la fuerza): no cuenta como fallo ni se reintenta. */
     private val quitting: java.util.concurrent.atomic.AtomicBoolean = java.util.concurrent.atomic.AtomicBoolean(false),
+    /** Carpeta temporal de este vídeo. */
+    val dir: File = File(System.getProperty("java.io.tmpdir")),
 ) {
+    /** Lo que hay que cerrar con él (las miniaturas). */
+    @Volatile
+    var onClose: () -> Unit = {}
+
     val alive: Boolean get() = process.isAlive
 
     /** Como pulsar la tecla en mpv ("SPACE", "LEFT", "j"…). */
@@ -101,19 +114,19 @@ class MpvSession internal constructor(
     }
 
     private fun readEvents(onConnected: () -> Unit, onRequest: (String) -> Unit) {
-        val observe = "{\"command\":[\"observe_property_string\",1,\"user-data/bambi/request\"]}\n".toByteArray()
+        val observe = ("{\"command\":[\"observe_property_string\",1,\"user-data/bambi/request\"]}\n" +
+            "{\"command\":[\"observe_property_string\",2,\"user-data/bambi/thumb\"]}\n").toByteArray()
         if (File.separatorChar == '\\') {
             RandomAccessFile(pipe, "rw").use { f ->
                 f.write(observe)
                 System.err.println("mpv: tubería de control conectada")
                 onConnected()
-                var last: String? = null
+                val last = HashMap<Boolean, String>()
                 while (true) {
                     val line = f.readLine() ?: break
                     // mpv repite el valor cuando cambia otra cosa de user-data: cada petición («fs#3») cuenta una vez.
                     val token = requestIn(line) ?: continue
-                    if (token == last) continue
-                    last = token
+                    if (last.put(token.startsWith("th:"), token) == token) continue
                     onRequest(token.substringBefore('#'))
                 }
             }
@@ -122,11 +135,10 @@ class MpvSession internal constructor(
                 channel.connect(java.net.UnixDomainSocketAddress.of(pipe))
                 channel.write(java.nio.ByteBuffer.wrap(observe))
                 onConnected()
-                var last: String? = null
+                val last = HashMap<Boolean, String>()
                 java.nio.channels.Channels.newInputStream(channel).bufferedReader().forEachLine { line ->
                     val token = requestIn(line)
-                    if (token != null && token != last) {
-                        last = token
+                    if (token != null && last.put(token.startsWith("th:"), token) != token) {
                         onRequest(token.substringBefore('#'))
                     }
                 }
@@ -235,6 +247,11 @@ object MpvPlayer {
             add("--sub-shadow-offset=1.2")
             add("--sub-shadow-color=0.0/0.0/0.0/0.55")
             add("--sub-margin-y=46")
+            // Con franjas negras, los subtítulos pueden ir sobre ellas (así no tapan la imagen).
+            add("--sub-use-margins=" + if (PlayerPrefs.config.subtitlesOnBars) "yes" else "no")
+            if (PlayerPrefs.config.subtitlesOnBars) add("--sub-ass-force-margins=yes")
+            if (PlayerPrefs.config.audioDelayMs != 0) add("--audio-delay=%.3f".format(java.util.Locale.US, PlayerPrefs.config.audioDelayMs / 1000.0))
+            if (request.paused) add("--pause")
             add("--sub-scale=%.2f".format(java.util.Locale.US, PlayerPrefs.subtitleStyle.size / 100.0))
             add(
                 "--script-opts=" + BambiScript.options(
@@ -245,6 +262,15 @@ object MpvPlayer {
                     autoSubs = PlayerPrefs.autoSubtitles && !request.trailer,
                     subStyle = PlayerPrefs.subtitleStyle.encode(),
                     badges = if (request.trailer) emptyList() else sourceBadges(request.source),
+                    extras = BambiScript.Extras(
+                        info = File(dir, "info.json").absolutePath.takeIf { !request.trailer }.orEmpty(),
+                        pauseInfo = PlayerPrefs.config.pauseInfo && !request.trailer,
+                        thumbs = PlayerPrefs.config.thumbnails && !request.trailer,
+                        nearby = PlayerPrefs.nearby != null && !request.trailer,
+                        equalizer = PlayerPrefs.config.equalizerPreset,
+                        credits = request.info?.creditScene,
+                        from = request.arrivedFrom.orEmpty(),
+                    ),
                 ).joinToString(","),
             )
             if (request.trailer) {
@@ -263,6 +289,7 @@ object MpvPlayer {
             add(request.source.url)
         }
         val quitting = java.util.concurrent.atomic.AtomicBoolean(false)
+        val session = java.util.concurrent.atomic.AtomicReference<MpvSession?>(null)
         val process = runCatching {
             ProcessBuilder(command).redirectErrorStream(true).start()
         }.getOrElse { e ->
@@ -284,24 +311,34 @@ object MpvPlayer {
             // Errores del script de Bambi o de mpv, al registro de errores (para revisarlos).
             text.lines().filter { it.contains("bambi", ignoreCase = true) && (it.contains("error", ignoreCase = true) || it.contains("[e]")) }
                 .take(10).forEach { System.err.println("mpv: $it") }
+            System.err.println("mpv cerrado (${reason ?: "sin motivo"}): iba por $position de $duration")
             if (reason != "Quit" && reason != "End of file") {
                 System.err.println("mpv terminó (${reason ?: "sin motivo"}), código ${runCatching { process.exitValue() }.getOrNull()}:")
                 text.lines().filter { it.isNotBlank() }.takeLast(12).forEach { System.err.println("  mpv> $it") }
             }
+            runCatching { session.get()?.onClose?.invoke() }
             dir.deleteRecursively()
+            // El servicio manda a veces un aviso de medio minuto en vez del vídeo («se está descargando…»). Si se reanudaba más
+            // allá de su final, mpv acababa sin que el script lo viera y la película quedaba como vista.
+            val notice = isNotice(request, duration)
+            val report = BambiScript.parse(text)
             onExit(
                 PlaybackResult(
                     positionSec = position,
                     durationSec = duration,
-                    finished = reason == "End of file",
+                    finished = reason == "End of file" && !notice,
                     failed = !quitting.get() &&
-                        (reason?.contains("Errors", ignoreCase = true) == true || (duration == null && position == null && reason != "Quit")),
-                    report = BambiScript.parse(text),
+                        (notice || reason?.contains("Errors", ignoreCase = true) == true || (duration == null && position == null && reason != "Quit")),
+                    report = if (notice && !quitting.get()) report.copy(slate = true) else report,
                 ),
             )
         }
-        return Result.success(MpvSession(process, pipe, quitting))
+        return Result.success(MpvSession(process, pipe, quitting, dir).also { session.set(it) })
     }
+
+    /** Un archivo de cientos de megas que dura menos de dos minutos y medio no es el vídeo: es un aviso. */
+    internal fun isNotice(request: PlayRequest, duration: Double?): Boolean =
+        !request.trailer && request.source.sizeBytes >= 150_000_000L && duration != null && duration < 150
 
     /**
      * mpv que se usa: primero el que va dentro de Bambi (carpeta "mpv", viene en el paquete); si no, el de Ajustes
@@ -381,7 +418,7 @@ object MpvPlayer {
 internal fun requestIn(line: String): String? = runCatching {
     val o = kotlinx.serialization.json.Json.parseToJsonElement(line) as? kotlinx.serialization.json.JsonObject ?: return null
     if ((o["event"] as? kotlinx.serialization.json.JsonPrimitive)?.content != "property-change") return null
-    if ((o["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content != "user-data/bambi/request") return null
+    if ((o["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content !in setOf("user-data/bambi/request", "user-data/bambi/thumb")) return null
     val data = (o["data"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
     data.trim().trim('"').takeIf { it.contains('#') && it.substringBefore('#').isNotBlank() }
 }.getOrNull()

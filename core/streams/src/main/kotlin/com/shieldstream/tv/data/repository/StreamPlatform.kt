@@ -25,6 +25,7 @@ interface StreamTexts {
     fun invalidServiceKey(service: String): String
     fun serviceBlocked(service: String): String
     fun serviceUnavailableTorrentio(service: String): String
+    fun addonsOnlyWithoutAddons(): String
 }
 
 /** Claves guardadas por servicio (en Android, TokenStore cifrado). */
@@ -37,6 +38,9 @@ interface StreamSettings {
     suspend fun sourceProviders(): Set<SourceProvider>
     suspend fun debridService(): DebridService
     suspend fun spanishFirst(): Boolean
+
+    /** Solo los addons de Stremio del usuario, sin los buscadores de Bambi. */
+    suspend fun addonsOnly(): Boolean
 
     /**
      * Con resolución propia la app elige el capítulo dentro de un pack de temporada; a través de Torrentio, sin saber

@@ -1,0 +1,364 @@
+package com.shieldstream.tv.desktop
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.shieldstream.tv.model.BackdropUrls
+import com.shieldstream.tv.model.CatalogItem
+import com.shieldstream.tv.model.Category
+import com.shieldstream.tv.model.MediaType
+import com.shieldstream.tv.model.TitleFacts
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * El Inicio nuevo, como el de la tele: una sola página con la portada y las filas seguidas. Al bajar, arriba se quedan
+ * el logo, los datos y la sinopsis del título que se mira, con su imagen a pantalla completa detrás, y las filas pasan
+ * por debajo.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ModernHome(
+    sections: List<HomeSection>,
+    heroes: List<CatalogItem>,
+    categories: List<Category>,
+    listState: LazyListState,
+    library: LibraryStore,
+    actions: HomeActions,
+) {
+    val active = remember { ActiveTitle() }
+    val scope = rememberCoroutineScope()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val window = maxHeight
+        val billboard = if (heroes.isEmpty()) 0.dp else (window - 250.dp).coerceIn(430.dp, 740.dp)
+        val header = (window * 0.47f).coerceIn(330.dp, 520.dp)
+        val density = LocalDensity.current
+        val headerPx = with(density) { header.toPx() }
+        val billboardPx = with(density) { billboard.toPx() }
+        val inRows by remember(heroes.isEmpty(), billboardPx) {
+            derivedStateOf { heroes.isEmpty() || listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > billboardPx * 0.45f }
+        }
+        val headerAlpha by animateFloatAsState(if (inRows) 1f else 0f, tween(260))
+        // Sin nada bajo el puntero todavía: el primero de la fila que está arriba.
+        val firstOfRow = sections.firstNotNullOfOrNull { it.firstTitle() }
+        val shown = if (inRows) active.item ?: firstOfRow else null
+        LaunchedEffect(inRows) { if (!inRows) active.item = null }
+
+        // Con las flechas, la fila enfocada queda siempre justo debajo de la cabecera; con el ratón nada se mueve solo.
+        var onBillboard by remember { mutableStateOf(false) }
+        val titlePx = with(density) { 58.dp.toPx() }
+        val pinned = remember(headerPx) {
+            object : BringIntoViewSpec {
+                override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                    if (onBillboard || !InputMode.keyboard) 0f else offset - headerPx - titlePx
+            }
+        }
+        val normal = LocalBringIntoViewSpec.current
+
+        Backdrop(shown, Modifier.fillMaxSize())
+        CompositionLocalProvider(LocalActiveTitle provides active, LocalBringIntoViewSpec provides pinned) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                state = listState,
+                contentPadding = PaddingValues(top = if (heroes.isEmpty()) header else 84.dp, bottom = window * 0.35f),
+            ) {
+                if (heroes.isNotEmpty()) item(key = "hero") {
+                    ModernBillboard(
+                        heroes, library, actions,
+                        Modifier.fillMaxWidth().height(billboard).padding(horizontal = 40.dp).onFocusChanged {
+                            val gained = it.hasFocus && !onBillboard
+                            onBillboard = it.hasFocus
+                            if (gained && listState.firstVisibleItemScrollOffset + listState.firstVisibleItemIndex > 0) scope.launch { listState.animateScrollToItem(0) }
+                        },
+                    )
+                }
+                itemsIndexed(sections, key = { _, it -> it.key }) { index, section ->
+                    // La primera fila asoma bajo la portada; al bajar del todo de ella se coloca bajo la cabecera.
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides normal) {
+                        Column(Modifier.padding(top = if (index == 0) 6.dp else 0.dp)) {
+                            when (section) {
+                                is HomeSection.Continue -> ContinueRow(section.entries, actions.open, actions.resume, actions.watched, actions.forget)
+                                HomeSection.Quick -> ModernChips(categories, actions)
+                                is HomeSection.Top10 -> Top10Row(section.items, actions.open)
+                                is HomeSection.Titles -> RowSection(section.row, actions.open, section.badges, section.dot)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // La cabecera tapa las filas que pasan por debajo con el mismo fondo, que se desvanece en su borde.
+        if (headerAlpha > 0f && shown != null) {
+            Box(
+                Modifier.fillMaxWidth().height(header).clipToBounds()
+                    .graphicsLayer { alpha = headerAlpha; compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(Brush.verticalGradient(0.86f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                    },
+            ) {
+                Backdrop(shown, Modifier.align(Alignment.TopCenter).fillMaxWidth().requiredHeight(window), anchorTop = window, visible = header)
+                TitleHeader(shown, Modifier.align(Alignment.BottomStart).padding(start = 48.dp, bottom = 34.dp))
+            }
+        }
+    }
+}
+
+private fun HomeSection.firstTitle(): CatalogItem? = when (this) {
+    is HomeSection.Continue -> entries.firstOrNull()?.item?.toItem()
+    is HomeSection.Titles -> row.items.firstOrNull()
+    is HomeSection.Top10 -> items.firstOrNull()
+    HomeSection.Quick -> null
+}
+
+/** La imagen del título a pantalla completa, oscurecida por la izquierda y por abajo para que se lea lo de encima. */
+@Composable
+internal fun Backdrop(item: CatalogItem?, modifier: Modifier, anchorTop: Dp? = null, visible: Dp? = null) {
+    // [anchorTop]/[visible]: dentro de la cabecera se pinta el mismo fondo de toda la ventana, alineado con ella.
+    val offset = if (anchorTop != null && visible != null) (anchorTop - visible) / 2 else 0.dp
+    Box(modifier.padding(top = 0.dp).graphicsLayer { translationY = offset.toPx() }.background(BambiColors.Background)) {
+        Crossfade(item?.backdropUrl, animationSpec = tween(320)) { url ->
+            if (url != null) Box(Modifier.fillMaxSize()) {
+                RemoteImage(url, Modifier.align(Alignment.TopEnd).fillMaxWidth(0.8f).fillMaxHeight(0.86f), alignment = Alignment.TopCenter)
+                Box(
+                    Modifier.align(Alignment.TopEnd).fillMaxWidth(0.8f).fillMaxHeight(0.86f)
+                        .background(Brush.horizontalGradient(0f to BambiColors.Background, 0.42f to BambiColors.Background.copy(alpha = 0.35f), 0.75f to Color.Transparent)),
+                )
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.45f), 0.14f to Color.Transparent, 0.34f to Color.Transparent, 0.84f to BambiColors.Background)))
+            }
+        }
+    }
+}
+
+/** Logo, datos y sinopsis de un título. */
+@Composable
+internal fun TitleHeader(item: CatalogItem, modifier: Modifier = Modifier, lines: Int = 3) {
+    val facts = rememberFacts(item)
+    Column(modifier.widthIn(max = 620.dp)) {
+        TitleLogo(item, facts, 96.dp)
+        Spacer(Modifier.height(14.dp))
+        FactsLine(item, facts)
+        val overview = item.overview.ifBlank { facts?.overview.orEmpty() }
+        if (overview.isNotBlank()) {
+            Spacer(Modifier.height(9.dp))
+            Text(overview, color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 22.sp, maxLines = lines, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+internal fun TitleLogo(item: CatalogItem, facts: TitleFacts?, height: Dp) {
+    val logo = facts?.logoUrl
+    Box(Modifier.height(height).fillMaxWidth(), contentAlignment = Alignment.BottomStart) {
+        when {
+            logo != null -> LogoImage(logo, Modifier.height(height).widthIn(max = height * 4.4f).fillMaxWidth(), alignment = Alignment.BottomStart)
+            facts != null -> Text(item.title, color = Color.White, fontSize = 40.sp, lineHeight = 43.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** «Serie · Crimen · 2025 · 2 temporadas  18+  ★ 8,6». */
+@Composable
+internal fun FactsLine(item: CatalogItem, facts: TitleFacts?) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val parts = listOfNotNull(
+            if (item.type == MediaType.TV) "Serie" else "Película",
+            facts?.genres?.firstOrNull(),
+            item.year?.toString(),
+            facts?.duration,
+        )
+        Text(parts.joinToString("  •  "), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        facts?.ageRating?.let { AgeBadge(it) }
+        item.rating?.takeIf { it > 0f }?.let { Text("★ " + "%.1f".format(it).replace('.', ','), color = BambiColors.Gold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+    }
+}
+
+/** La edad con el color de su franja, como en la tele: verde para todos, rojo para mayores. */
+@Composable
+fun AgeBadge(age: String) {
+    val color = when (age.removeSuffix("+").toIntOrNull()) {
+        null, in 0..6 -> Color(0xFF2F9E44)
+        in 7..11 -> Color(0xFF1C7ED6)
+        in 12..15 -> Color(0xFFD9A400)
+        in 16..17 -> Color(0xFFE8590C)
+        else -> Color(0xFFE50914)
+    }
+    Text(age, color = Color.White, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(color, BambiShapes.Badge).padding(horizontal = 7.dp, vertical = 3.dp))
+}
+
+/** La portada dentro de la página: su imagen en una tarjeta grande y, detrás, el fondo teñido de sus colores. */
+@Composable
+private fun ModernBillboard(heroes: List<CatalogItem>, library: LibraryStore, actions: HomeActions, modifier: Modifier) {
+    var index by remember(heroes.map { it.key }) { mutableIntStateOf(0) }
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    // Pasa sola cada 9 s, salvo que se esté mirando (el puntero encima).
+    LaunchedEffect(index, hovered, heroes.size) {
+        if (hovered || heroes.size < 2) return@LaunchedEffect
+        delay(9_000)
+        index = (index + 1) % heroes.size
+    }
+    val item = heroes[index.coerceIn(heroes.indices)]
+    Box(modifier.hoverable(interaction)) {
+        Crossfade(BackdropUrls.tiny(item.backdropUrl), animationSpec = tween(700)) { url ->
+            RemoteImage(url, Modifier.fillMaxSize().padding(bottom = 18.dp).graphicsLayer { alpha = 0.45f }.blur(60.dp, BlurredEdgeTreatment.Unbounded))
+        }
+        Box(
+            Modifier.fillMaxSize().padding(bottom = 18.dp).clip(BambiShapes.Panel).background(BambiColors.Surface)
+                .border(1.dp, Color.White.copy(alpha = if (hovered) 0.45f else 0.16f), BambiShapes.Panel)
+                .clickable(remember { MutableInteractionSource() }, indication = null) { actions.open(item) },
+        ) {
+            Crossfade(item, animationSpec = tween(450)) { hero ->
+                Box(Modifier.fillMaxSize()) {
+                    RemoteImage(hero.backdropUrl, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
+                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.82f), 0.45f to Color.Black.copy(alpha = 0.28f), 0.7f to Color.Transparent)))
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f))))
+                    Column(Modifier.align(Alignment.BottomStart).padding(start = 34.dp, bottom = 34.dp)) {
+                        TitleHeader(hero, lines = 3)
+                        Spacer(Modifier.height(20.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            PillButton("Reproducir", AppIcons.Play, primary = true, focusRequester = remember { FocusRequester() }) { actions.play(hero) }
+                            PillButton("Más información", AppIcons.Info) { actions.open(hero) }
+                            val listed = library.inMyList(hero)
+                            PillButton(if (listed) "En Mi lista" else "Mi lista", if (listed) AppIcons.Check else AppIcons.Add) { library.toggleMyList(hero) }
+                        }
+                    }
+                }
+            }
+            if (heroes.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                heroes.indices.forEach { i ->
+                    val width by androidx.compose.animation.core.animateDpAsState(if (i == index) 22.dp else 7.dp)
+                    Box(
+                        Modifier.height(7.dp).width(width).clip(BambiShapes.Pill)
+                            .background(Color.White.copy(alpha = if (i == index) 1f else 0.4f))
+                            .clickable { index = i },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Los botones de las categorías, en una fila que se arrastra. */
+@Composable
+private fun ModernChips(categories: List<Category>, actions: HomeActions) {
+    BambiLazyRow(
+        Modifier.padding(top = 18.dp, bottom = 4.dp),
+        contentPadding = PaddingValues(horizontal = 48.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        actions.whatToWatch?.let { item(key = "what") { BigChip("¿Qué vemos?", AppIcons.Bolt, it) } }
+        actions.year?.let { item(key = "year") { BigChip("Tu ${YearInBambi.current()}", AppIcons.Star, it) } }
+        item(key = "play") { BigChip("Reproduce algo", AppIcons.Play, actions.playSomething) }
+        item(key = "surprise") { BigChip("Sorpréndeme", AppIcons.Star, actions.surprise) }
+        items(categories.size, key = { categories[it].name }) { i -> BigChip(CategorySpecs.title(categories[i]), null) { actions.category(categories[i]) } }
+    }
+}
+
+@Composable
+private fun BigChip(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val hot = hovered || (focused && InputMode.keyboard)
+    Row(
+        Modifier.height(48.dp).clip(BambiShapes.Control)
+            .background(if (hot) Color.White else BambiColors.SurfaceHigh)
+            .border(1.dp, if (hot) Color.White else BambiColors.Stroke, BambiShapes.Control)
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        icon?.let { androidx.compose.material3.Icon(it, contentDescription = null, tint = if (hot) Color.Black else Color.White, modifier = Modifier.size(17.dp)) }
+        Text(text, color = if (hot) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+/** Una categoría en su propia pantalla (en el diseño nuevo se abren desde los botones del Inicio). */
+@Composable
+fun CategoryScreen(repository: DesktopRepository, category: Category, onOpen: (CatalogItem) -> Unit) {
+    val rows by androidx.compose.runtime.produceState<Load<List<HomeRow>>>(Load.Loading, category) {
+        value = load { repository.categoryRows(category, Catalog.ALL) }
+    }
+    val active = remember { ActiveTitle() }
+    CompositionLocalProvider(LocalActiveTitle provides active) {
+        Box(Modifier.fillMaxSize()) {
+            val list = (rows as? Load.Ok)?.value.orEmpty()
+            Backdrop(active.item ?: list.firstOrNull()?.items?.firstOrNull(), Modifier.fillMaxSize().graphicsLayer { alpha = 0.55f })
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 104.dp, bottom = 48.dp)) {
+                item { Text(CategorySpecs.title(category), color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 48.dp, bottom = 6.dp)) }
+                when (val r = rows) {
+                    Load.Loading -> item { Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator(color = BambiColors.Accent) } }
+                    is Load.Failed -> item { Text(r.message, color = BambiColors.Text, modifier = Modifier.padding(48.dp)) }
+                    is Load.Ok -> items(r.value.size, key = { r.value[it].title }) { i ->
+                        val row = r.value[i]
+                        RowSection(row.copy(title = row.title.substringAfter(": ").replaceFirstChar { it.uppercase() }), onOpen)
+                    }
+                }
+            }
+        }
+    }
+}

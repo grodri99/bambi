@@ -13,6 +13,7 @@ object CategorySpecs {
     fun of(category: Category): Spec = when (category) {
         Category.ACCLAIMED -> Spec(Query(), Query())
         Category.CLASSICS -> Spec(Query(), null)
+        Category.YEARS -> Spec(Query(), Query())
         Category.DRAMAS -> Spec(Query("18"), Query("18"))
         Category.THRILLERS -> Spec(Query("53"), Query("9648"))
         Category.CRIME -> Spec(Query("80"), Query("80"))
@@ -46,6 +47,7 @@ object CategorySpecs {
     fun title(category: Category): String = when (category) {
         Category.ACCLAIMED -> "Aclamadas"
         Category.CLASSICS -> "Películas clásicas"
+        Category.YEARS -> "Por años"
         Category.DRAMAS -> "Dramas"
         Category.THRILLERS -> "Thrillers"
         Category.HORROR -> "Terror"

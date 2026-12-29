@@ -2,6 +2,7 @@ package com.shieldstream.tv.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.shieldstream.tv.domain.CatalogRepository
 import com.shieldstream.tv.domain.EpisodeReleaseRepository
 import com.shieldstream.tv.domain.EpisodeTrackingRepository
 import com.shieldstream.tv.domain.MyListRepository
@@ -11,6 +12,7 @@ import com.shieldstream.tv.domain.mapConcurrent
 import com.shieldstream.tv.model.HomeFilter
 import com.shieldstream.tv.model.ShowEpisodeStatus
 import com.shieldstream.tv.model.WatchProgress
+import com.shieldstream.tv.ui.component.CardFacts
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,7 +49,11 @@ class EpisodeCenterViewModel @Inject constructor(
     private val tracking: EpisodeTrackingRepository,
     watchProgress: WatchProgressRepository,
     myList: MyListRepository,
+    private val catalogRepository: CatalogRepository,
 ) : ViewModel() {
+
+    /** Logos de las carátulas. */
+    internal val cardFacts = CardFacts { catalogRepository.titleFacts(it) }
 
     private val active = MutableStateFlow(false)
 

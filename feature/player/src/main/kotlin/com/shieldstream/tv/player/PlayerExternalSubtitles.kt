@@ -86,7 +86,7 @@ internal fun ExternalSubtitlesView(
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             )
             Text(
-                text = "OpenSubtitles · Podnapisi · SubDL",
+                text = "OpenSubtitles · SubDL",
                 color = Color.White.copy(alpha = 0.5f),
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -112,7 +112,11 @@ internal fun ExternalSubtitlesView(
                             detail = buildList {
                                 add(sub.provider)
                                 if (sub.hearingImpaired) add(localizedStringResource(StringsR.string.player_sdh))
-                                if (sub.matchScore >= 0.5f) add(localizedStringResource(StringsR.string.player_matches_your_release))
+                                if (sub.hashMatch) {
+                                    add(localizedStringResource(StringsR.string.player_same_file_in_sync))
+                                } else if (sub.matchScore >= 0.5f) {
+                                    add(localizedStringResource(StringsR.string.player_matches_your_release))
+                                }
                             }.joinToString(" · "),
                             selected = false,
                             onSelect = { onPick(sub) },

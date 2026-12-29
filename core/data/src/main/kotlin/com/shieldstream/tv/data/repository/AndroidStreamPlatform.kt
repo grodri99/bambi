@@ -27,6 +27,7 @@ internal class AndroidStreamTexts(private val texts: Texts) : StreamTexts {
     override fun invalidServiceKey(service: String) = texts.get(StringsR.string.data_invalid_service_key, service)
     override fun serviceBlocked(service: String) = texts.get(StringsR.string.data_service_blocked, service)
     override fun serviceUnavailableTorrentio(service: String) = texts.get(StringsR.string.data_service_unavailable_torrentio, service)
+    override fun addonsOnlyWithoutAddons() = texts.get(StringsR.string.data_addons_only_without_addons)
 }
 
 internal class TokenStoreSecrets(private val store: TokenStore) : StreamSecrets {
@@ -37,6 +38,7 @@ internal class RepositoryStreamSettings(private val settings: SettingsRepository
     override suspend fun sourceProviders(): Set<SourceProvider> = settings.sourceProviders.first()
     override suspend fun debridService(): DebridService = settings.debridService.first()
     override suspend fun spanishFirst(): Boolean = settings.spanishFirst.first()
+    override suspend fun addonsOnly(): Boolean = settings.addonsOnlySources.first()
 }
 
 internal fun installAndroidStreamLog() {

@@ -36,7 +36,7 @@ import coil.compose.AsyncImage
 import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.Episode
 
-private val UpNextCardShape = AppShapes.Control
+private val UpNextCardShape: androidx.compose.ui.graphics.Shape get() = AppShapes.Control
 private val UpNextCardWidth = 240.dp
 
 fun upNextImageUrl(item: CatalogItem, episode: Episode): String? =

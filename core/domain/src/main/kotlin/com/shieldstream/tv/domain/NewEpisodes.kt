@@ -29,7 +29,13 @@ object NewEpisodes {
             .sortedByDescending { it.value.updatedAt }
             .mapNotNull { (key, _) -> key.split(':').getOrNull(1) }
         val listedShows = myList.filter { it.type == MediaType.TV }.map { it.id }
-        return (watchedShows + followedShowIds + listedShows).distinct().filter { it !in hiddenShowIds }.take(maxItems)
+        val ordered = (watchedShows + followedShowIds + listedShows).distinct().filter { it !in hiddenShowIds }
+        // Las seguidas y las de Mi lista tienen sitio reservado: con el historial completo de Trakt hay decenas de
+        // series vistas y, si fueran primero, dejaban fuera una serie guardada que aún no se ha estrenado.
+        // El resto del hueco es para las vistas más recientes; el orden de salida es el de siempre.
+        val explicit = (followedShowIds + listedShows).distinct().filter { it !in hiddenShowIds }
+        val keep = (explicit + ordered).distinct().take(maxItems).toSet()
+        return ordered.filter { it in keep }
     }
 
     fun dateWindow(now: Long): Pair<String, String> {

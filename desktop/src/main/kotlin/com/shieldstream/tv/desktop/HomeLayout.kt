@@ -49,6 +49,9 @@ data class HomeLayout(
         const val TOP10_ROW = "top10"
         const val TRAKT = "trakt"
         const val CATEGORIES = "categories"
+        const val NEW_EPISODES = "new-episodes"
+        const val BECAUSE = "because"
+        const val MOST_WATCHED = "most-watched"
 
         fun listRow(id: String) = "list:$id"
         fun catalogRow(title: String) = "row:$title"
@@ -61,17 +64,20 @@ data class HomeLayout(
 
         /** Las filas que puede tener el Inicio, en el orden de siempre. */
         fun available(catalogTitles: List<String>, lists: List<CustomList>): List<String> =
-            listOf(CONTINUE, MY_LIST_ROW) + lists.map { listRow(it.id) } + listOf(PLAY_SOMETHING, TOP10_ROW, TRAKT) +
+            listOf(CONTINUE, NEW_EPISODES, MY_LIST_ROW) + lists.map { listRow(it.id) } + listOf(PLAY_SOMETHING, TOP10_ROW, BECAUSE, TRAKT, MOST_WATCHED) +
                 catalogTitles.map(::catalogRow) + CATEGORIES
 
         /** Cómo se llama cada fila en Ajustes. */
         fun label(id: String, lists: List<CustomList>): String = when {
             id == CONTINUE -> "Seguir viendo"
             id == MY_LIST_ROW -> "Mi lista"
-            id == PLAY_SOMETHING -> "«¿No sabes qué ver?» (Reproduce algo · Sorpréndeme)"
+            id == NEW_EPISODES -> "Nuevos episodios"
+            id == BECAUSE -> "Porque viste…"
+            id == MOST_WATCHED -> "Más vistas este mes (Trakt)"
+            id == PLAY_SOMETHING -> "Botones: ¿Qué vemos?, Reproduce algo, Sorpréndeme y categorías"
             id == TOP10_ROW -> "Top 10 de hoy"
             id == TRAKT -> "Recomendadas para ti (Trakt)"
-            id == CATEGORIES -> "Categorías (las de abajo)"
+            id == CATEGORIES -> "Filas de las categorías (tema Clásico)"
             id.startsWith("list:") -> lists.firstOrNull { "list:" + it.id == id }?.let { if (it.isTrakt) "Lista de Trakt: ${it.name}" else "Lista: ${it.name}" } ?: "Lista"
             id.startsWith("row:") -> id.removePrefix("row:")
             else -> id

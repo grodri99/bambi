@@ -35,6 +35,7 @@ import androidx.media3.common.DrmInitData.SchemeData;
 import androidx.media3.common.Format;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.ParserException;
+import androidx.media3.common.util.Consumer;
 import androidx.media3.common.util.Log;
 import androidx.media3.common.util.LongArray;
 import androidx.media3.common.util.NullableType;
@@ -174,6 +175,7 @@ public class LenientMatroskaExtractor implements Extractor {
   private static final int OPUS_MAX_INPUT_SIZE = 5760;
   private static final int ENCRYPTION_IV_SIZE = 8;
   private static final int TRACK_TYPE_AUDIO = 2;
+  private static final int TRACK_TYPE_VIDEO = 1;
 
   private static final int ID_EBML = 0x1A45DFA3;
   private static final int ID_EBML_READ_VERSION = 0x42F7;
@@ -243,6 +245,9 @@ public class LenientMatroskaExtractor implements Extractor {
   private static final int ID_CUE_TIME = 0xB3;
   private static final int ID_CUE_TRACK_POSITIONS = 0xB7;
   private static final int ID_CUE_CLUSTER_POSITION = 0xF1;
+  // Bambi: para sacar miniaturas hace falta saber de qué pista es cada punto y dónde está el fotograma.
+  private static final int ID_CUE_TRACK = 0xF7;
+  private static final int ID_CUE_RELATIVE_POSITION = 0xF0;
   private static final int ID_LANGUAGE = 0x22B59C;
   private static final int ID_PROJECTION = 0x7670;
   private static final int ID_PROJECTION_TYPE = 0x7671;
@@ -447,6 +452,10 @@ public class LenientMatroskaExtractor implements Extractor {
   // Whether a seek map has been sent to the output.
   private boolean sentSeekMap;
 
+  // Bambi: quién quiere el índice cuando se lea, y si ya se tiene de antes y basta con llegar a las pistas.
+  @Nullable private Consumer<KeyframeCues> cuesListener;
+  private boolean cuesKnown;
+
   // Master seek entry related elements.
   private int seekEntryId;
   private long seekEntryPosition;
@@ -459,6 +468,7 @@ public class LenientMatroskaExtractor implements Extractor {
   @Nullable private LongArray cueTimesUs;
   @Nullable private LongArray cueClusterPositions;
   private boolean seenClusterPositionForCurrentCuePoint;
+  @Nullable private KeyframeCues.Builder keyframeCues;
 
   // Reading state.
   private boolean haveOutputSample;
@@ -579,6 +589,35 @@ public class LenientMatroskaExtractor implements Extractor {
     }
   }
 
+  /**
+   * Como {@link #seek}, pero la lectura sigue en un bloque suelto y no al principio de su clúster. Sin la cabecera del
+   * clúster no se sabe su hora: se da por buena {@code timeUs}.
+   */
+  public final void seekToBlock(long position, long timeUs) {
+    seek(position, timeUs);
+    clusterTimecodeUs = timeUs;
+  }
+
+  /** Avisa a {@code listener} en cuanto se lea el índice. */
+  final void setCuesListener(Consumer<KeyframeCues> listener) {
+    cuesListener = listener;
+  }
+
+  /** El índice ya se tiene: ni se busca ni se manda, y la primera lectura acaba en cuanto se conocen las pistas. */
+  public final void skipCues() {
+    sentSeekMap = true;
+    cuesKnown = true;
+  }
+
+  private long firstVideoTrackNumber() {
+    long first = C.INDEX_UNSET;
+    for (int i = 0; i < tracks.size(); i++) {
+      Track track = tracks.valueAt(i);
+      if (track.type == TRACK_TYPE_VIDEO && (first == C.INDEX_UNSET || track.number < first)) first = track.number;
+    }
+    return first;
+  }
+
   @Override
   public final void release() {
     // Do nothing
@@ -669,6 +708,8 @@ public class LenientMatroskaExtractor implements Extractor {
       case ID_CONTENT_ENCRYPTION_AES_SETTINGS_CIPHER_MODE:
       case ID_CUE_TIME:
       case ID_CUE_CLUSTER_POSITION:
+      case ID_CUE_TRACK:
+      case ID_CUE_RELATIVE_POSITION:
       case ID_REFERENCE_BLOCK:
       case ID_STEREO_MODE:
       case ID_COLOUR_BITS_PER_CHANNEL:
@@ -751,9 +792,13 @@ public class LenientMatroskaExtractor implements Extractor {
       case ID_CUES:
         cueTimesUs = new LongArray();
         cueClusterPositions = new LongArray();
+        keyframeCues = new KeyframeCues.Builder();
         break;
       case ID_CUE_POINT:
         seenClusterPositionForCurrentCuePoint = false;
+        break;
+      case ID_CUE_TRACK_POSITIONS:
+        if (keyframeCues != null) keyframeCues.startPosition();
         break;
       case ID_CLUSTER:
         if (!sentSeekMap) {
@@ -817,15 +862,27 @@ public class LenientMatroskaExtractor implements Extractor {
           cuesContentPosition = seekEntryPosition;
         }
         break;
+      case ID_CUE_TRACK_POSITIONS:
+        if (keyframeCues != null && cueTimesUs != null && cueTimesUs.size() > 0) {
+          keyframeCues.endPosition(cueTimesUs.get(cueTimesUs.size() - 1));
+        }
+        break;
       case ID_CUES:
         if (!sentSeekMap) {
-          extractorOutput.seekMap(buildSeekMap(cueTimesUs, cueClusterPositions));
+          SeekMap seekMap = buildSeekMap(cueTimesUs, cueClusterPositions);
+          if (seekMap.isSeekable() && keyframeCues != null) {
+            KeyframeCues cues = keyframeCues.build(seekMap, firstVideoTrackNumber(), segmentContentPosition);
+            if (cuesListener != null) cuesListener.accept(cues);
+            seekMap = cues;
+          }
+          extractorOutput.seekMap(seekMap);
           sentSeekMap = true;
         } else {
           // We have already built the cues. Ignore.
         }
         this.cueTimesUs = null;
         this.cueClusterPositions = null;
+        this.keyframeCues = null;
         break;
       case ID_BLOCK_GROUP:
         if (blockState != BLOCK_STATE_DATA) {
@@ -911,6 +968,7 @@ public class LenientMatroskaExtractor implements Extractor {
               "No valid tracks were found", /* cause= */ null);
         }
         extractorOutput.endTracks();
+        if (cuesKnown) haveOutputSample = true;
         break;
       default:
         break;
@@ -1038,7 +1096,14 @@ public class LenientMatroskaExtractor implements Extractor {
         assertInCues(id);
         cueTimesUs.add(scaleTimecodeToUs(value));
         break;
+      case ID_CUE_TRACK:
+        if (keyframeCues != null) keyframeCues.track(value);
+        break;
+      case ID_CUE_RELATIVE_POSITION:
+        if (keyframeCues != null) keyframeCues.offset(value);
+        break;
       case ID_CUE_CLUSTER_POSITION:
+        if (keyframeCues != null) keyframeCues.cluster(value);
         if (!seenClusterPositionForCurrentCuePoint) {
           assertInCues(id);
           // If there's more than one video/audio track, then there could be more than one

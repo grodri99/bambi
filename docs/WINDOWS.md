@@ -32,6 +32,7 @@ etiquetas 4K en dorado y Ajustes con categorías a la izquierda y tarjetas a la 
 | ←/→ en el reproductor | Flechas (±10 s, como Netflix); ↑/↓ volumen; `M` silencio | Barra de tiempo, botones −10/+10, rueda = volumen |
 | Omitir intro / siguiente episodio | `S` / `N` | Botones «Omitir intro» y «Siguiente episodio» |
 | Temporizador de apagado | `T` | — |
+| Opciones del vídeo (velocidad, retardo, ecualizador, formato, capítulos, pasar a otra tele) | `O` | Botón de la barra |
 | Velocidad | `[` `]` | — |
 | Información del vídeo | `i` | — |
 | Pistas de audio/subtítulos | `C` abre el panel (`#` y `j` siguen funcionando); columna «En internet» para buscar subtítulos | Botón CC de la barra |
@@ -161,8 +162,9 @@ guardan las cosas (`DesktopTraktPlatform`) y los perfiles/biblioteca vistos como
 - ✅ Exclusión de fuentes por calidad/HDR/audio (fase 4) · ✅ formato del vídeo con `i` (estadísticas de mpv)
 - ✅ «Ajustar a la frecuencia de la pantalla» (Ajustes; `video-sync=display-resample`) · ⚠️ no cambia los Hz del monitor
 - 🟡 «Castellano primero» elige la pista en castellano si la hay; aún no cambia de fuente si no la hay
-- ⬜ Miniaturas al buscar en la barra (mpv no las trae; habría que añadir un script como thumbfast)
-- ⬜ Subtítulos externos (OpenSubtitles, Podnapisi, SubDL) con sincronización automática
+- ✅ Miniaturas al pasar por la barra: un segundo mpv sin ventana, que se abre la primera vez que se usan
+- ✅ Subtítulos externos (OpenSubtitles, Podnapisi y OpenSubtitles.com con clave) · ⬜ sincronización automática
+- ✅ Capítulos, retardo del audio, ecualizador (las mismas curvas que la tele), formato de imagen y pausa con sinopsis
 - ⚠️ Dolby Vision: con mapeo de tonos (ver diferencias)
 
 ### Buscar — fase 6 ✅
@@ -196,6 +198,16 @@ guardan las cosas (`DesktopTraktPlatform`) y los perfiles/biblioteca vistos como
 - ✅ Icono, intro de Bambi y tema oscuro como la tele
 - ⚠️ MSI: la configuración está (`./gradlew :desktop:packageMsi`), pero hay que generarlo **en Windows** (jpackage +
   WiX); desde WSL no se puede. ⚠️ Firmado: necesita un certificado de firma de código (de pago).
+
+### Al día con la tele — 1.0.13 ✅
+- ✅ Diseño nuevo y cuatro temas (Bambi, OLED, Cristal y Clásico)
+- ✅ ¿Qué vemos?, Tu año en Bambi, descargas, salvapantallas y filas nuevas
+- ✅ Pasar lo que se ve entre el PC y las teles de casa: el mismo código que la tele (`HandoffCodec`, `NearbyLink`),
+  que se toma de `:feature:settings` al compilar (tarea `sharedWithTv`), y JmDNS en lugar de NSD. El cortafuegos de
+  Windows puede pedir permiso la primera vez
+- ✅ Debrid de reserva, MDBList, OpenSubtitles.com, buscadores que se apagan, copia de seguridad y reproductor externo
+- ⚠️ No están: el móvil como mando y configurar desde el móvil (aquí hay teclado), buscar por voz (Windows ya dicta con
+  Win+H) y los menús en inglés
 
 ## Pruebas
 

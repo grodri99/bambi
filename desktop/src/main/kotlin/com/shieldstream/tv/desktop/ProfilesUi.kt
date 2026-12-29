@@ -403,6 +403,19 @@ internal fun ProfileEditor(
                             Text("Inicio, portada y búsqueda solo con títulos para niños.", color = BambiColors.Muted, fontSize = 12.sp)
                         }
                     }
+                    if (draft.kids) {
+                        EditorLabel("Edad máxima")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            com.shieldstream.tv.model.KidsAge.OPTIONS.forEach { age ->
+                                val on = draft.kidsMaxAge == age
+                                Box(
+                                    Modifier.clip(BambiShapes.Pill).background(if (on) Color.White else Color.Transparent)
+                                        .border(1.dp, Color.White.copy(alpha = if (on) 1f else 0.25f), BambiShapes.Pill)
+                                        .clickable { draft = draft.copy(kidsMaxAge = age) }.padding(horizontal = 14.dp, vertical = 7.dp),
+                                ) { Text(if (age == 0) "Todos" else "$age años", color = if (on) Color.Black else Color.White, fontSize = 14.sp) }
+                            }
+                        }
+                    }
                     EditorLabel("PIN de 4 cifras")
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(onClick = { choosingPin = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {

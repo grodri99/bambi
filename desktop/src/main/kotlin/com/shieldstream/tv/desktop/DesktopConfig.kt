@@ -51,7 +51,51 @@ data class DesktopConfig(
     val excludedQualities: Set<String> = emptySet(),
     val excludedHdr: Set<String> = emptySet(),
     val excludedAudio: Set<String> = emptySet(),
+    // --------------------------------------------------------------- lo que llegó con la 1.0.13
+    /** Tema de la app: BAMBI, OLED, GLASS o CLASSIC. */
+    val skin: String = com.shieldstream.tv.model.AppSkin.BAMBI.name,
+    /** Difumina la imagen de los capítulos sin ver. */
+    val hideSpoilers: Boolean = false,
+    /** Al pausar, el logo y de qué va lo que estás viendo. */
+    val pauseInfo: Boolean = true,
+    /** Fotogramas al pasar por la barra de tiempo. */
+    val thumbnails: Boolean = true,
+    /** Segundos que se retrocede al reanudar algo a medias. */
+    val resumeRewind: Int = 5,
+    /** Retardo del audio (ms; positivo = suena después) y ecualizador (EqualizerPreset). */
+    val audioDelayMs: Int = 0,
+    val equalizer: String = com.shieldstream.tv.model.EqualizerPreset.OFF.name,
+    /** Subtítulos también sobre las franjas negras. */
+    val subtitlesOnBars: Boolean = true,
+    /** Minutos sin tocar nada hasta el salvapantallas; 0 = desactivado. */
+    val screensaverMinutes: Int = 8,
+    /** Las filas del Inicio siguen cargando títulos al llegar al final. */
+    val endless: Boolean = false,
+    /** Preguntar la nota (Trakt) al terminar una película o una serie. */
+    val askRating: Boolean = false,
+    /** La serie empieza el siguiente capítulo con la misma release si está lista. */
+    val sameSource: Boolean = true,
+    /** Solo los addons de Stremio; y buscadores de Bambi apagados. */
+    val addonsOnly: Boolean = false,
+    val disabledProviders: Set<String> = emptySet(),
+    /** Servicio debrid de reserva y su clave. */
+    val backupDebrid: String = "",
+    val backupKey: String = "",
+    val mdbListKey: String = "",
+    val openSubtitlesKey: String = "",
+    /** Seguir en la tele (o recibir de ella) lo que se está viendo, y cómo se llama este PC. */
+    val nearby: Boolean = true,
+    val deviceName: String = "",
+    /** Carpeta de las descargas; vacío = Vídeos\\Bambi. */
+    val downloadDir: String = "",
+    /** Reproductor externo (VLC, MPC-HC…); vacío = el de Bambi. */
+    val externalPlayer: String = "",
 ) {
+    val appSkin: com.shieldstream.tv.model.AppSkin get() = com.shieldstream.tv.model.AppSkin.fromName(skin)
+    val equalizerPreset: com.shieldstream.tv.model.EqualizerPreset
+        get() = com.shieldstream.tv.model.EqualizerPreset.entries.firstOrNull { it.name == equalizer } ?: com.shieldstream.tv.model.EqualizerPreset.OFF
+    val backupService: DebridService? get() = DebridService.entries.firstOrNull { it.name == backupDebrid }
+
     val exclusions: com.shieldstream.tv.model.SourceExclusions
         get() = com.shieldstream.tv.model.SourceExclusions(
             qualities = com.shieldstream.tv.model.Quality.entries.filter { it.name in excludedQualities }.toSet(),
@@ -69,9 +113,12 @@ private fun DesktopConfig.secretValues(): Map<String, String> = mapOf(
     "addons" to addons,
     "traktClientId" to traktClientId,
     "traktClientSecret" to traktClientSecret,
+    "backupKey" to backupKey,
+    "mdbListKey" to mdbListKey,
+    "openSubtitlesKey" to openSubtitlesKey,
 )
 
-private fun DesktopConfig.withoutSecrets() = copy(tmdbKey = "", debridKey = "", addons = "", traktClientId = "", traktClientSecret = "")
+private fun DesktopConfig.withoutSecrets() = copy(tmdbKey = "", debridKey = "", addons = "", traktClientId = "", traktClientSecret = "", backupKey = "", mdbListKey = "", openSubtitlesKey = "")
 
 private fun DesktopConfig.withSecrets(secrets: SecretStore) = copy(
     tmdbKey = secrets.get("config.tmdbKey").orEmpty(),
@@ -79,6 +126,9 @@ private fun DesktopConfig.withSecrets(secrets: SecretStore) = copy(
     addons = secrets.get("config.addons").orEmpty(),
     traktClientId = secrets.get("config.traktClientId").orEmpty(),
     traktClientSecret = secrets.get("config.traktClientSecret").orEmpty(),
+    backupKey = secrets.get("config.backupKey").orEmpty(),
+    mdbListKey = secrets.get("config.mdbListKey").orEmpty(),
+    openSubtitlesKey = secrets.get("config.openSubtitlesKey").orEmpty(),
 )
 
 /**
@@ -121,6 +171,9 @@ class ConfigStore(
                     addons = raw.addons.ifBlank { stored.addons },
                     traktClientId = raw.traktClientId.ifBlank { stored.traktClientId },
                     traktClientSecret = raw.traktClientSecret.ifBlank { stored.traktClientSecret },
+                    backupKey = raw.backupKey.ifBlank { stored.backupKey },
+                    mdbListKey = raw.mdbListKey.ifBlank { stored.mdbListKey },
+                    openSubtitlesKey = raw.openSubtitlesKey.ifBlank { stored.openSubtitlesKey },
                 )
             })
             runCatching { file.writeText(json.encodeToString(DesktopConfig.serializer(), raw.withoutSecrets())) }

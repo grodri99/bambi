@@ -1,5 +1,13 @@
 package com.shieldstream.tv.details
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.shieldstream.tv.ui.component.CardFacts
+import com.shieldstream.tv.ui.component.GridCard
+import com.shieldstream.tv.ui.component.GridCardGap
+import com.shieldstream.tv.ui.component.keepHorizontalFocus
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -18,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -42,7 +51,6 @@ import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.Person
-import com.shieldstream.tv.ui.component.PosterCard
 import com.shieldstream.tv.ui.component.ProvidePivotScroll
 import com.shieldstream.tv.ui.component.tvClickable
 
@@ -52,7 +60,7 @@ internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
         text = text,
         color = Color.White,
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        modifier = modifier.padding(start = 56.dp, bottom = 4.dp),
+        modifier = modifier.padding(start = DetailsMargin, bottom = 4.dp),
     )
 }
 
@@ -67,10 +75,13 @@ internal fun PeopleRow(
     onPerson: (Person) -> Unit,
     crewIds: Set<Int> = emptySet(),
     crewLabel: String = "",
+    returnId: Int? = null,
+    returnRequester: FocusRequester? = null,
 ) {
-    ProvidePivotScroll(leading = 56.dp) {
+    ProvidePivotScroll(leading = DetailsMargin) {
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 56.dp, vertical = 14.dp),
+            modifier = Modifier.keepHorizontalFocus(),
+            contentPadding = PaddingValues(horizontal = DetailsMargin, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(people, key = { it.id }) { person ->
@@ -79,6 +90,7 @@ internal fun PeopleRow(
                     enabled = enabled,
                     badge = crewLabel.takeIf { person.id in crewIds },
                     onClick = { onPerson(person) },
+                    modifier = if (returnRequester != null && person.id == returnId) Modifier.focusRequester(returnRequester) else Modifier,
                 )
             }
         }
@@ -86,10 +98,10 @@ internal fun PeopleRow(
 }
 
 @Composable
-internal fun PersonCard(person: Person, enabled: Boolean, onClick: () -> Unit, badge: String? = null) {
+internal fun PersonCard(person: Person, enabled: Boolean, onClick: () -> Unit, badge: String? = null, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     Column(
-        modifier = Modifier
+        modifier = modifier
             .width(PersonCardWidth)
             .zIndex(if (focused) 1f else 0f)
             .onFocusChanged { focused = it.isFocused }
@@ -141,7 +153,7 @@ internal fun PersonCard(person: Person, enabled: Boolean, onClick: () -> Unit, b
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(6.dp)
-                        .background(Color.White, RoundedCornerShape(4.dp))
+                        .background(Color.White, AppShapes.Badge)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
@@ -170,23 +182,38 @@ internal fun PersonCard(person: Person, enabled: Boolean, onClick: () -> Unit, b
     }
 }
 
-/** Fila de carátulas (saga, filmografía). */
+/** Fila de carátulas (saga, parecidos, filmografía), horizontales y con su logo como en Inicio. */
 @Composable
 internal fun PosterStrip(
     items: List<CatalogItem>,
+    facts: CardFacts,
     onItem: (CatalogItem) -> Unit,
     highlightId: String? = null,
     modifier: Modifier = Modifier,
+    /** Tarjeta desde la que se abrió otra ficha: [returnRequester] le devuelve el foco al volver. */
+    returnKey: String? = null,
+    returnRequester: FocusRequester? = null,
+    /** Va en la primera: a ella se baja desde los botones. */
+    entryRequester: FocusRequester? = null,
+    listState: LazyListState = rememberLazyListState(),
 ) {
-    ProvidePivotScroll(leading = 56.dp) {
+    ProvidePivotScroll(leading = DetailsMargin) {
         LazyRow(
-            modifier = modifier,
-            contentPadding = PaddingValues(horizontal = 56.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            state = listState,
+            modifier = modifier.keepHorizontalFocus(),
+            contentPadding = PaddingValues(horizontal = DetailsMargin, vertical = if (AppColors.Classic) 14.dp else 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(maxOf(GridCardGap, 12.dp)),
         ) {
             items(items, key = { it.key }) { item ->
                 Column {
-                    PosterCard(item = item, onClick = { onItem(item) })
+                    GridCard(
+                        item = item,
+                        facts = facts,
+                        onClick = { onItem(item) },
+                        modifier = Modifier
+                            .then(if (returnRequester != null && item.key == returnKey) Modifier.focusRequester(returnRequester) else Modifier)
+                            .then(if (entryRequester != null && item.key == items.first().key) Modifier.focusRequester(entryRequester) else Modifier),
+                    )
                     if (item.id == highlightId) {
                         Spacer(Modifier.height(6.dp))
                         Box(
@@ -208,5 +235,5 @@ internal fun initials(name: String): String =
 
 private val PersonCardWidth = 118.dp
 private val PersonPhotoHeight = 160.dp
-private val PersonCardShape = RoundedCornerShape(10.dp)
-private val PersonPlaceholder = Color(0xFF2A2D35)
+private val PersonCardShape: androidx.compose.ui.graphics.Shape get() = AppShapes.Field
+private val PersonPlaceholder: Color get() = AppColors.Placeholder

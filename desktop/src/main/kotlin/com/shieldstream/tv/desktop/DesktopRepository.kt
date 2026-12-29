@@ -4,7 +4,8 @@ import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.Episode
 import com.shieldstream.tv.model.Quality
 
-data class HomeRow(val title: String, val items: List<CatalogItem>)
+/** [more]: la página siguiente de la fila (catálogo infinito); null si no hay más que esto. */
+data class HomeRow(val title: String, val items: List<CatalogItem>, val more: (suspend (page: Int) -> List<CatalogItem>)? = null)
 
 data class SeasonInfo(val number: Int, val name: String, val episodeCount: Int, val airDate: String? = null)
 
@@ -26,6 +27,14 @@ data class TitleDetails(
     val releaseDate: String? = null,
     /** Nota de IMDb («8.1»), de Cinemeta (sin clave). */
     val imdbRating: String? = null,
+    /** Rotten Tomatoes, Metacritic y Letterboxd (con clave gratuita de MDBList). */
+    val ratings: com.shieldstream.tv.model.ExternalRatings? = null,
+    /** Escena extra en los créditos. */
+    val creditScene: com.shieldstream.tv.model.CreditScene? = null,
+    /** «Dirigida por…» o «Creada por…». */
+    val madeBy: String? = null,
+    /** El próximo capítulo, si ya tiene fecha. */
+    val nextEpisode: Episode? = null,
 )
 
 data class CastMember(val name: String, val role: String?, val photoUrl: String?, val id: Int? = null)
@@ -55,6 +64,10 @@ data class DesktopSource(
     val spanish: Boolean = false,
     /** Tamaño que anuncia la fuente (para reconocer los vídeos de aviso de los addons). */
     val sizeBytes: Long = 0,
+    /** La misma fuente con el servicio de reserva, por si el principal falla con ella. */
+    val backupUrl: String? = null,
+    /** Todo lo que se sabe de ella: para el panel nuevo y para seguir en otra tele. */
+    val stream: com.shieldstream.tv.model.StreamSource? = null,
 )
 
 /** Lo que llevan encontrado los buscadores: van llegando poco a poco, como en la tele. */
@@ -101,12 +114,31 @@ interface DesktopRepository {
     /** Un título al azar entre los populares bien valorados («Sorpréndeme»). */
     suspend fun surprise(kids: Boolean = false): CatalogItem? = null
 
+    fun desktopSource(stream: com.shieldstream.tv.model.StreamSource): DesktopSource? = null
+
+    /** Logo, edad, duración y sinopsis para las carátulas y la cabecera del Inicio. */
+    suspend fun facts(item: CatalogItem): com.shieldstream.tv.model.TitleFacts? = null
+
+    /** «Más como esto». */
+    suspend fun similar(item: CatalogItem, kids: Boolean = false): List<CatalogItem> = emptyList()
+
+    /** «¿Qué vemos?»: ideas para esas respuestas, sin lo ya visto y con lo de Mi lista delante. */
+    suspend fun picks(pick: com.shieldstream.tv.model.WatchPick, listed: Set<String>, seen: (CatalogItem) -> Boolean): List<CatalogItem> = emptyList()
+
+    /** Lo que enseña el reproductor en pausa y si hay escena en los créditos. */
+    suspend fun playbackInfo(item: CatalogItem, episode: Episode?): com.shieldstream.tv.model.PlaybackInfo? = null
+
+    /** Un título con su logo, sus géneros y su reparto, para «Tu año en Bambi». */
+    suspend fun yearDetail(type: com.shieldstream.tv.model.MediaType, id: String): YearDetail? = null
+
     /** Una persona del reparto y su filmografía (películas y series). */
     suspend fun person(id: Int): PersonDetails? = null
 
     suspend fun checkKeys(config: DesktopConfig): KeysCheck =
         KeysCheck(KeyStatus(true, "TMDB: clave correcta"), KeyStatus(true, "${config.debridService.title}: clave correcta"))
 }
+
+data class YearDetail(val item: CatalogItem, val logoUrl: String?, val genres: List<String>, val cast: List<com.shieldstream.tv.model.Person>)
 
 /** Resultado de probar una clave: si vale y qué decirle al usuario. */
 data class KeyStatus(val ok: Boolean, val message: String)

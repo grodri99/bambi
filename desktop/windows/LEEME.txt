@@ -11,6 +11,7 @@ cifradas con tu usuario de Windows. Bambi lleva dentro su Java y su reproductor 
 
 Teclado: flechas para moverte, Intro para elegir, Escape para volver, F11 pantalla completa.
 Reproductor (como Netflix): espacio pausa, flechas -10/+10 s, arriba/abajo volumen, M silencio, F pantalla completa,
-C audio y subtitulos, E editar subtitulos, S omitir intro, N siguiente episodio, T temporizador. Con el raton, los
+C audio y subtitulos, E editar subtitulos, S omitir intro, N siguiente episodio, T temporizador, O opciones del video (velocidad,
+retardo, ecualizador, formato, pasar a otra tele). Con el raton, los
 controles salen al moverlo; clic pausa y doble clic pantalla completa.
 Mando de Xbox (o compatible): cruceta para moverte, A para elegir, B para volver, Start para pausar.

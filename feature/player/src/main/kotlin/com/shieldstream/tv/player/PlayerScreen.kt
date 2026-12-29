@@ -1,5 +1,9 @@
 package com.shieldstream.tv.player
 
+import com.shieldstream.tv.ui.theme.AppShapes
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 
@@ -61,6 +65,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -77,8 +82,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.C
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -96,6 +99,8 @@ fun PlayerScreen(
     onBack: () -> Unit,
     onSleepTimerFinished: () -> Unit = onBack,
     viewModel: PlayerViewModel = hiltViewModel(),
+    pause: PauseInfoViewModel = hiltViewModel(),
+    handoff: HandoffViewModel = hiltViewModel(),
 ) {
     val player by viewModel.player.collectAsStateWithLifecycle()
     val videoInfo by viewModel.videoInfo.collectAsStateWithLifecycle()
@@ -114,10 +119,43 @@ fun PlayerScreen(
     val sleepTimerRemainingMinutes by viewModel.sleepTimerRemainingMinutes.collectAsStateWithLifecycle()
     val thumbnailsEnabled by viewModel.seekThumbnails.collectAsStateWithLifecycle()
     val nextUp by viewModel.nextUp.collectAsStateWithLifecycle()
+    val ratingPrompt by viewModel.ratingPrompt.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val skipPrompt by viewModel.skipPrompt.collectAsStateWithLifecycle()
+    val chapters by viewModel.chapters.collectAsStateWithLifecycle()
+    val audioDelayMs by viewModel.audioDelayMs.collectAsStateWithLifecycle()
+    val hdrVideo = videoInfo.isHdr()
     val texts = rememberTexts()
     LaunchedEffect(Unit) { viewModel.goNext.collect { onBack() } }
+    // Reproductor externo: se espera a que vuelva para guardar por dónde se quedó (VLC y MX Player lo devuelven).
+    val externalLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val extras = result.data?.extras
+        fun number(vararg keys: String): Long? =
+            keys.firstNotNullOfOrNull { k -> (extras?.get(k) as? Number)?.toLong() }
+        val position = number("extra_position", "position") // VLC, MX Player
+        val duration = number("extra_duration", "duration")
+        val completed = extras?.getString("end_by") == "playback_completion"
+        viewModel.onExternalPlaybackResult(position, duration, completed)
+        onBack()
+    }
+    LaunchedEffect(Unit) {
+        viewModel.openExternally.collect { ext ->
+            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                .setDataAndType(android.net.Uri.parse(ext.url), "video/*")
+                .putExtra("title", ext.title)
+                .putExtra("position", ext.positionMs.toInt()) // VLC / MX Player: seguir en ese punto
+                .putExtra("return_result", true) // MX Player: devolver la posición al terminar
+            val chooser = android.content.Intent.createChooser(intent, ext.title)
+            viewModel.externalPlaybackLaunched()
+            runCatching { externalLauncher.launch(chooser) }
+                .onFailure {
+                    android.util.Log.w("PlayerScreen", "Sin reproductor externo: ${it.message}")
+                    onBack()
+                }
+        }
+    }
     LaunchedEffect(Unit) { viewModel.backToSources.collect { onBack() } }
     LaunchedEffect(Unit) {
         viewModel.sleepTimerFinished.collect {
@@ -138,6 +176,7 @@ fun PlayerScreen(
     var tracksOpen by remember { mutableStateOf(false) }
     BackHandler(enabled = tracksOpen) { tracksOpen = false }
     var syncOpen by remember { mutableStateOf(false) }
+    var handoffOpen by remember { mutableStateOf(false) }
     BackHandler(enabled = syncOpen) { syncOpen = false }
     LaunchedEffect(activeExternal) { if (activeExternal == null) syncOpen = false }
 
@@ -175,16 +214,60 @@ fun PlayerScreen(
     var scrubMs by remember { mutableStateOf<Long?>(null) }
     var resumeAfterScrub by remember { mutableStateOf(false) }
     val scrubbing = scrubMs != null
-    val mediaUri = remember(player, scrubbing) {
-        player?.currentMediaItem?.localConfiguration?.uri
-            ?.takeUnless { player?.videoFormat?.codecs?.let { c -> c.startsWith("dvhe.05") || c.startsWith("dvh1.05") } == true }
+    val storyboardSource by viewModel.storyboardSource.collectAsStateWithLifecycle()
+    val storyboard = rememberStoryboard(player, storyboardSource.takeIf { thumbnailsEnabled }, viewModel.dataSourceFactory, scrubbing)
+    DisposableEffect(storyboard, scrubbing) {
+        viewModel.holdLoading(storyboard != null && scrubbing)
+        onDispose { viewModel.holdLoading(false) }
     }
-    val pqHdr = remember(player, scrubbing) {
-        player?.videoFormat?.let {
-            it.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 || it.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION
-        } ?: false
+
+    // Saltos de 10 s: al mantener la tecla solo se mueve la barra y se busca una vez, al soltar. Buscar en cada
+    // repetición (veinte por segundo) vaciaba el decodificador sin parar y congelaba las cajas lentas.
+    var pendingSeekMs by remember { mutableStateOf<Long?>(null) }
+
+    // En pausa, qué se está viendo. Se espera un momento: pausar y seguir no tiene que enseñar nada.
+    val pauseInfo by pause.info.collectAsStateWithLifecycle()
+    val pauseInfoEnabled by pause.enabled.collectAsStateWithLifecycle()
+    var pausedLong by remember { mutableStateOf(false) }
+    // Recién llegado de otra tele, hasta que se le da a seguir.
+    var played by remember { mutableStateOf(false) }
+    if (playback.isPlaying && !played) played = true
+    val arrivedFrom = pause.from.takeIf { !played }
+    val pauseInfoVisible = pausedLong && pauseInfoEnabled && pauseInfo != null && !scrubbing && controlsVisible && pendingSeekMs == null
+    LaunchedEffect(playback.paused, scrubbing) {
+        pausedLong = false
+        if (!playback.paused || scrubbing) return@LaunchedEffect
+        pause.load()
+        delay(PAUSE_INFO_DELAY_MS)
+        pausedLong = true
     }
-    val thumbs = rememberSeekThumbnails(mediaUri, pqHdr, active = scrubbing)
+    // De antemano, para que al pausar esté ya y para saber si hay escena poscréditos.
+    LaunchedEffect(Unit) {
+        delay(PAUSE_INFO_PRELOAD_MS)
+        pause.load()
+    }
+    val creditScene = pauseInfo?.creditScene
+    val creditsAt = remember(creditScene, chapters, playback.durationMs) {
+        creditScene?.let { creditsStart(playback.durationMs, chapters) }
+    }
+    var creditSceneShown by remember { mutableStateOf(false) }
+    var creditSceneVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(creditsAt) {
+        if (creditsAt == null || creditSceneShown) return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow { playback.positionMs }.first { it >= creditsAt }
+        creditSceneShown = true
+        creditSceneVisible = true
+        delay(CREDIT_SCENE_VISIBLE_MS)
+        creditSceneVisible = false
+    }
+    var seekFromMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(pendingSeekMs) {
+        val target = pendingSeekMs ?: return@LaunchedEffect
+        delay(SEEK_COMMIT_MS)
+        player?.seekTo(target)
+        delay(SEEK_SETTLE_MS) // que la barra no vuelva un instante a donde estaba
+        pendingSeekMs = null
+    }
 
     // Bandas negras grabadas dentro de un vídeo 16:9 (remux): el reproductor no las ve, así que se miden en unos
     // fotogramas la primera vez que se pide Ampliar/Estirar con ese archivo y se amplía la superficie de vídeo.
@@ -206,20 +289,15 @@ fun PlayerScreen(
     LaunchedEffect(itemUri, wantsNoBars, frameIs16x9) {
         val p = player
         if (!wantsNoBars || !frameIs16x9 || letterboxScale != null || itemUri == null || p == null) return@LaunchedEffect
-        val format = p.videoFormat
-        if (format?.codecs?.let { it.startsWith("dvhe.05") || it.startsWith("dvh1.05") } == true) {
-            letterboxScale = 1f
-            return@LaunchedEffect
-        }
         val duration = androidx.compose.runtime.snapshotFlow { playback.durationMs }.first { it > 0 }
         delay(1_500)
-        val pq = format?.let {
-            it.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 || it.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION
-        } ?: false
-        letterboxScale = LetterboxDetector.measureScale(context, itemUri, pq, duration)
+        letterboxScale = LetterboxDetector.measureScale(viewModel.dataSourceFactory, itemUri, duration)
     }
     val barScale = if (frameIs16x9) letterboxScale ?: 1f else 1f
-    LaunchedEffect(player) { scrubMs = null }
+    LaunchedEffect(player) {
+        scrubMs = null
+        pendingSeekMs = null
+    }
 
     fun showControls() {
         controlsVisible = true
@@ -254,23 +332,27 @@ fun PlayerScreen(
             if (event.nativeKeyEvent.repeatCount == 0) onBack()
             return true
         }
+        // Con OK mantenido (o si se entra al vídeo sin soltarlo) llegan muchas pulsaciones: pausaba y seguía sin parar.
+        if (event.nativeKeyEvent.repeatCount > 0 && !tracksOpen && event.key in NO_REPEAT_KEYS) return true
         val p = player ?: return false
 
         fun seekDirectly(stepMs: Long) {
-            val duration = p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
-            p.seekTo((p.currentPosition + stepMs).coerceIn(0L, duration))
-            seekFeedback = if (stepMs < 0) "« ${-stepMs / 1000} s" else "${stepMs / 1000} s »"
+            val from = pendingSeekMs ?: p.currentPosition.also { seekFromMs = it }
+            val target = seekTarget(from, stepMs, p.duration)
+            pendingSeekMs = target
+            val moved = (target - seekFromMs) / 1000
+            seekFeedback = if (moved < 0) "« ${-moved} s" else "$moved s »"
             showControls()
         }
 
         if (tracksOpen || syncOpen) {
             return when (event.key) {
                 Key.DirectionLeft -> if (syncOpen) {
-                    viewModel.adjustSubtitleOffset(-100)
+                    viewModel.adjustSubtitleOffset(-SUBTITLE_FINE_STEP_MS)
                     true
                 } else false
                 Key.DirectionRight -> if (syncOpen) {
-                    viewModel.adjustSubtitleOffset(100)
+                    viewModel.adjustSubtitleOffset(SUBTITLE_FINE_STEP_MS)
                     true
                 } else false
                 Key.DirectionDown -> if (syncOpen) {
@@ -297,6 +379,14 @@ fun PlayerScreen(
             }
         }
         val okKey = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter
+        // Tarjeta de puntuar en Trakt: ◀ ▶ cambian la nota y OK la guarda; el resto de teclas siguen igual.
+        if (ratingPrompt is RatingPromptState.Showing && scrubMs == null && !syncOpen && !tracksOpen) {
+            when {
+                event.key == Key.DirectionLeft -> { viewModel.changeRating(-1); return true }
+                event.key == Key.DirectionRight -> { viewModel.changeRating(1); return true }
+                okKey -> { viewModel.saveRating(); return true }
+            }
+        }
         if (okKey && nextUp is NextUpUiState.Showing && scrubMs == null && !syncOpen) {
             viewModel.playNextNow()
             return true
@@ -306,14 +396,13 @@ fun PlayerScreen(
             return true
         }
         fun scrub(deltaMs: Long) {
-            val duration = p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
             val from = scrubMs ?: run {
                 resumeAfterScrub = p.isPlaying
                 p.pause()
                 p.currentPosition
             }
             val snapped = Math.round((from + deltaMs).toDouble() / THUMB_SLOT_MS) * THUMB_SLOT_MS
-            scrubMs = snapped.coerceIn(0L, duration)
+            scrubMs = seekTarget(from, snapped - from, p.duration)
             showControls()
         }
         val target = scrubMs
@@ -385,9 +474,26 @@ fun PlayerScreen(
             .onBackKey(enabled = nextUp is NextUpUiState.Showing && !tracksOpen && !syncOpen && scrubMs == null) {
                 viewModel.dismissNextUp()
             }
+            .onBackKey(enabled = ratingPrompt is RatingPromptState.Showing && !tracksOpen && !syncOpen && scrubMs == null) {
+                viewModel.dismissRating()
+            }
             .focusRequester(focusRequester)
             .onKeyEvent(::handleKey)
-            .focusable(),
+            .focusable()
+            // Tablets y móviles: un toque enseña los controles; con ellos a la vista, pausa o sigue.
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = {
+                        val p = player
+                        if (!controlsVisible || p == null) {
+                            showControls()
+                        } else {
+                            if (p.isPlaying) p.pause() else p.play()
+                            showControls()
+                        }
+                    },
+                )
+            },
     ) {
         player?.let { exoPlayer ->
             val displayModeRequest = remember(exoPlayer, viewModel.earlyFrameRate) {
@@ -405,9 +511,28 @@ fun PlayerScreen(
             val playerView = remember(exoPlayer) {
                 PlayerView(context).apply {
                     useController = false
+                    // Sin pista de vídeo enseñaría la portada incrustada en el archivo.
+                    artworkDisplayMode = PlayerView.ARTWORK_DISPLAY_MODE_OFF
                     keepScreenOn = true
                     isFocusable = false
                 }
+            }
+            // En pausa la pantalla dejaba de apagarse para siempre, con la imagen fija: a los minutos se deja descansar.
+            LaunchedEffect(playerView, playback.isPlaying) {
+                playerView.keepScreenOn = true
+                if (!playback.isPlaying) {
+                    delay(KEEP_AWAKE_PAUSED_MS)
+                    playerView.keepScreenOn = false
+                }
+            }
+            // MediaSession estándar (#22): el sistema, los mandos y otras apps ven y controlan la reproducción.
+            DisposableEffect(exoPlayer) {
+                val session = runCatching {
+                    androidx.media3.session.MediaSession.Builder(context, exoPlayer)
+                        .setId("bambi-${System.identityHashCode(exoPlayer)}")
+                        .build()
+                }.onFailure { android.util.Log.w("Player", "MediaSession no disponible: ${it.message}") }.getOrNull()
+                onDispose { session?.release() }
             }
             DisposableEffect(playerView, exoPlayer) {
                 val matcher = ContentFrameRateMatcher(
@@ -438,12 +563,13 @@ fun PlayerScreen(
                         surface.scaleY = sy
                     }
                     val evaluating = (externalSubs as? ExternalSubsState.Results)?.evaluating == true
-                    view.subtitleView?.applySubtitleAppearance(subtitleAppearance)
+                    view.placeSubtitles(fullScreen = subtitleAppearance.screenEdge)
+                    view.subtitleView?.applySubtitleAppearance(subtitleAppearance, hdrVideo)
                     view.subtitleView?.visibility = if (activeExternal != null || evaluating) View.GONE else View.VISIBLE
                 },
                 modifier = Modifier.fillMaxSize(),
             )
-            activeExternal?.let { ExternalSubtitleOverlay(exoPlayer, it, subtitleTiming, subtitleAppearance) }
+            activeExternal?.let { ExternalSubtitleOverlay(exoPlayer, it, subtitleTiming, subtitleAppearance, hdrVideo) }
         }
 
         if (state == PlayerUiState.Playing) {
@@ -453,10 +579,21 @@ fun PlayerScreen(
                     videoInfo = videoInfo,
                     playback = playback,
                     scrubMs = scrubMs,
-                    thumbs = thumbs,
+                    pendingMs = pendingSeekMs,
+                    storyboard = storyboard,
                     thumbnailsEnabled = thumbnailsEnabled,
+                    chapters = chapters,
+                    speed = playbackSpeed,
+                    pauseInfo = pauseInfo.takeIf { pauseInfoVisible }?.let { shown ->
+                        { PauseInfo(pause.title, pause.chapter, shown, arrivedFrom) }
+                    },
                 )
             }
+            CreditSceneCard(
+                scene = creditScene,
+                visible = creditSceneVisible && !scrubbing && !pauseInfoVisible && !tracksOpen && !syncOpen,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 48.dp, bottom = if (controlsVisible) 130.dp else 48.dp),
+            )
             seekFeedback?.let {
                 Text(
                     text = it,
@@ -464,7 +601,7 @@ fun PlayerScreen(
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.55f), AppShapes.Small)
                         .padding(horizontal = 20.dp, vertical = 10.dp),
                 )
             }
@@ -483,11 +620,32 @@ fun PlayerScreen(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 40.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(AppShapes.Dialog)
                         .background(Color.Black.copy(alpha = 0.7f))
                         .padding(horizontal = 20.dp, vertical = 8.dp),
                 )
             }
+        }
+
+        if (arrivedFrom != null && playback.paused && !pauseInfoVisible && !scrubbing && !tracksOpen) {
+            Text(
+                text = localizedStringResource(StringsR.string.handoff_arrived, arrivedFrom),
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .background(Color.Black.copy(alpha = 0.7f), AppShapes.Dialog)
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+            )
+        }
+
+        if (handoffOpen) {
+            HandoffPanel(
+                viewModel = handoff,
+                snapshot = viewModel::snapshotForHandoff,
+                onClose = { handoffOpen = false },
+                onDone = onBack,
+            )
         }
 
         if (tracksOpen && state == PlayerUiState.Playing) {
@@ -519,6 +677,20 @@ fun PlayerScreen(
                     onAudioSelected = viewModel::rememberAudioLanguage,
                     onSubtitleSelected = viewModel::rememberSubtitleLanguage,
                     onSubtitlesOff = viewModel::rememberSubtitlesOff,
+                    onHandoff = {
+                        tracksOpen = false
+                        player?.pause()
+                        handoffOpen = true
+                    },
+                    audioDelayMs = audioDelayMs,
+                    onShiftAudioDelay = viewModel::shiftAudioDelay,
+                    chapters = chapters,
+                    onChapter = { chapter ->
+                        it.seekTo(chapter.startMs)
+                        tracksOpen = false
+                        showControls()
+                    },
+                    hdr = hdrVideo,
                 )
             }
         }
@@ -537,11 +709,29 @@ fun PlayerScreen(
                 }
             }
         }
+        if (state == PlayerUiState.Playing && !tracksOpen && !syncOpen) {
+            RatingCard(ratingPrompt, Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = pillBottom))
+        }
 
         when (val s = state) {
             is PlayerUiState.Resolving -> StatusOverlay(title = title, message = s.message, loading = true)
             is PlayerUiState.Error -> StatusOverlay(title = title, message = s.message, loading = false)
             PlayerUiState.Playing -> Unit
+        }
+        // Con pantalla táctil no hay botón Atrás en el mando: uno arriba a la izquierda para salir del vídeo.
+        val touch = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Touch
+        if (touch && (controlsVisible || state !is PlayerUiState.Playing)) {
+            Text(
+                "←",
+                color = Color.White,
+                fontSize = 34.sp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(16.dp)
+                    .background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape)
+                    .pointerInput(Unit) { detectTapGestures(onTap = { onBack() }) }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
     }
 }
@@ -569,6 +759,25 @@ private fun PlayerPill(text: String, icon: ImageVector, fill: Float?, modifier: 
     }
 }
 
+/**
+ * A dónde lleva mover [from] en [step]. Hacia delante se queda unos segundos antes del final: llegar al final exacto
+ * daba el capítulo por visto y saltaba al siguiente (o cerraba el vídeo) sin querer.
+ */
+internal fun seekTarget(from: Long, step: Long, durationMs: Long): Long {
+    if (durationMs <= 0) return (from + step).coerceAtLeast(0L)
+    val last = maxOf(from.coerceAtMost(durationMs), durationMs - SEEK_END_MARGIN_MS)
+    return (from + step).coerceIn(0L, last.coerceAtLeast(0L))
+}
+
+private const val SEEK_END_MARGIN_MS = 5_000L
+private const val SEEK_COMMIT_MS = 300L
+private val NO_REPEAT_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.MediaPlayPause, Key.Spacebar)
+private const val SEEK_SETTLE_MS = 450L
+private const val KEEP_AWAKE_PAUSED_MS = 5 * 60_000L
+private const val PAUSE_INFO_DELAY_MS = 600L
+private const val PAUSE_INFO_PRELOAD_MS = 9_000L
+private const val CREDIT_SCENE_VISIBLE_MS = 15_000L
+
 private fun seekStepMs(repeatCount: Int): Long = when {
     repeatCount > 20 -> 60_000L
     repeatCount > 5 -> 30_000L
@@ -578,10 +787,15 @@ private fun seekStepMs(repeatCount: Int): Long = when {
 @Stable
 private class PlaybackState {
     var isPlaying by mutableStateOf(false)
+
+    /** Parado a propósito, no porque esté cargando. */
+    var paused by mutableStateOf(false)
     var positionMs by mutableLongStateOf(0L)
     var durationMs by mutableLongStateOf(0L)
     var bufferedMs by mutableLongStateOf(0L)
 }
+
+private fun Player.isPaused() = !playWhenReady && playbackState == Player.STATE_READY
 
 @Composable
 private fun rememberPlaybackState(player: ExoPlayer?): PlaybackState {
@@ -592,9 +806,13 @@ private fun rememberPlaybackState(player: ExoPlayer?): PlaybackState {
                 state.isPlaying = isPlaying
             }
 
+            override fun onEvents(player: Player, events: Player.Events) {
+                state.paused = player.isPaused()
+            }
         }
         player?.addListener(listener)
         state.isPlaying = player?.isPlaying == true
+        state.paused = player?.isPaused() == true
         onDispose { player?.removeListener(listener) }
     }
     LaunchedEffect(player) {
@@ -616,18 +834,29 @@ private fun ControlsOverlay(
     videoInfo: PlaybackVideoInfo?,
     playback: PlaybackState,
     scrubMs: Long?,
-    thumbs: SeekThumbnails?,
+    pendingMs: Long?,
+    storyboard: Storyboard?,
     thumbnailsEnabled: Boolean,
+    chapters: List<com.shieldstream.tv.media.mkv.MediaChapter>,
+    speed: Float,
+    /** En pausa: qué se está viendo y el reparto, encima de la barra y en lugar del título de arriba. */
+    pauseInfo: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? = null,
 ) {
-    val shownMs = scrubMs ?: playback.positionMs
+    val texts = rememberTexts()
+    val shownMs = scrubMs ?: pendingMs ?: playback.positionMs
     Box(Modifier.fillMaxSize()) {
+        // La última se queda mientras se apaga: si no, los datos desaparecían de golpe.
+        var lastPauseInfo by remember { mutableStateOf(pauseInfo) }
+        if (pauseInfo != null) lastPauseInfo = pauseInfo
+        val pauseAlpha by animateFloatAsState(if (pauseInfo != null) 1f else 0f, tween(if (pauseInfo != null) 260 else 120), label = "pauseInfo")
+        if (pauseAlpha > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = pauseAlpha }.background(PauseShade))
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(150.dp)
                 .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent))),
         )
-        Column(
+        if (pauseInfo == null) Column(
             Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 28.dp, end = 48.dp),
         ) {
             Text(
@@ -650,11 +879,14 @@ private fun ControlsOverlay(
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f))))
                 .padding(start = 48.dp, end = 48.dp, top = 60.dp, bottom = 32.dp),
         ) {
+            if (pauseAlpha > 0f && scrubMs == null) {
+                Column(Modifier.graphicsLayer { alpha = pauseAlpha }) { lastPauseInfo?.invoke(this) }
+            }
             if (scrubMs != null) {
-                SeekThumbnailStrip(thumbs = thumbs, targetMs = scrubMs, durationMs = playback.durationMs)
+                SeekThumbnailStrip(storyboard = storyboard, targetMs = scrubMs, durationMs = playback.durationMs)
                 Spacer(Modifier.height(18.dp))
             }
-            SeekBar(playback, shownMs)
+            SeekBar(playback, shownMs, chapters)
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -669,6 +901,16 @@ private fun ControlsOverlay(
                     color = Color.White,
                     style = MaterialTheme.typography.titleMedium,
                 )
+                chapterTitle(chapters, chapterIndexAt(chapters, shownMs), texts).takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        text = "  ·  $it",
+                        color = Color.White.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 220.dp),
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = when {
@@ -685,10 +927,23 @@ private fun ControlsOverlay(
                     color = Color.White,
                     style = MaterialTheme.typography.titleMedium,
                 )
+                com.shieldstream.tv.ui.component.rememberEndsAt(((playback.durationMs - shownMs) / speed).toLong())?.let {
+                    Text(
+                        text = "  ·  " + localizedStringResource(StringsR.string.details_ends_at, it),
+                        color = Color.White.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
     }
 }
+
+private val PauseShade = Brush.horizontalGradient(
+    0f to Color.Black.copy(alpha = 0.78f),
+    0.6f to Color.Black.copy(alpha = 0.5f),
+    1f to Color.Black.copy(alpha = 0.3f),
+)
 
 /**
  * Fraction of [durationMs] covered by [ms], or null while the duration is unknown (0 or less).
@@ -698,7 +953,7 @@ internal fun seekFraction(ms: Long, durationMs: Long): Float? =
     if (durationMs > 0) (ms.toFloat() / durationMs).coerceIn(0f, 1f) else null
 
 @Composable
-private fun SeekBar(playback: PlaybackState, positionMs: Long) {
+private fun SeekBar(playback: PlaybackState, positionMs: Long, chapters: List<com.shieldstream.tv.media.mkv.MediaChapter>) {
     val played = seekFraction(positionMs, playback.durationMs)
     val buffered = seekFraction(playback.bufferedMs, playback.durationMs)
     BoxWithConstraints(Modifier.fillMaxWidth().height(14.dp), contentAlignment = Alignment.CenterStart) {
@@ -706,6 +961,12 @@ private fun SeekBar(playback: PlaybackState, positionMs: Long) {
         if (played != null && buffered != null) {
             Box(Modifier.fillMaxWidth(buffered).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.45f)))
             Box(Modifier.fillMaxWidth(played).height(4.dp).clip(RoundedCornerShape(2.dp)).background(AppColors.Accent))
+            // Un corte fino en la barra donde empieza cada capítulo.
+            chapters.drop(1).forEach { chapter ->
+                seekFraction(chapter.startMs, playback.durationMs)?.let { at ->
+                    Box(Modifier.offset(x = maxWidth * at - 1.dp).width(2.dp).height(4.dp).background(Color.Black.copy(alpha = 0.75f)))
+                }
+            }
             Box(
                 Modifier
                     .offset(x = maxWidth * played - 7.dp)
@@ -757,3 +1018,63 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+private fun PlaybackVideoInfo?.isHdr(): Boolean = this != null && hdrType != com.shieldstream.tv.model.HdrType.SDR
+
+/** Ajuste fino de los subtítulos con ◀ ▶ (antes 100 ms); ▼ ▲ siguen moviendo 1 s. */
+private const val SUBTITLE_FINE_STEP_MS = 50L
+
+/** Tarjeta discreta para puntuar en Trakt al terminar: no pausa ni tapa la imagen. */
+@Composable
+private fun RatingCard(state: RatingPromptState, modifier: Modifier = Modifier) {
+    val shape = AppShapes.Card
+    val visible = state !is RatingPromptState.Hidden
+    if (!visible) return
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .widthIn(max = 460.dp)
+            .clip(shape)
+            .background(Color.Black.copy(alpha = 0.72f))
+            .border(1.dp, Color.White.copy(alpha = 0.35f), shape)
+            .padding(horizontal = 22.dp, vertical = 16.dp),
+    ) {
+        when (state) {
+            is RatingPromptState.Showing -> {
+                Text(
+                    text = localizedStringResource(StringsR.string.player_rate_title, state.title),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    for (star in 1..10) {
+                        Icon(
+                            imageVector = AppIcons.Star,
+                            contentDescription = null,
+                            tint = if (star <= state.value) AppColors.Accent else Color.White.copy(alpha = 0.22f),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = when {
+                        state.saving -> localizedStringResource(StringsR.string.player_rate_saving)
+                        state.failed -> localizedStringResource(StringsR.string.player_rate_failed)
+                        else -> localizedStringResource(StringsR.string.player_rate_hint, state.value)
+                    },
+                    color = if (state.failed) AppColors.Error else Color.White.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            is RatingPromptState.Saved -> Text(
+                text = localizedStringResource(StringsR.string.player_rate_saved, state.value),
+                color = Color.White,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            )
+            RatingPromptState.Hidden -> Unit
+        }
+    }
+}

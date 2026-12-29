@@ -13,8 +13,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -49,6 +51,7 @@ object ExternalSubs {
         listOf<suspend () -> List<ExternalSubtitle>>(
             { openSubtitles(target, language, client) },
             { podnapisi(target, language, client) },
+            { openSubtitlesCom(target, language, client) },
         ).map { provider ->
             async { withTimeoutOrNull(10_000) { runCatching { provider() }.getOrDefault(emptyList()) }.orEmpty() }
         }.awaitAll().flatten()
@@ -60,7 +63,8 @@ object ExternalSubs {
 
     /** Descarga, descomprime y guarda en UTF-8 en la carpeta temporal. */
     suspend fun download(sub: ExternalSubtitle, target: Target, client: OkHttpClient = DesktopHttp.client): File = withContext(Dispatchers.IO) {
-        val raw = client.newCall(Request.Builder().url(sub.downloadUrl).header("User-Agent", USER_AGENT).build()).execute().use { r ->
+        val link = if (sub.downloadUrl.startsWith(OSCOM_SCHEME)) openSubtitlesComLink(sub, client) else sub.downloadUrl
+        val raw = client.newCall(Request.Builder().url(link).header("User-Agent", USER_AGENT).build()).execute().use { r ->
             check(r.isSuccessful) { "Descarga fallida (HTTP ${r.code})" }
             r.body!!.byteStream().use { it.readBounded(MAX_DOWNLOAD) }
         }
@@ -141,6 +145,73 @@ object ExternalSubs {
                     downloadUrl = "$PODNAPISI/subtitles/${p.publish_id}/download",
                 )
             }
+    }
+
+    // OpenSubtitles.com con la clave gratuita de cada uno (Ajustes → Cuenta): muchos más que sin ella.
+    private const val OSCOM = "https://api.opensubtitles.com/api/v1"
+    private const val OSCOM_SCHEME = "opensubtitles-com:"
+
+    @Serializable
+    private data class OsComResponse(val data: List<OsComItem> = emptyList())
+
+    @Serializable
+    private data class OsComItem(val attributes: OsComAttributes = OsComAttributes())
+
+    @Serializable
+    private data class OsComAttributes(val language: String = "", val release: String = "", val hearing_impaired: Boolean = false, val files: List<OsComFile> = emptyList())
+
+    @Serializable
+    private data class OsComFile(val file_id: Long = 0, val file_name: String = "")
+
+    @Serializable
+    private data class OsComDownload(val link: String = "", val message: String? = null)
+
+    private fun Request.Builder.osCom(key: String) = header("Api-Key", key).header("User-Agent", "Bambi v1.0").header("Accept", "application/json")
+
+    private suspend fun openSubtitlesCom(target: Target, language: String, client: OkHttpClient): List<ExternalSubtitle> {
+        val key = PlayerPrefs.config.openSubtitlesKey.trim().ifBlank { return emptyList() }
+        val item = target.item
+        val ep = target.episode
+        val imdb = item.imdbId?.removePrefix("tt")?.trimStart('0')
+        val url = "$OSCOM/subtitles".toHttpUrl().newBuilder().addQueryParameter("languages", language).apply {
+            if (item.type == MediaType.TV && ep != null) {
+                if (imdb != null) addQueryParameter("parent_imdb_id", imdb) else addQueryParameter("query", item.title)
+                addQueryParameter("season_number", ep.season.toString())
+                addQueryParameter("episode_number", ep.number.toString())
+            } else if (imdb != null) {
+                addQueryParameter("imdb_id", imdb)
+            } else {
+                addQueryParameter("query", item.title)
+                item.year?.let { addQueryParameter("year", it.toString()) }
+            }
+        }.build()
+        return json.decodeFromString(OsComResponse.serializer(), get(client, Request.Builder().url(url).osCom(key).build())).data
+            .filter { it.attributes.language.substringBefore('-').equals(language, ignoreCase = true) }
+            .mapNotNull { found ->
+                val file = found.attributes.files.firstOrNull() ?: return@mapNotNull null
+                val latino = found.attributes.language.lowercase() in setOf("es-mx", "ea")
+                val release = found.attributes.release.ifBlank { file.file_name }
+                ExternalSubtitle(
+                    provider = "OpenSubtitles.com",
+                    id = file.file_id.toString(),
+                    release = if (latino) "(Latino) $release" else release,
+                    language = language,
+                    hearingImpaired = found.attributes.hearing_impaired,
+                    downloadUrl = "$OSCOM_SCHEME${file.file_id}",
+                )
+            }
+    }
+
+    private fun openSubtitlesComLink(sub: ExternalSubtitle, client: OkHttpClient): String {
+        val body = """{"file_id":${sub.downloadUrl.removePrefix(OSCOM_SCHEME)}}""".toRequestBody("application/json".toMediaType())
+        val request = Request.Builder().url("$OSCOM/download").osCom(PlayerPrefs.config.openSubtitlesKey.trim()).post(body).build()
+        val answer = client.newCall(request).execute().use { r ->
+            val text = r.body?.string().orEmpty()
+            // 406: se ha acabado el cupo diario de descargas de la clave.
+            runCatching { json.decodeFromString(OsComDownload.serializer(), text) }.getOrNull() ?: OsComDownload(message = "HTTP ${r.code}")
+        }
+        check(answer.link.isNotBlank()) { answer.message ?: "OpenSubtitles.com: sin enlace de descarga" }
+        return answer.link
     }
 
     private suspend fun get(client: OkHttpClient, request: Request): String = withContext(Dispatchers.IO) {

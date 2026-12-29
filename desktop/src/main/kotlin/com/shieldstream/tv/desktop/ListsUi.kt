@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -144,17 +145,31 @@ private fun darkFieldColors() = OutlinedTextFieldDefaults.colors(
  * «Listas» en la ficha: Mi lista y las listas propias del perfil, con su marca si el título ya está, y «Nueva lista…».
  */
 @Composable
-fun ListsButton(library: LibraryStore, item: CatalogItem) {
+fun ListsButton(library: LibraryStore, item: CatalogItem, trakt: TraktManager? = null) {
+    // Las listas personales de Trakt del perfil: se añade y se quita también allí.
+    val personalFlow = remember(trakt) { runCatching { trakt?.personalLists() }.getOrNull() }
+    val personal = personalFlow?.let { it.collectAsState().value }.orEmpty()
+    val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     val own = library.lists.filterNot { it.isTrakt }
     val inSome = own.count { it.contains(item) }
     Box {
-        PillButton(if (inSome > 0) "En $inSome ${if (inSome == 1) "lista" else "listas"}" else "Listas", AppIcons.List) { open = true }
+        val label = if (inSome > 0) "En $inSome ${if (inSome == 1) "lista" else "listas"}" else "Listas"
+        // En la ficha nueva es una opción más de la lista; en la clásica, un botón.
+        if (BambiColors.Classic) PillButton(label, AppIcons.List) { open = true } else OptionLine(DetailAction(label, AppIcons.List) { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.background(BambiColors.Surface).width(300.dp)) {
             val inMy = library.inMyList(item)
             MenuOption("Mi lista", if (inMy) AppIcons.Check else AppIcons.Add) { library.toggleMyList(item) }
             own.forEach { list ->
                 MenuOption(list.name, if (list.contains(item)) AppIcons.Check else AppIcons.Add) { library.toggleInList(list.id, item) }
+            }
+            if (personal.isNotEmpty()) {
+                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+                Text("Tus listas de Trakt", color = BambiColors.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 14.dp, top = 8.dp))
+                personal.forEach { list ->
+                    val on = list.entries.any { it.id == item.id && it.type == item.type }
+                    MenuOption(list.name, if (on) AppIcons.Check else AppIcons.Add) { scope.launch { runCatching { trakt?.setListed(list.id, item, !on) } } }
+                }
             }
             HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
             MenuOption("Nueva lista…", AppIcons.Edit) {
@@ -256,10 +271,10 @@ fun MyListScreen(library: LibraryStore, onOpen: (CatalogItem) -> Unit, trakt: Tr
             )
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(158.dp),
+                columns = GridCells.Adaptive(TitleCardWidth),
                 contentPadding = PaddingValues(bottom = 48.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(22.dp),
+                horizontalArrangement = Arrangement.spacedBy(TitleCardGap),
+                verticalArrangement = Arrangement.spacedBy(if (BambiColors.Classic) 22.dp else 14.dp),
             ) {
                 items(shown, key = { it.type + it.id }) { saved ->
                     val item = saved.toItem()
@@ -270,7 +285,7 @@ fun MyListScreen(library: LibraryStore, onOpen: (CatalogItem) -> Unit, trakt: Tr
                             !list.isTrakt -> listOf(androidx.compose.foundation.ContextMenuItem("Quitar de «${list.name}»") { library.toggleInList(list.id, item) })
                             else -> emptyList()
                         }
-                    }) { PosterCard(item, onClick = { onOpen(item) }) }
+                    }) { TitleCard(item, onClick = { onOpen(item) }) }
                 }
             }
         }

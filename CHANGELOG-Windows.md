@@ -1,7 +1,47 @@
 # Changelog — Bambi para Windows
 
-## [Sin publicar]
+## [1.0.13] — 2026-12-29
 
+Al día con la tele: todo lo que ha ganado Bambi desde la 1.0.9.
+
+### Diseño
+- El Inicio nuevo: portada grande con la edad, la duración, la nota y la sinopsis, filas con carátulas horizontales y
+  su logo, perfil a la izquierda y menú centrado. Las fichas, con la imagen a la derecha y las opciones en lista.
+- Cuatro temas (Ajustes → Apariencia): Bambi, OLED, Cristal y Clásico, que es el diseño de siempre: carátulas
+  verticales, botones en fila y Fuentes en el panel de la derecha.
+- Fuentes a pantalla completa: los buscadores a la izquierda y cada fuente en una línea, con lo importante a la vista.
+- Salvapantallas con fondos y la hora (8 minutos; se cambia o se quita).
+
+### Funciones nuevas
+- ¿Qué vemos?: qué apetece, cuánto rato y quién está, y Bambi propone cinco.
+- Tu año en Bambi: tus horas, tu serie, tu película, tus géneros y un resumen para guardar como imagen.
+- Descargas para ver sin conexión: película, capítulo o temporada entera; siguen donde estaban si se corta la red.
+- Pasar a otra tele: en el reproductor, tecla O. Sigue en la tele (o en otro PC) en el mismo segundo y con la misma
+  fuente, o se queda esperando. Y al revés, de la tele al PC. Todo por la red de casa y cifrado.
+- Filas nuevas: Nuevos episodios, Porque viste…, Más vistas este mes (Trakt) y Más como esto en las fichas.
+- Filas sin fin (Ajustes → Inicio), categoría Por años y las búsquedas recientes.
+- Notas de IMDb, Rotten Tomatoes, Metacritic y Letterboxd (con una clave gratuita de MDBList), hora a la que termina
+  y aviso de escena en los créditos.
+- Ocultar spoilers, edad máxima en los perfiles infantiles y la misma fuente en toda la serie.
+- Debrid de reserva, solo mis addons y buscadores que se apagan uno a uno.
+- Listas personales de Trakt desde la ficha y preguntar la nota al terminar (apagado de serie).
+- Copia de seguridad en un archivo (sin las claves) y limpiar la caché.
+- Abrir en otro reproductor: VLC, MPC-HC, PotPlayer o el que quieras.
+
+### Reproductor
+- Miniaturas al pasar por la barra de tiempo, marcas y nombre de los capítulos, y «Termina a las».
+- Opciones del vídeo (botón nuevo o tecla O): velocidad, retardo del audio, ecualizador, formato de imagen,
+  temporizador, capítulos y pasar a otra tele.
+- Al pausar, el logo y la sinopsis de lo que estás viendo.
+- Subtítulos sobre las franjas negras, y muchos más resultados con una clave gratuita de OpenSubtitles.com.
+- Al reanudar, retrocede 5 segundos (se cambia en Ajustes).
+
+### Arreglado
+- Si el servicio debrid mandaba un aviso de medio minuto en vez de la película y se estaba reanudando, la película
+  quedaba como vista. Ahora se prueba otra fuente.
+- Con la clave de debrid caducada, Peerflix enseñaba su vídeo de aviso: ahora se dice qué pasa.
+
+### Trakt
 - Trakt con una sola conexión (#26): Bambi para Windows usa la misma aplicación de Trakt que la tele, así que
   conectar el PC ya no ocupa otra de las conexiones que permite Trakt ni pide crear una aplicación propia. Quien
   quiera seguir con la suya puede poner su Client ID y su Client Secret en Ajustes → Trakt.

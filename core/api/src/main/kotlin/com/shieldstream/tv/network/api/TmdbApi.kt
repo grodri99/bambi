@@ -115,7 +115,14 @@ interface TmdbApi {
     suspend fun search(
         @Query("api_key") key: String,
         @Query("query") query: String,
+        @Query("page") page: Int = 1,
     ): TmdbSearchResponse
+
+    @GET("3/movie/{id}/release_dates")
+    suspend fun movieReleaseDates(
+        @Path("id") id: Int,
+        @Query("api_key") key: String,
+    ): com.shieldstream.tv.network.dto.TmdbReleaseDatesDto
 
     @GET("3/movie/{id}")
     suspend fun movieDetails(
@@ -142,6 +149,14 @@ interface TmdbApi {
         @Query("api_key") key: String,
     ): TmdbSeasonDto
 
+    @GET("3/tv/{id}/season/{season}/episode/{episode}")
+    suspend fun tvEpisode(
+        @Path("id") id: Int,
+        @Path("season") season: Int,
+        @Path("episode") episode: Int,
+        @Query("api_key") key: String,
+    ): com.shieldstream.tv.network.dto.TmdbEpisodeDto
+
     @GET("3/collection/{id}")
     suspend fun collection(
         @Path("id") id: Int,
@@ -155,12 +170,14 @@ interface TmdbApi {
         @Query("append_to_response") append: String = "combined_credits",
     ): TmdbPersonDto
 
-    /** Estrenos por país y tipo (1 premiere, 2 limitado, 3 cines, 4 digital, 5 físico, 6 TV). */
-    @GET("3/movie/{id}/release_dates")
-    suspend fun movieReleaseDates(
+    /** «Más como esto»: [kind] es `movie` o `tv`; [list], `recommendations` o `similar`. */
+    @GET("3/{kind}/{id}/{list}")
+    suspend fun related(
+        @Path("kind") kind: String,
         @Path("id") id: Int,
+        @Path("list") list: String,
         @Query("api_key") key: String,
-    ): com.shieldstream.tv.network.dto.TmdbReleaseDatesDto
+    ): TmdbSearchResponse
 
     @GET("3/movie/{id}/external_ids")
     suspend fun movieExternalIds(

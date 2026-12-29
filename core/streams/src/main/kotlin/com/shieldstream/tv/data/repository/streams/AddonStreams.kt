@@ -15,6 +15,11 @@ import com.shieldstream.tv.network.api.TorrentioApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 
 /**
  * Addons de Stremio: los que añade el usuario (Ajustes → Addons) y Comet, que se configura solo con el debrid activo.
@@ -27,17 +32,60 @@ class AddonStreams(
     private val titles: ReleaseTitles,
     private val texts: StreamTexts,
 ) {
-    /** Todos los addons del usuario a la vez; si uno falla, el resto sigue. */
-    suspend fun userAddons(item: CatalogItem, type: String, streamId: String): List<StreamSource> = coroutineScope {
+    /**
+     * Todos los addons del usuario a la vez; si uno falla, el resto sigue. [onPartial] recibe lo que hay cada vez que
+     * responde uno: así las fuentes de un addon rápido no esperan a las del más lento.
+     */
+    suspend fun userAddons(
+        item: CatalogItem,
+        type: String,
+        streamId: String,
+        onPartial: suspend (List<StreamSource>) -> Unit = {},
+    ): List<StreamSource> {
+        val results = loadUserAddons(item, type, streamId, onPartial)
+        val sources = results.flatMap { it.getOrDefault(emptyList()) }
+        // Sin nada que enseñar se dice por qué (clave caducada, addon caído…) en vez de «no hay fuentes».
+        if (sources.isEmpty()) results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
+        return sources
+    }
+
+    private suspend fun loadUserAddons(
+        item: CatalogItem,
+        type: String,
+        streamId: String,
+        onPartial: suspend (List<StreamSource>) -> Unit,
+    ): List<Result<List<StreamSource>>> = coroutineScope {
         val bases = aioStreamBases(store.secret(ApiService.AIOSTREAMS).orEmpty())
-        bases.map { base ->
-            val label = addonLabel(base, bases.size)
+        val arrived = arrayOfNulls<List<StreamSource>>(bases.size)
+        val lock = Mutex()
+        bases.mapIndexed { index, base ->
             async {
-                runCatching { streams(base, item, type, streamId, label = label) }
+                // Cada addon en su propia sección de Fuentes, con el nombre de su manifiesto (AIOStreams, PeLis...).
+                val info = withTimeoutOrNull(MANIFEST_TIMEOUT_MS) { manifest(base) }
+                val label = info?.name ?: addonLabel(base, bases.size)
+                // Cada addon con el id que entiende: IMDb casi siempre; TMDB si solo acepta ese (como Nebula).
+                val id = addonStreamId(info, type, streamId, item.id.takeIf { it.all(Char::isDigit) })
+                if (id == null) {
+                    StreamLog.i("Catalog", "Addon $label: no da fuentes de $type")
+                    return@async Result.success(emptyList())
+                }
+                // Cada uno con su propio límite: antes un addon colgado dejaba sin fuentes a todos los demás.
+                runCatching {
+                    withTimeoutOrNull(ADDON_TIMEOUT_MS) { streams(base, item, type, id, label = label).map { it.copy(provider = label) } }
+                        ?: throw IOException("$label: sin respuesta")
+                }
+                    .onSuccess { list ->
+                        StreamLog.i("Catalog", "Addon $label: ${list.size} fuentes (id ${id.substringBefore(':')})")
+                        if (list.isNotEmpty() && bases.size > 1) {
+                            lock.withLock {
+                                arrived[index] = list
+                                onPartial(arrived.filterNotNull().flatten())
+                            }
+                        }
+                    }
                     .onFailure { StreamLog.w("Catalog", "Addon $label falló (${it.javaClass.simpleName})") }
-                    .getOrDefault(emptyList())
             }
-        }.awaitAll().flatten()
+        }.awaitAll()
     }
 
     suspend fun comet(item: CatalogItem, type: String, streamId: String): List<StreamSource> {
@@ -74,13 +122,29 @@ class AddonStreams(
         return streams.mapNotNull { s ->
             val link = s.url?.takeIf { it.startsWith("http") } ?: return@mapNotNull s.toStreamSource(item)
             val hash = s.infoHash ?: "aio%08x".format(link.hashCode())
-            s.copy(infoHash = hash).toStreamSource(item)?.copy(
+            val source = s.copy(infoHash = hash).toStreamSource(item) ?: return@mapNotNull null
+            source.copy(
+                // Cada enlace es una fuente: addons como PeLis dan varios enlaces del mismo torrent (mismo hash, sin
+                // fileIdx) y, con el id del torrent, la búsqueda los juntaba en uno solo (#31).
+                id = if (s.infoHash != null) "${source.id}:%08x".format(link.hashCode()) else source.id,
                 resolveUrl = link,
                 debrid = label,
                 isCached = s.name.contains("⚡") || s.name.contains("+]"),
             )
         }
     }
+
+    /** Manifiesto del addon (nombre, tipos e ids que acepta); se pide una vez por addon y se recuerda. */
+    private suspend fun manifest(base: String): AddonManifestInfo? {
+        manifests[base]?.let { return it }
+        val info = runCatching {
+            parseAddonManifest(torrentio.raw("$base/manifest.json").use { it.string() })
+        }.getOrNull() ?: return null
+        manifests[base] = info
+        return info
+    }
+
+    private val manifests = java.util.concurrent.ConcurrentHashMap<String, AddonManifestInfo>()
 
     private fun addonLabel(base: String, count: Int): String =
         if (count <= 1) texts.stremioAddon()
@@ -98,5 +162,11 @@ class AddonStreams(
             padded += " "
         }
         return java.util.Base64.getUrlEncoder().encodeToString(json.toByteArray())
+    }
+
+    private companion object {
+        /** Entre los dos, menos que el límite de la búsqueda entera ([StreamSearch]). */
+        const val MANIFEST_TIMEOUT_MS = 6_000L
+        const val ADDON_TIMEOUT_MS = 17_000L
     }
 }

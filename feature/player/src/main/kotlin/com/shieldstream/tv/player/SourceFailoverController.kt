@@ -132,16 +132,19 @@ internal class SourceFailoverController(
         )
     }
 
-    fun checkErrorSlate(duration: Long): SourceFailoverAction.SwitchSource? {
+    fun checkErrorSlate(duration: Long): SourceFailoverAction? {
         if (slateChecked) return null
         if (duration == C.TIME_UNSET || duration <= 0) return null
         slateChecked = true
         val source = queue.getOrNull(queueIndex) ?: return null
         if (source.resolveUrl == null || duration >= SLATE_MAX_MS || source.sizeBytes < SLATE_MIN_BYTES) return null
-        if (queueIndex + 1 >= queue.size) return null
+        val hasNext = queueIndex + 1 < queue.size
+        // Sin otra a la que pasar solo se descarta si es imposible que sea lo que dice (un corto de verdad se puede ver).
+        if (!hasNext && source.sizeBytes / duration < IMPOSSIBLE_BYTES_PER_MS) return null
         Log.i("PlayerVM", "Vídeo de error del addon (${duration / 1000} s, dice ${source.sizeBytes / 1_000_000} MB): ${source.title.take(80)}")
         lastQueueError = texts.get(StringsR.string.player_the_addon_couldn_t_find_this_source)
         allNotCached = false
+        if (!hasNext) return SourceFailoverAction.FatalError(lastQueueError)
         return SourceFailoverAction.SwitchSource(
             queueIndex + 1,
             texts.get(StringsR.string.player_that_source_doesn_t_have_the_episode),
@@ -164,5 +167,8 @@ internal class SourceFailoverController(
         const val MAX_SPANISH_SKIPS = 3
         const val SLATE_MAX_MS = 4 * 60_000L
         const val SLATE_MIN_BYTES = 150_000_000L
+
+        /** 400 Mb/s: ningún vídeo pesa tanto. */
+        const val IMPOSSIBLE_BYTES_PER_MS = 50_000L
     }
 }

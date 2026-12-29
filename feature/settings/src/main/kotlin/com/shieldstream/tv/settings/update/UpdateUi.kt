@@ -1,5 +1,7 @@
 package com.shieldstream.tv.settings.update
 
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import androidx.compose.foundation.background
@@ -18,14 +20,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -39,13 +37,13 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shieldstream.tv.domain.AppUpdate
 import com.shieldstream.tv.domain.UpdateState
+import com.shieldstream.tv.settings.OpenSetting
 import com.shieldstream.tv.ui.component.TvButton
-import com.shieldstream.tv.ui.component.tvClickable
 import kotlinx.coroutines.delay
 
-private val Panel = Color(0xFF1A1C27)
+private val Panel: Color get() = AppColors.Surface
 private val Muted = Color.White.copy(alpha = 0.6f)
-private val Red = Color(0xFFE50914)
+private val Red: Color get() = com.shieldstream.tv.ui.theme.AppColors.Accent
 
 @Composable
 fun UpdatePrompt(
@@ -66,8 +64,8 @@ fun UpdatePrompt(
         Column(
             Modifier
                 .width(620.dp)
-                .background(Panel, RoundedCornerShape(18.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                .background(Panel, AppShapes.Card)
+                .border(1.dp, AppColors.Outline, AppShapes.Card)
                 .padding(32.dp),
         ) {
             when (val s = visible.state) {
@@ -175,11 +173,10 @@ private fun ProgressBar(progress: Float) {
 }
 
 @Composable
-fun UpdateCard(viewModel: UpdateViewModel = hiltViewModel()) {
+internal fun UpdateSetting(viewModel: UpdateViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var focused by remember { mutableStateOf(false) }
-    val (title, subtitle) = when (val s = state) {
+    val (title, help) = when (val s = state) {
         UpdateState.Unsupported -> localizedStringResource(StringsR.string.settings_updates) to
             localizedStringResource(StringsR.string.settings_the_testing_app_doesn_t_self_update)
         UpdateState.Idle -> localizedStringResource(StringsR.string.settings_check_for_updates) to
@@ -189,42 +186,26 @@ fun UpdateCard(viewModel: UpdateViewModel = hiltViewModel()) {
             localizedStringResource(StringsR.string.update_latest_version, s.current)
         is UpdateState.Available -> localizedStringResource(StringsR.string.update_new_version, s.update.version) to
             localizedStringResource(StringsR.string.settings_ok_to_download_and_install_it)
-        is UpdateState.Downloading -> localizedStringResource(StringsR.string.update_downloading_version, s.update.version) to "${(s.progress * 100).toInt()} %"
+        is UpdateState.Downloading -> localizedStringResource(StringsR.string.update_downloading_version, s.update.version) to ""
         is UpdateState.NeedsPermission -> localizedStringResource(StringsR.string.settings_install_permission_needed) to
             localizedStringResource(StringsR.string.settings_ok_opens_the_list_turn_bambi_on)
         is UpdateState.Installing -> localizedStringResource(StringsR.string.settings_ready_to_install) to
             localizedStringResource(StringsR.string.settings_press_install_in_android_s_window)
         is UpdateState.Failed -> localizedStringResource(StringsR.string.settings_couldn_t_update) to s.message
     }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(if (focused) Color(0xFF2A2D3D) else Panel, RoundedCornerShape(14.dp))
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) Color.White else Color.White.copy(alpha = 0.08f),
-                shape = RoundedCornerShape(14.dp),
-            )
-            .onFocusChanged { focused = it.isFocused }
-            .tvClickable {
-                when (val s = state) {
-                    is UpdateState.Available -> viewModel.update()
-                    is UpdateState.NeedsPermission -> if (!viewModel.openInstallPermission(context)) viewModel.update()
-                    is UpdateState.Failed -> if (s.update != null) viewModel.update() else viewModel.checkNow()
-                    UpdateState.Idle, is UpdateState.UpToDate -> viewModel.checkNow()
-                    else -> Unit
-                }
+    OpenSetting(
+        title = title,
+        help = help,
+        value = (state as? UpdateState.Downloading)?.let { "${(it.progress * 100).toInt()} %" },
+        chevron = state is UpdateState.Available || state is UpdateState.NeedsPermission,
+        onClick = {
+            when (val s = state) {
+                is UpdateState.Available -> viewModel.update()
+                is UpdateState.NeedsPermission -> if (!viewModel.openInstallPermission(context)) viewModel.update()
+                is UpdateState.Failed -> if (s.update != null) viewModel.update() else viewModel.checkNow()
+                UpdateState.Idle, is UpdateState.UpToDate -> viewModel.checkNow()
+                else -> Unit
             }
-            .padding(horizontal = 24.dp, vertical = 18.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            if (subtitle.isNotEmpty()) Text(subtitle, color = Muted, fontSize = 15.sp)
-        }
-        if (state !is UpdateState.Unsupported) {
-            Spacer(Modifier.width(16.dp))
-            Text("OK ›", color = Muted, fontSize = 16.sp)
-        }
-    }
+        },
+    )
 }

@@ -57,6 +57,7 @@ class Tour(private val dir: File) {
         when (runCatching { File(dir, "tour-solo.txt").readText().trim() }.getOrNull()) {
             "foro" -> { forum(window, navigator, repository, session, profiles, trakt); return }
             "foro2" -> { forum2(window, navigator, repository); return }
+            "nuevo" -> { news(window, navigator, repository, session, profiles); return }
             "foro3", "foro3dx" -> { forum3(window, navigator, repository, session, profiles); return }
         }
         delay(5_000)
@@ -456,6 +457,88 @@ class Tour(private val dir: File) {
      * Segunda tanda del foro: pantalla completa (que ocupe justo el monitor, sin franjas, y que vuelva a la ventana tal
      * cual, también maximizada y saliendo del vídeo) y que abrir una ficha no congele la interfaz.
      */
+    /** Lo de la 1.0.13, en algo más de un minuto. El vídeo se ve (sin sonido) con un perfil de usar y tirar: ni progreso ni Trakt. */
+    private suspend fun news(window: ComposeWindow, navigator: Navigator, repository: DesktopRepository, session: Session, profiles: ProfileStore) {
+        System.setErr(java.io.PrintStream(File(dir, "tour-err.txt"), "UTF-8"))
+        delay(4_000)
+        shot(window, "inicio")
+        val guest = DesktopProfile(name = "Prueba")
+        profiles.save(guest)
+        try {
+            session.profile = guest
+            val movie = repository.search("Interstellar").first { it.type == MediaType.MOVIE }
+            navigator.open(Screen.Details(movie))
+            delay(5_000)
+            shot(window, "ficha")
+            navigator.back()
+            delay(1_000)
+            DetailsTourHook.openSources = true
+            navigator.open(Screen.Details(movie))
+            delay(7_000)
+            DetailsTourHook.openSources = false
+            shot(window, "fuentes")
+            val full = repository.details(movie).item
+            val state = repository.sources(full, null).last()
+            // A dónde lleva cada una, sin la clave (solo el servidor y el final de la dirección).
+            state.sources.take(6).forEach { source ->
+                val end = when (val c = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LinkResolver().resolve(source.url, "debrid") }) {
+                    is LinkCheck.Ready -> java.net.URI(c.url.replace(" ", "%20")).let { "${it.host} …${it.path.takeLast(24)}" }
+                    is LinkCheck.Problem -> c.message
+                }
+                log("${source.section} ${source.quality.label} caché ${source.cached}: $end")
+            }
+            // Con «prueba.mkv» en la carpeta se usa ese vídeo (por si las claves del PC no valen).
+            val local = File(dir, "prueba.mkv").takeIf { it.isFile }
+            when (val pick = if (local != null) Pick.Ready(DesktopSource(local.name, "", com.shieldstream.tv.model.Quality.FHD_1080, true, local.path), emptyList()) else pickPlayable(state.sources, "debrid")) {
+                is Pick.Failed -> log("no se pudo reproducir: ${pick.message}")
+                is Pick.Ready -> {
+                    log("fuente: ${pick.source.quality.label} · ${pick.source.sizeBytes / 1_000_000} MB")
+                    val info = repository.playbackInfo(full, null)
+                    navigator.open(Screen.Player(PlayRequest(pick.source, full, null, full.title, startSec = if (local != null) 20.0 else 900.0, alternatives = pick.rest.take(3), info = info)))
+                    delay(12_000)
+                    val scale = window.graphicsConfiguration.defaultTransform.scaleX
+                    val w = (window.contentPane.width * scale).toInt()
+                    val h = (window.contentPane.height * scale).toInt()
+                    val s = (h / 1080.0).coerceIn(0.55, 2.2)
+                    PlayerControl.mouseMove(w / 2, h / 2)
+                    delay(700)
+                    shot(window, "controles")
+                    for ((name, at, wait) in listOf(Triple("miniatura-1", 0.6, 9_000L), Triple("miniatura-2", 0.35, 2_000L))) {
+                        PlayerControl.mouseMove((w * at).toInt(), (h - 122 * s).toInt())
+                        delay(wait)
+                        PlayerControl.mouseMove((w * at).toInt() + 1, (h - 122 * s).toInt())
+                        delay(300)
+                        shot(window, name)
+                    }
+                    PlayerControl.mouseMove(w / 2, h / 3)
+                    PlayerControl.session?.key("o")
+                    delay(900)
+                    shot(window, "opciones")
+                    PlayerControl.session?.key("o")
+                    PlayerControl.session?.key("SPACE")
+                    delay(3_000)
+                    shot(window, "pausa")
+                    PlayerControl.session?.let { PlayerControl.quit(it) }
+                    delay(3_000)
+                    log("al salir: ${navigator.current::class.simpleName} · mpv en marcha: ${ProcessHandle.allProcesses().filter { it.info().command().orElse("").endsWith("mpv.exe") }.count()}")
+                }
+            }
+            navigator.section(Screen.Home)
+            navigator.open(Screen.WhatToWatch)
+            delay(6_000)
+            shot(window, "que-vemos")
+            SettingsTourHook.tab = SettingsTab.LOOK
+            navigator.section(Screen.Settings)
+            delay(1_500)
+            shot(window, "ajustes")
+        } finally {
+            SettingsTourHook.tab = null
+            profiles.delete(guest.id)
+            File(ConfigStore.defaultFile().parentFile, "library-${guest.id}.json").delete()
+        }
+        log("NUEVO hecho")
+    }
+
     private suspend fun forum2(window: ComposeWindow, navigator: Navigator, repository: DesktopRepository) {
         delay(4_000)
         fun bounds(): String {

@@ -5,15 +5,20 @@ import android.util.Log
 import coil.ImageLoader
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.size.Scale
 import com.shieldstream.tv.domain.CatalogRepository
 import com.shieldstream.tv.domain.ProfileRepository
 import com.shieldstream.tv.domain.SettingsRepository
+import com.shieldstream.tv.model.AppSkin
 import com.shieldstream.tv.model.BackdropUrls
+import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.CatalogRow
 import com.shieldstream.tv.model.FeaturedItem
 import com.shieldstream.tv.model.HomeFilter
 import com.shieldstream.tv.model.Lang
 import com.shieldstream.tv.model.Profile
+import com.shieldstream.tv.ui.component.LandscapeHeight
+import com.shieldstream.tv.ui.component.LandscapeWidth
 import com.shieldstream.tv.ui.component.PosterWidth
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -108,19 +113,21 @@ class HomePreloader @Inject constructor(
     }
 
     // Los perfiles infantiles tienen otro catálogo; el resto comparte el mismo.
-    private fun keyFor(profile: Profile) = "${if (profile.kids) "kids" else "all"}_${Lang.current.name}"
+    private fun keyFor(profile: Profile) = "${if (profile.kids) "kids${profile.kidsMaxAge}" else "all"}_${Lang.current.name}"
 
     private suspend fun preload(key: String) {
         val startedAt = System.currentTimeMillis()
         val limit = settings.homeRowItemLimit.first()
-        val sizes = Sizes(context, settings.lightweightUiEnabled, settings.highResBackdropsEnabled)
+        val sizes = Sizes(context, settings.lightweightUiEnabled, settings.highResBackdropsEnabled, posters = settings.currentSkin == AppSkin.CLASSIC)
         try {
             val (featured, rows) = load(HomeFilter.ALL, limit)
             // Lo que se ve al entrar: los primeros destacados y las primeras filas.
             val essential = firstScreen(featured, rows, sizes)
+            val logos = scope.launch { warmFacts(rows) }
             // Pocas a la vez: esto coincide con la intro y decodificar muchas imágenes grandes en paralelo le quita
             // CPU al dibujo (el gato daría tirones).
             withTimeoutOrNull(ESSENTIAL_TIMEOUT_MS) { fetchAll(essential, memory = true, parallel = INTRO_PARALLEL_DOWNLOADS) }
+            withTimeoutOrNull(LOGOS_TIMEOUT_MS) { logos.join() }
             readyFor.value = key
             if (pendingRefresh) {
                 pendingRefresh = false
@@ -131,7 +138,7 @@ class HomePreloader @Inject constructor(
             // Resto, sin prisa y solo a disco (para no echar de la memoria lo que se va a ver primero), y cuando la
             // intro haya terminado.
             uiBusy.first { !it }
-            fetchAll(rows.flatMap { row -> row.items.mapNotNull { it.posterUrl } }.map { sizes.poster(it) }, memory = false)
+            fetchAll(rows.flatMap { row -> row.items.mapNotNull { sizes.card(it) } }, memory = false)
             for (other in listOf(HomeFilter.TV, HomeFilter.MOVIES)) {
                 val (f, r) = load(other, limit)
                 fetchAll(firstScreen(f, r, sizes), memory = false)
@@ -158,7 +165,15 @@ class HomePreloader @Inject constructor(
             f.logoUrl?.let { add(sizes.logo(it)) }
         }
         rows.take(FIRST_ROWS).forEach { row ->
-            row.items.take(FIRST_POSTERS).forEach { item -> item.posterUrl?.let { add(sizes.poster(it)) } }
+            row.items.take(FIRST_POSTERS).forEach { item -> sizes.card(item)?.let(::add) }
+        }
+    }
+
+    /** Logos y datos de las primeras carátulas: así salen ya con su logo. Quedan guardados de una vez para otra. */
+    private suspend fun warmFacts(rows: List<CatalogRow>) = coroutineScope {
+        val gate = Semaphore(PARALLEL_DOWNLOADS)
+        rows.take(FIRST_ROWS).flatMap { it.items.take(FIRST_POSTERS) }.distinctBy { it.key }.forEach { item ->
+            launch { gate.withPermit { runCatching { catalog.titleFacts(item) } } }
         }
     }
 
@@ -175,16 +190,24 @@ class HomePreloader @Inject constructor(
     }
 
     /** Tamaños en píxeles en los que se pintan las imágenes (así la versión guardada sirve tal cual). */
-    private class Sizes(private val context: Context, private val lightweight: Boolean, private val highRes: Boolean) {
+    private class Sizes(
+        private val context: Context,
+        private val lightweight: Boolean,
+        private val highRes: Boolean,
+        /** Carátulas verticales (tema Clásico). */
+        private val posters: Boolean,
+    ) {
         private val metrics = context.resources.displayMetrics
-        private val posterW = (PosterWidth.value * metrics.density).roundToInt()
-        private val posterH = (posterW * 1.5f).roundToInt()
+        private val cardW = ((if (posters) PosterWidth else LandscapeWidth).value * metrics.density).roundToInt()
+        private val cardH = ((if (posters) PosterWidth * 1.5f else LandscapeHeight).value * metrics.density).roundToInt()
         private val screenW = metrics.widthPixels
         private val screenH = metrics.heightPixels
 
         // Sin bitmaps "hardware": crearlos ocupa el hilo de dibujo (RenderThread) y la intro, que se está viendo
         // mientras tanto, daría tirones. El Inicio los usa igual (se suben a la GPU al pintarse).
-        fun poster(url: String): ImageRequest = ImageRequest.Builder(context).data(url).size(posterW, posterH).allowHardware(false).build()
+        fun card(item: CatalogItem): ImageRequest? = (BackdropUrls.card(item.backdropUrl, lightweight).takeIf { !posters } ?: item.posterUrl)?.let {
+            ImageRequest.Builder(context).data(it).size(cardW, cardH).scale(Scale.FILL).allowHardware(false).build()
+        }
 
         fun backdrop(url: String?): ImageRequest? = BackdropUrls.fullScreen(url, lightweight, highRes)?.let {
             ImageRequest.Builder(context).data(it).size(screenW, screenH).allowHardware(false).build()
@@ -198,8 +221,9 @@ class HomePreloader @Inject constructor(
         const val TAG = "HomePreloader"
         const val ESSENTIAL_TIMEOUT_MS = 6_000L
         const val FIRST_FEATURED = 3
+        const val LOGOS_TIMEOUT_MS = 1_500L
         const val FIRST_ROWS = 4
-        const val FIRST_POSTERS = 9
+        const val FIRST_POSTERS = 7
         const val PARALLEL_DOWNLOADS = 6
         const val INTRO_PARALLEL_DOWNLOADS = 3
     }

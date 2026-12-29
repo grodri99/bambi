@@ -63,6 +63,16 @@ sealed interface DetailsUiState {
         val ratings: TraktRatingsState = TraktRatingsState.Idle,
         /** Resto de películas de la saga (sin la actual), cuando la hay. */
         val collection: com.shieldstream.tv.model.CollectionDetails? = null,
+        /** «Más como esto». */
+        val similar: List<com.shieldstream.tv.model.CatalogItem> = emptyList(),
+        /** IMDb, Rotten Tomatoes… (llegan después de la ficha). */
+        val externalRatings: com.shieldstream.tv.model.ExternalRatings? = null,
+        /** Difuminar la imagen de los capítulos sin ver. */
+        val hideSpoilers: Boolean = false,
+        /** Todavía solo se sabe lo que ya traía la carátula: se enseña al momento y se completa al llegar la ficha. */
+        val preview: Boolean = false,
+        /** "2 h 15 min" o "7 temporadas", mientras es [preview]. */
+        val previewDuration: String? = null,
     ) : DetailsUiState {
         val isSeries: Boolean get() = details.item.type == MediaType.TV
 

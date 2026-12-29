@@ -1,5 +1,6 @@
 package com.shieldstream.tv.home
 
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import androidx.compose.foundation.background
@@ -34,6 +35,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,14 +43,21 @@ import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.ui.component.ActionMenuDialog
 import com.shieldstream.tv.ui.component.ActionMenuItem
 import com.shieldstream.tv.ui.component.AppIcons
+import com.shieldstream.tv.ui.component.GridCard
+import com.shieldstream.tv.ui.component.GridCardGap
+import com.shieldstream.tv.ui.component.GridCardWidth
+import com.shieldstream.tv.ui.component.GridRowGap
 import com.shieldstream.tv.ui.component.LineIcons
-import com.shieldstream.tv.ui.component.PosterCard
 import com.shieldstream.tv.ui.component.tvClickable
 import kotlinx.coroutines.delay
 
 @Composable
 fun MyListScreen(
     onItemClick: (CatalogItem) -> Unit,
+    /** Al volver de una ficha, el foco va a su carátula; al entrar desde el menú se queda en él. */
+    restoreFocus: Boolean = true,
+    /** Va en el primer filtro: a él se baja desde el menú. */
+    entry: FocusRequester = remember { FocusRequester() },
     viewModel: MyListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -57,7 +66,7 @@ fun MyListScreen(
     var cardToRestore by remember { mutableStateOf<String?>(null) }
     var menuItem by remember { mutableStateOf<CatalogItem?>(null) }
     LaunchedEffect(state is MyListUiState.Content) {
-        if (state !is MyListUiState.Content || lastCardKey == null) return@LaunchedEffect
+        if (!restoreFocus || state !is MyListUiState.Content || lastCardKey == null) return@LaunchedEffect
         withFrameNanos { }
         repeat(4) {
             if (runCatching { cardRequester.requestFocus() }.isSuccess) return@LaunchedEffect
@@ -78,7 +87,7 @@ fun MyListScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(start = 48.dp, end = 36.dp, top = 24.dp)) {
+        Column(Modifier.fillMaxSize().padding(start = ContentStart, end = 36.dp, top = 20.dp)) {
         val currentSort = when (val s = state) {
             is MyListUiState.Content -> s.sort
             is MyListUiState.Empty -> s.sort
@@ -106,7 +115,12 @@ fun MyListScreen(
                 MyListFilter.TV to localizedStringResource(StringsR.string.home_tv_shows),
                 MyListFilter.MOVIES to localizedStringResource(StringsR.string.home_movies),
             ).forEach { (f, label) ->
-                FilterChip(label = label, selected = f == current, onClick = { viewModel.setFilter(f) })
+                FilterChip(
+                    label = label,
+                    selected = f == current,
+                    onClick = { viewModel.setFilter(f) },
+                    modifier = if (f == MyListFilter.ALL) Modifier.focusRequester(entry) else Modifier,
+                )
                 Spacer(Modifier.width(8.dp))
             }
             Spacer(Modifier.weight(1f))
@@ -135,10 +149,12 @@ fun MyListScreen(
         when (val s = state) {
             MyListUiState.Loading -> Text(localizedStringResource(StringsR.string.home_loading), color = Color.White.copy(alpha = 0.6f))
             is MyListUiState.Empty -> Text(
-                if (s.filter == MyListFilter.ALL) {
-                    localizedStringResource(StringsR.string.home_your_list_is_empty_add_movies_and)
+                if (s.unreachable) {
+                    localizedStringResource(StringsR.string.data_couldn_t_connect_check_your_connection)
                 } else if (s.hideCompleted) {
                     localizedStringResource(StringsR.string.home_no_unfinished_shows_match_these_filters)
+                } else if (s.filter == MyListFilter.ALL) {
+                    localizedStringResource(StringsR.string.home_your_list_is_empty_add_movies_and)
                 } else {
                     localizedStringResource(StringsR.string.home_nothing_of_this_kind_in_your_list)
                 },
@@ -146,22 +162,52 @@ fun MyListScreen(
                 style = MaterialTheme.typography.titleMedium,
             )
             is MyListUiState.Content -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(140.dp),
+                columns = GridCells.FixedSize(GridCardWidth),
+                // El hueco de los lados es para el marco: la cuadrícula recorta lo que sobresale.
                 contentPadding = PaddingValues(top = 12.dp, bottom = 48.dp, start = 4.dp, end = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                verticalArrangement = Arrangement.spacedBy(22.dp),
-                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(GridCardGap),
+                verticalArrangement = Arrangement.spacedBy(GridRowGap),
+                // Un poco más ancha que el resto, para que quepan seis por fila como en Inicio.
+                modifier = Modifier.fillMaxSize().layout { measurable, constraints ->
+                    val width = constraints.maxWidth + 20.dp.roundToPx()
+                    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                    layout(constraints.maxWidth, placeable.height) { placeable.place(-4.dp.roundToPx(), 0) }
+                },
             ) {
                 items(s.items, key = { it.key }) { item ->
-                    PosterCard(
+                    val pill = newEpisodesPill(s.newEpisodeCounts[item.key] ?: 0)
+                    GridCard(
                         item = item,
+                        facts = viewModel.cardFacts,
                         onClick = { onItemClick(item) },
                         onFocused = { lastCardKey = item.key },
                         onLongClick = { menuItem = item },
-                        newEpisodeCount = s.newEpisodeCounts[item.key] ?: 0,
-                        width = 140.dp,
+                        pill = pill,
+                        pillDot = pill != null,
                         modifier = if (item.key == lastCardKey) Modifier.focusRequester(cardRequester) else Modifier,
                     )
+                }
+                // Listas personales de Trakt: una sección por lista, en su orden de Trakt. Solo lectura (se editan
+                // en Trakt), así que sin menú de mantener OK.
+                s.traktLists.forEach { section ->
+                    item(key = "trakt_header_${section.id}", span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            section.name,
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            modifier = Modifier.padding(top = if (s.items.isEmpty()) 0.dp else 14.dp),
+                        )
+                    }
+                    items(section.items, key = { "trakt_${section.id}_${it.key}" }) { item ->
+                        val cardKey = "trakt_${section.id}_${item.key}"
+                        GridCard(
+                            item = item,
+                            facts = viewModel.cardFacts,
+                            onClick = { onItemClick(item) },
+                            onFocused = { lastCardKey = cardKey },
+                            modifier = if (cardKey == lastCardKey) Modifier.focusRequester(cardRequester) else Modifier,
+                        )
+                    }
                 }
             }
         }
@@ -183,7 +229,12 @@ fun MyListScreen(
                     menuItem = null
                     viewModel.remove(item)
                 },
-                onCancel = { menuItem = null },
+                onCancel = {
+                    // El foco vuelve a la tarjeta del menú (#12).
+                    lastCardKey = item.key
+                    cardToRestore = item.key
+                    menuItem = null
+                },
             )
         }
     }
@@ -207,10 +258,10 @@ internal fun MyListActions(
 )
 
 @Composable
-private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     Box(
-        Modifier
+        modifier
             .background(
                 when {
                     focused -> Color.White

@@ -1,5 +1,9 @@
 package com.shieldstream.tv.settings
 
+import com.shieldstream.tv.ui.component.QrCode
+import com.shieldstream.tv.ui.component.SmoothImage
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import androidx.compose.ui.platform.LocalContext
 import com.shieldstream.tv.ui.component.restartApp
 import com.shieldstream.tv.model.AppLanguage
@@ -8,7 +12,6 @@ import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.strings.keyNameResource
 import com.shieldstream.tv.strings.titleResource
 import com.shieldstream.tv.strings.R.string as SR
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,8 +53,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -72,11 +73,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.common.BitMatrix
-import com.google.zxing.qrcode.QRCodeWriter
-import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.shieldstream.tv.domain.ApiService
 import com.shieldstream.tv.domain.DebridService
 import com.shieldstream.tv.ui.R
@@ -85,12 +81,12 @@ import com.shieldstream.tv.ui.component.onBackKey
 import com.shieldstream.tv.ui.component.tvClickable
 import com.shieldstream.tv.ui.theme.DisplayFont
 
-private val Background = Brush.verticalGradient(listOf(Color(0xFF151622), Color.Black))
-private val Panel = Color(0xFF1A1C27)
+private val Background: Brush get() = AppColors.ScreenGradient
+private val Panel: Color get() = AppColors.Surface
 private val Muted = Color.White.copy(alpha = 0.62f)
 private val Green = Color(0xFF46D369)
 private val Red = Color(0xFFFF5A5F)
-private val Accent = Color(0xFFE50914)
+private val Accent: Color get() = com.shieldstream.tv.ui.theme.AppColors.Accent
 
 @Composable
 fun SetupScreen(
@@ -155,7 +151,7 @@ fun SetupScreen(
                     onNext = viewModel::next,
                     onTyping = viewModel::clearError,
                     onAllDebridConnected = viewModel::completeAllDebridConnect,
-                    selector = { modifier -> DebridSelectorCard(active = s.debrid, onChange = viewModel::setDebrid, modifier = modifier) },
+                    selector = { modifier -> DebridSetting(active = s.debrid, onChange = viewModel::setDebrid, modifier = modifier) },
                 )
                 SetupStep.SUBDL -> KeyStep(
                     state = s,
@@ -220,7 +216,7 @@ private fun debridSteps(debrid: DebridService): List<String> = when (debrid) {
 @Composable
 private fun SetupHeader(step: SetupStep) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Image(painterResource(R.drawable.bambi_logo), contentDescription = null, modifier = Modifier.size(36.dp))
+        SmoothImage(R.drawable.bambi_logo, contentDescription = null, size = 36.dp)
         Spacer(Modifier.width(10.dp))
         Image(painterResource(R.drawable.bambi_wordmark), contentDescription = "Bambi", modifier = Modifier.height(20.dp))
         Spacer(Modifier.weight(1f))
@@ -294,8 +290,8 @@ private fun RowScope.WelcomeTile(number: String, title: String, subtitle: String
         modifier = Modifier
             .weight(1f)
             .height(84.dp)
-            .background(Panel, RoundedCornerShape(14.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+            .background(Panel, AppShapes.Control)
+            .border(1.dp, AppColors.Outline, AppShapes.Control)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         StepNumber(number)
@@ -451,11 +447,11 @@ private fun SetupChoice(
     Column(
         modifier = modifier
             .height(76.dp)
-            .background(if (selected) Color.White.copy(alpha = 0.14f) else Panel, RoundedCornerShape(12.dp))
+            .background(if (selected) Color.White.copy(alpha = 0.14f) else Panel, AppShapes.Row)
             .border(
                 width = if (focused) 2.dp else 1.dp,
                 color = if (focused) Color.White else if (selected) Green else Color.White.copy(alpha = 0.1f),
-                shape = RoundedCornerShape(12.dp),
+                shape = AppShapes.Row,
             )
             .onFocusChanged { focused = it.isFocused }
             .tvClickable(onClick = onClick)
@@ -616,8 +612,8 @@ private fun ConfiguredRow(service: ApiService, maskedKey: String?, detail: Strin
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .background(Green.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
-            .border(1.dp, Green.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .background(Green.copy(alpha = 0.10f), AppShapes.Row)
+            .border(1.dp, Green.copy(alpha = 0.35f), AppShapes.Row)
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(28.dp).background(Green, CircleShape)) {
@@ -699,11 +695,11 @@ private fun KeyField(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF101119), RoundedCornerShape(10.dp))
+                    .background(AppColors.Inset, AppShapes.Field)
                     .border(
                         width = if (focused) 2.dp else 1.dp,
                         color = if (focused) Color.White else Color.White.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = AppShapes.Field,
                     )
                     .padding(horizontal = 18.dp, vertical = 15.dp),
             ) {
@@ -726,8 +722,8 @@ private fun QrPanel(url: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .width(250.dp)
-            .background(Panel, RoundedCornerShape(18.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+            .background(Panel, AppShapes.Card)
+            .border(1.dp, AppColors.Outline, AppShapes.Card)
             .padding(20.dp),
     ) {
         Box(
@@ -749,30 +745,6 @@ private fun QrPanel(url: String) {
             color = Muted,
             textAlign = TextAlign.Center,
         )
-    }
-}
-
-@Composable
-internal fun QrCode(url: String, modifier: Modifier = Modifier) {
-    val matrix: BitMatrix? = remember(url) {
-        runCatching {
-            QRCodeWriter().encode(
-                url,
-                BarcodeFormat.QR_CODE,
-                0,
-                0,
-                mapOf(EncodeHintType.MARGIN to 0, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M),
-            )
-        }.getOrNull()
-    }
-    Canvas(modifier) {
-        val m = matrix ?: return@Canvas
-        val cell = size.minDimension / m.width
-        for (y in 0 until m.height) {
-            for (x in 0 until m.width) {
-                if (m[x, y]) drawRect(Color.Black, Offset(x * cell, y * cell), Size(cell + 0.6f, cell + 0.6f))
-            }
-        }
     }
 }
 
@@ -837,7 +809,7 @@ private fun PreferenceSummaryRow(label: String, value: String) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .background(Panel, RoundedCornerShape(12.dp))
+            .background(Panel, AppShapes.Row)
             .padding(horizontal = 18.dp, vertical = 10.dp),
     ) {
         Text(label, style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.weight(1f))
@@ -856,7 +828,7 @@ private fun SummaryRow(label: String, ok: Boolean, required: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .background(Panel, RoundedCornerShape(12.dp))
+            .background(Panel, AppShapes.Row)
             .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
         Text(mark, color = color, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.width(24.dp))

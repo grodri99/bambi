@@ -1,5 +1,7 @@
 package com.shieldstream.tv.settings.phoneconfig
 
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,17 +38,16 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shieldstream.tv.model.AppLanguage
 import com.shieldstream.tv.model.Lang
-import com.shieldstream.tv.settings.QrCode
+import com.shieldstream.tv.ui.component.QrCode
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.ui.R
 import com.shieldstream.tv.ui.component.TvButton
 import com.shieldstream.tv.ui.component.onBackKey
-import com.shieldstream.tv.ui.theme.DisplayFont
 
-private val PhoneBackground = Brush.verticalGradient(listOf(Color(0xFF151622), Color.Black))
+private val PhoneBackground: Brush get() = AppColors.ScreenGradient
 private val PhoneMuted = Color.White.copy(alpha = 0.62f)
-private val PhonePanel = Color(0xFF1A1C27)
+private val PhonePanel: Color get() = AppColors.Surface
 
 @Composable
 fun PhoneConfigScreen(
@@ -83,7 +84,7 @@ fun PhoneConfigScreen(
                     Image(
                         painter = painterResource(R.drawable.bambi_logo),
                         contentDescription = null,
-                        modifier = Modifier.size(56.dp),
+                        modifier = Modifier.size(44.dp),
                     )
                     Spacer(Modifier.width(14.dp))
                     Text(
@@ -91,8 +92,9 @@ fun PhoneConfigScreen(
                             if (mode == PhoneConfigMode.SETUP) StringsR.string.settings_phone_setup_title
                             else StringsR.string.settings_configure_from_phone,
                         ),
-                        fontFamily = DisplayFont,
-                        fontSize = 44.sp,
+                        fontSize = 30.sp,
+                        lineHeight = 36.sp,
+                        fontWeight = FontWeight.Bold,
                         color = Color.White,
                     )
                 }
@@ -176,8 +178,8 @@ fun PhoneConfigScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .width(328.dp)
-                        .background(PhonePanel, RoundedCornerShape(20.dp))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+                        .background(PhonePanel, AppShapes.Dialog)
+                        .border(1.dp, AppColors.Outline, AppShapes.Dialog)
                         .padding(24.dp),
                 ) {
                     Box(Modifier.size(280.dp).background(Color.White, RoundedCornerShape(14.dp)).padding(16.dp)) {

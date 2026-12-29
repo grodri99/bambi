@@ -67,6 +67,29 @@ fun main(args: Array<String>) {
         }
         val notice = remember { Notice() }
         val trakt = remember { TraktManager(config, profiles, session, repository) }
+        val downloads = remember { DownloadManager(config) }
+        // Las otras teles de casa: si este PC está viendo algo o con un perfil infantil, no se le manda nada.
+        val nearby = remember {
+            DesktopNearby(config) {
+                when {
+                    session.profile?.kids == true -> com.shieldstream.tv.domain.NearbyTv.State.KIDS
+                    navigator.current is Screen.Player -> com.shieldstream.tv.domain.NearbyTv.State.WATCHING
+                    else -> com.shieldstream.tv.domain.NearbyTv.State.FREE
+                }
+            }
+        }
+        if (tour == null) {
+            LaunchedEffect(Unit) {
+                Activity.watch()
+                downloads.start()
+            }
+            // Se enciende y se apaga con su ajuste, sin reiniciar.
+            LaunchedEffect(config.current.nearby, config.current.debridKey, config.current.deviceName) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { nearby.close(); nearby.start() }.onFailure { System.err.println("otras teles: $it") }
+                }
+            }
+        }
         // yt-dlp (tráileres): se pone al día en segundo plano si tiene más de dos semanas. Y se deja cargado lo que usa
         // el reproductor la primera vez (JNA, el script), para que dar a Reproducir no frene la ventana.
         androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -108,6 +131,7 @@ fun main(args: Array<String>) {
         Window(
             onCloseRequest = {
                 PlayerControl.session?.quit()
+                nearby.close()
                 if (tour == null) WindowPrefs.save(windowState, fullscreen.active, fullscreen.windowed)
                 exitApplication()
             },
@@ -207,6 +231,8 @@ fun main(args: Array<String>) {
                 session = session,
                 notice = notice,
                 trakt = trakt,
+                downloads = downloads,
+                nearby = nearby,
                 onFullscreen = { full ->
                     applyFullscreen(full || userFullscreen)
                 },

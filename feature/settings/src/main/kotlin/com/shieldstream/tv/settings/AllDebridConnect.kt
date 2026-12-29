@@ -1,5 +1,7 @@
 package com.shieldstream.tv.settings
 
+import com.shieldstream.tv.ui.theme.AppColors
+import com.shieldstream.tv.ui.theme.AppShapes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -37,6 +39,7 @@ import com.shieldstream.tv.domain.ApiService
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.Texts
 import com.shieldstream.tv.strings.localizedStringResource
+import com.shieldstream.tv.ui.component.QrCode
 import com.shieldstream.tv.ui.component.TvButton
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -152,8 +155,8 @@ fun AllDebridQrPanel(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .width(250.dp)
-            .background(Color(0xFF1A1C27), RoundedCornerShape(18.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+            .background(AppColors.Surface, AppShapes.Card)
+            .border(1.dp, AppColors.Outline, AppShapes.Card)
             .padding(20.dp),
     ) {
         Box(

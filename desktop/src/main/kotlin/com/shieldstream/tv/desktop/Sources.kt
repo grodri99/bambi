@@ -91,11 +91,17 @@ suspend fun pickPlayable(
     var last = "No hay fuentes que se puedan reproducir ahora mismo."
     candidates.take(maxTries).forEachIndexed { index, source ->
         onTrying(source)
-        when (val check = resolver.resolve(source.url, service)) {
-            is LinkCheck.Ready -> return@withContext Pick.Ready(source.copy(url = check.url), candidates.drop(index + 1))
+        var check = resolver.resolve(source.url, service)
+        // Con un servicio de reserva: si el principal falla con esta fuente, se le pide la misma al otro.
+        if (check is LinkCheck.Problem && source.backupUrl != null) {
+            (resolver.resolve(source.backupUrl, "el servicio de reserva") as? LinkCheck.Ready)?.let { check = it }
+        }
+        when (check) {
+            is LinkCheck.Ready -> return@withContext Pick.Ready(source.copy(url = (check as LinkCheck.Ready).url), candidates.drop(index + 1))
             is LinkCheck.Problem -> {
-                last = check.message
-                if (check.stop) return@withContext Pick.Failed(check.message)
+                val problem = check as LinkCheck.Problem
+                last = problem.message
+                if (problem.stop) return@withContext Pick.Failed(problem.message)
             }
         }
     }
