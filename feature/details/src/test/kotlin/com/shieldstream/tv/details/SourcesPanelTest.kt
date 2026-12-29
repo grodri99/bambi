@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.shieldstream.tv.model.AppLanguage
+import com.shieldstream.tv.model.AppSkin
 import com.shieldstream.tv.model.CatalogDetails
 import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.HdrType
@@ -32,6 +33,7 @@ import com.shieldstream.tv.model.Lang
 import com.shieldstream.tv.model.MediaType
 import com.shieldstream.tv.model.Quality
 import com.shieldstream.tv.model.StreamSource
+import com.shieldstream.tv.ui.theme.AppColors
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -76,6 +78,7 @@ class SourcesPanelTest {
     @After
     fun tearDown() {
         Lang.current = previousLanguage
+        AppColors.applySkin(AppSkin.BAMBI)
     }
 
     private var sources by mutableStateOf<SourcesState>(SourcesState.Loading)
@@ -192,5 +195,33 @@ class SourcesPanelTest {
         composeRule.onNodeWithText("Mark source as broken").performSemanticsAction(SemanticsActions.OnClick)
         settle()
         assertFocused("File c")
+    }
+
+    @Test
+    fun `the classic theme keeps each finder folded and opens it with OK`() {
+        AppColors.applySkin(AppSkin.CLASSIC)
+        pick = source("a")
+        // El mismo buscador repite una: no puede tumbar la lista.
+        sources = SourcesState.Ready(listOf(source("a"), source("n", "Peerflix"), source("n", "Peerflix")))
+        show()
+        assertFocused("File a")
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        assertFocused("Peerflix")
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        assertFocused("File n")
+        press(Key.DirectionCenter)
+        assertEquals(listOf("n"), picked)
+    }
+
+    @Test
+    fun `the classic theme waits with the focus on its button until there are sources`() {
+        AppColors.applySkin(AppSkin.CLASSIC)
+        show()
+        assertFocused("Spanish only")
+        sources = SourcesState.Ready(listOf(source("a")))
+        settle()
+        assertFocused("Torrentio")
     }
 }

@@ -170,6 +170,10 @@ internal fun SourcesPanel(
     autoPick: StreamSource? = null,
     forDownload: Boolean = false,
 ) {
+    if (AppColors.Classic) {
+        ClassicSourcesPanel(state, onPick, isBlocked, onToggleSpanishOnly, onMarkBroken, autoPick, forDownload)
+        return
+    }
     val ready = state.sources as? SourcesState.Ready
     val allSources = remember(ready, state.brokenSources, forDownload) {
         ready?.sources.orEmpty().filter { !it.isMarkedBroken(state.brokenSources) && (!forDownload || it.isDownloadable) }

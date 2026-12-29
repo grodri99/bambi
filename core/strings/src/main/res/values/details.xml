@@ -98,6 +98,12 @@
     <string name="details_trakt_lists_saving">Saving to Trakt…</string>
     <string name="details_trakt_lists_failed">Trakt refused it; try again</string>
     <string name="details_sources_all">All</string>
+    <string name="details_choose_a_source">Choose a source</string>
+    <plurals name="details_source_count">
+        <item quantity="one">%1$d source</item>
+        <item quantity="other">%1$d sources</item>
+    </plurals>
+    <string name="details_show_all">Show all</string>
     <string name="details_apply_filters">Apply filters</string>
     <string name="details_source_no_details">No details in its name</string>
     <string name="details_source_no_language">Language not stated</string>
