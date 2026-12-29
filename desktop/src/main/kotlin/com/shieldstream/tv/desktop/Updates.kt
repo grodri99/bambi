@@ -31,6 +31,9 @@ import java.io.File
  */
 object Updater {
     const val VERSION = "1.0.13"
+
+    /** Se sube en cada instalador nuevo de la misma versión (Windows no deja instalar encima uno con el mismo número); con otra versión, a 1. */
+    const val BUILD = 2
     const val REPO = "grodri99/bambi"
     const val CHECK_EVERY_MS = 6 * 3_600_000L
 

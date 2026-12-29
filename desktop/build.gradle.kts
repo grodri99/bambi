@@ -193,6 +193,13 @@ fun windowsPath(file: File): String =
 val bambiVersion: String = Regex("VERSION = \"([0-9.]+)\"")
     .find(file("src/main/kotlin/com/shieldstream/tv/desktop/Updates.kt").readText())?.groupValues?.get(1) ?: "1.0.0"
 
+// 1.0.13, segunda compilación → 1.0.1302: siempre sube, y así un instalador nuevo se pone encima del anterior.
+val bambiInstallerVersion: String = run {
+    val build = Regex("BUILD = ([0-9]+)").find(file("src/main/kotlin/com/shieldstream/tv/desktop/Updates.kt").readText())?.groupValues?.get(1)?.toInt() ?: 1
+    val parts = bambiVersion.split('.').map { it.toInt() }
+    "${parts[0]}.${parts[1]}.${parts[2] * 100 + build}"
+}
+
 // Bambi.exe: el lanzador de Windows de verdad (icono de Bambi, sin consola), con Java dentro («runtime»).
 val windowsExe by tasks.registering(Exec::class) {
     group = "distribution"
@@ -420,7 +427,7 @@ val windowsInstaller by tasks.registering(Exec::class) {
             "--type", "exe",
             "--app-image", windowsPath(image.get().asFile),
             "--name", "Bambi",
-            "--app-version", bambiVersion,
+            "--app-version", bambiInstallerVersion,
             "--vendor", "Bambi",
             "--description", "Bambi",
             "--win-per-user-install",
