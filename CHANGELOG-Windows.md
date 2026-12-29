@@ -10,6 +10,8 @@ Al día con la tele: todo lo que ha ganado Bambi desde la 1.0.9.
 - Cuatro temas (Ajustes → Apariencia): Bambi, OLED, Cristal y Clásico, que es el diseño de siempre: carátulas
   verticales, botones en fila y Fuentes en el panel de la derecha.
 - Fuentes a pantalla completa: los buscadores a la izquierda y cada fuente en una línea, con lo importante a la vista.
+- Ajustes como en la tele: a toda pantalla, una fila por ajuste con su valor, la explicación abajo y lo que se elige en
+  un panel por la derecha. Cada servicio debrid guarda su clave: cambiar de uno a otro ya no la borra.
 - Salvapantallas con fondos y la hora (8 minutos; se cambia o se quita).
 
 ### Funciones nuevas

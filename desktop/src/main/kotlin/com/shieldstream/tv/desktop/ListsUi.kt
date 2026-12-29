@@ -382,7 +382,7 @@ private fun TraktListPicker(trakt: TraktManager?, library: LibraryStore, onAdded
     OverlayCard(width = 640.dp) {
         Text("Añadir una lista de Trakt", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         if (trakt?.isConfigured != true) {
-            Text("Hace falta el Client ID de Trakt: Ajustes → Trakt (no hace falta conectar la cuenta).", color = BambiColors.Text, fontSize = 14.sp)
+            Text("Hace falta el Client ID de Trakt: Ajustes → Cuentas y claves → Trakt (no hace falta conectar la cuenta).", color = BambiColors.Text, fontSize = 14.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { GhostButton("Cerrar") { Overlays.close() } }
             return@OverlayCard
         }

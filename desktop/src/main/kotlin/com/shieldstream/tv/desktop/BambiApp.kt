@@ -222,7 +222,7 @@ fun BambiApp(
                         }
                         if (updates.available == null) {
                             updates.available = Updater.check()
-                            updates.available?.let { notice.text = "Hay una versión nueva de Bambi (${it.version}): Ajustes → Actualizaciones." }
+                            updates.available?.let { notice.text = "Hay una versión nueva de Bambi (${it.version}): Ajustes → Sistema." }
                         }
                         delay(Updater.CHECK_EVERY_MS)
                     }
@@ -247,7 +247,7 @@ fun BambiApp(
                                 onWhatToWatch = { navigator.open(Screen.WhatToWatch) },
                                 onYear = YearInBambi.current()?.takeIf { !profile.kids }?.let { year -> { navigator.open(Screen.Year(year)) } },
                                 onCategory = { navigator.open(Screen.CategoryRows(it)) },
-                                onSettings = { navigator.section(Screen.Settings) },
+                                onSettings = { navigator.open(Screen.Settings) },
                             )
                         }
                         Screen.WhatToWatch -> WhatToWatchScreen(repository, library, openDetails) { navigator.open(Screen.Details(it, autoPlay = true)) }
@@ -261,13 +261,13 @@ fun BambiApp(
                             repository,
                             openDetails,
                             kids = profile.kids,
-                            onRequest = { requests.request(profile, it); notice.text = "Pedido. Un adulto lo verá en Ajustes → Peticiones." },
+                            onRequest = { requests.request(profile, it); notice.text = "Pedido. Un adulto lo verá en Ajustes → Descargas y avisos." },
                             isRequested = { requests.isRequested(profile.id, it) },
                             library = library,
                         )
                         Screen.Releases -> ReleasesScreen(library, repository, openDetails, trakt)
                         Screen.Setup -> SetupScreen(config, repository, onDone = { navigator.section(Screen.Home) })
-                        Screen.Settings -> SettingsScreen(config, repository, onDone = { navigator.section(Screen.Home) }, profile = profile, trakt = trakt, requests = requests, profiles = profiles, update = updates.available, downloads = downloads)
+                        Screen.Settings -> SettingsScreen(config, repository, onDone = { if (navigator.canGoBack) navigator.back() else navigator.section(Screen.Home) }, onSetup = { navigator.open(Screen.Setup) }, profile = profile, trakt = trakt, requests = requests, profiles = profiles, update = updates.available, downloads = downloads)
                         is Screen.Details -> DetailsScreen(
                             repository = repository,
                             item = screen.item,
@@ -391,7 +391,7 @@ fun BambiApp(
                         }
                     }
                     }
-                    if (navigator.current !is Screen.Player && navigator.current != Screen.Setup) {
+                    if (navigator.current !is Screen.Player && navigator.current != Screen.Setup && navigator.current != Screen.Settings) {
                         TopBar(navigator, profile, newEpisodes, downloads, onProfile = { profileMenu = true }) {
                             ProfileSwitchMenu(
                                 expanded = profileMenu,
@@ -592,7 +592,7 @@ private fun TopBar(navigator: Navigator, profile: DesktopProfile, newEpisodes: I
                 if (downloads.pendingCount > 0) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(8.dp).background(BambiColors.Accent, androidx.compose.foundation.shape.CircleShape))
             }
             if (classic) person()
-            TopBarItem(icon = AppIcons.Settings, label = null, selected = current == Screen.Settings) { navigator.section(Screen.Settings) }
+            TopBarItem(icon = AppIcons.Settings, label = null, selected = false) { navigator.open(Screen.Settings) }
             if (!classic) { Spacer(Modifier.width(6.dp)); wordmark() }
         }
     }

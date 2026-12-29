@@ -532,7 +532,7 @@ class TraktManager(
     /** Cliente solo con el Client ID (las listas públicas no necesitan conectar la cuenta). */
     private fun publicClient(): TraktClient {
         val creds = credentials()
-        if (!creds.isConfigured) error("Para añadir listas de Trakt, pon el Client ID de Trakt en Ajustes → Trakt.")
+        if (!creds.isConfigured) error("Para añadir listas de Trakt, pon el Client ID de Trakt en Ajustes → Cuentas y claves.")
         return TraktClient(DesktopHttp.client, ApiFactory.json(), creds, userAgent = "Bambi/1.0 (Windows)")
     }
 

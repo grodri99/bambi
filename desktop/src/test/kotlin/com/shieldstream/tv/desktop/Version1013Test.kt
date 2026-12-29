@@ -137,6 +137,23 @@ class Version1013Test {
     }
 
     @Test
+    fun `each debrid service keeps its own key`() {
+        val rd = com.shieldstream.tv.domain.DebridService.REAL_DEBRID
+        val tb = com.shieldstream.tv.domain.DebridService.TORBOX
+        val start = DesktopConfig(debridKey = "rd-1")
+        val torbox = start.withDebrid(tb)
+        assertEquals("", torbox.debridKey)
+        val back = torbox.copy(debridKey = "tb=2").withDebrid(rd)
+        assertEquals("rd-1", back.debridKey)
+        assertEquals("tb=2", back.withDebrid(tb).debridKey)
+        assertEquals(start, start.withDebrid(rd))
+        // El de reserva pasa a ser el principal, con su clave.
+        val promoted = start.copy(backupDebrid = tb.name, backupKey = "tb-3").withDebrid(tb)
+        assertEquals("tb-3", promoted.debridKey)
+        assertNull(promoted.backupService)
+    }
+
+    @Test
     fun `download recommendation prefers what is ready and fits`() {
         val list = listOf(source("grande", Quality.UHD_2160, gb = 60), source("lista", gb = 6), source("sin-cache", cached = false, gb = 5))
         assertEquals("lista", DownloadManager.recommend(list, 10_000_000_000L)?.title)

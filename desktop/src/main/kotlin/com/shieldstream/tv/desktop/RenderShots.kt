@@ -148,14 +148,16 @@ private fun modernShots(out: File, config: ConfigStore, repository: FakeReposito
     saved(FakeRepository.movie(1), at = 2_400.0, of = 7_680.0, days = 0)
     saved(FakeRepository.show(2), 1, 3, 900.0, 3_100.0, 1)
     val downloads = DownloadManager(config, File(out, "bajadas").apply { mkdirs() }, SecretStore(File(out, "bajadas/secrets.dat")))
-    fun shot(name: String, skin: com.shieldstream.tv.model.AppSkin = com.shieldstream.tv.model.AppSkin.BAMBI, height: Int = 880, wait: Int = 16, screen: Screen = Screen.Home) {
+    fun shot(name: String, skin: com.shieldstream.tv.model.AppSkin = com.shieldstream.tv.model.AppSkin.BAMBI, height: Int = 880, wait: Int = 16, screen: Screen = Screen.Home, act: (ImageComposeScene, () -> Unit) -> Unit = { _, _ -> }) {
         config.save(config.current.copy(skin = skin.name, mdbListKey = ""))
         val navigator = Navigator(Screen.Home).apply { if (screen != Screen.Home) open(screen) }
         val scene = ImageComposeScene(width = 1600, height = height, density = Density(1f)) {
             BambiApp(repository, config, profiles, navigator, Session(profiles.profiles.first()), downloads = downloads)
         }
         var time = 0L
-        repeat(wait) { scene.render(time); time += 200_000_000L; Thread.sleep(70) }
+        val run = { repeat(wait) { scene.render(time); time += 200_000_000L; Thread.sleep(70) } }
+        run()
+        act(scene, run)
         File(out, "$name.png").writeBytes(scene.render(time).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         scene.close()
         println("captura: $name.png")
@@ -177,8 +179,24 @@ private fun modernShots(out: File, config: ConfigStore, repository: FakeReposito
     shot("n-descargas", screen = Screen.Downloads)
     for (tab in SettingsTab.entries) {
         SettingsTourHook.tab = tab
-        shot("n-ajustes-${tab.name.lowercase()}", height = 1500, wait = 10, screen = Screen.Settings)
+        shot("n-ajustes-${tab.name.lowercase()}", wait = 8, screen = Screen.Settings) { scene, run ->
+            scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, androidx.compose.ui.geometry.Offset(900f, 180f))
+            run()
+        }
     }
+    fun click(x: Float, y: Float): (ImageComposeScene, () -> Unit) -> Unit = { scene, run ->
+        val at = androidx.compose.ui.geometry.Offset(x, y)
+        scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, at)
+        scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, at)
+        scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Release, at)
+        run()
+    }
+    SettingsTourHook.tab = SettingsTab.LOOK
+    shot("n-panel-tema", com.shieldstream.tv.model.AppSkin.GLASS, wait = 8, screen = Screen.Settings, act = click(900f, 170f))
+    SettingsTourHook.tab = SettingsTab.ACCOUNT
+    shot("n-panel-clave", wait = 8, screen = Screen.Settings, act = click(900f, 265f))
+    SettingsTourHook.tab = SettingsTab.HOME
+    shot("n-panel-filas", wait = 8, screen = Screen.Settings, act = click(900f, 235f))
     SettingsTourHook.tab = null
     config.save(config.current.copy(skin = com.shieldstream.tv.model.AppSkin.BAMBI.name))
 }

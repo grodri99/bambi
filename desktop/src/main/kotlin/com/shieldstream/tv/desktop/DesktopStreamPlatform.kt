@@ -47,7 +47,7 @@ class DesktopStreamPlatform(private val config: ConfigStore) : StreamTexts, Stre
         }?.takeIf { it.isNotBlank() }
     }
 
-    override fun addonsOnlyWithoutAddons() = "Has elegido usar solo addons, pero no hay ninguno. Añádelo en Ajustes → Addons."
+    override fun addonsOnlyWithoutAddons() = "Has elegido usar solo addons, pero no hay ninguno. Añádelo en Ajustes → Cuentas y claves."
 
     override suspend fun addonsOnly(): Boolean = config.current.addonsOnly
     override suspend fun sourceProviders(): Set<SourceProvider> =

@@ -116,7 +116,7 @@ class DownloadManager(
     fun add(item: CatalogItem, episode: Episode?, source: DesktopSource): String? {
         if (of(item, episode?.season, episode?.number)?.let { it.state != DownloadState.FAILED } == true) return "Ya está en Descargas."
         val folder = folder.apply { mkdirs() }
-        if (!folder.isDirectory) return "No se puede usar la carpeta $folder. Cámbiala en Ajustes → Descargas."
+        if (!folder.isDirectory) return "No se puede usar la carpeta $folder. Cámbiala en Ajustes → Descargas y avisos."
         if (source.sizeBytes > 0 && folder.usableSpace < source.sizeBytes + 500_000_000L) return "No hay sitio: hacen falta ${sizeLabel(source.sizeBytes)} y quedan ${sizeLabel(folder.usableSpace)}."
         val title = if (episode != null) "${item.title} - T${episode.season}E${"%02d".format(episode.number)}" else item.title + item.year?.let { " ($it)" }.orEmpty()
         val extension = Regex("\\.(mkv|mp4|avi|ts|m2ts|webm)$", RegexOption.IGNORE_CASE).find(source.stream?.fileName ?: source.title)?.value?.lowercase() ?: ".mkv"

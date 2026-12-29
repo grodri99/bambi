@@ -8,7 +8,7 @@ del perfil), pósteres con foco y escala, y navegación con flechas como con el 
 Mismo lenguaje que la tele, llevado a escritorio: negro cálido, superficies con filo fino, letra Segoe UI Variable de
 Windows 11, barra superior con pestañas de texto y la raya del color del perfil bajo la activa, pósteres que se
 levantan con sombra al pasar por encima, botón principal blanco y secundarios de cristal, Top 10 con números huecos,
-etiquetas 4K en dorado y Ajustes con categorías a la izquierda y tarjetas a la derecha, como una app nativa.
+etiquetas 4K en dorado y Ajustes a toda pantalla, calcados de los de la tele.
 
 ## Stack y por qué
 

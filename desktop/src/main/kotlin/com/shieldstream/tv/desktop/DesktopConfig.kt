@@ -83,6 +83,8 @@ data class DesktopConfig(
     val backupKey: String = "",
     val mdbListKey: String = "",
     val openSubtitlesKey: String = "",
+    /** Claves de los demás servicios debrid («TORBOX=…;REAL_DEBRID=…»), para no perderlas al cambiar de uno a otro. */
+    val otherDebridKeys: String = "",
     /** Seguir en la tele (o recibir de ella) lo que se está viendo, y cómo se llama este PC. */
     val nearby: Boolean = true,
     val deviceName: String = "",
@@ -95,6 +97,21 @@ data class DesktopConfig(
     val equalizerPreset: com.shieldstream.tv.model.EqualizerPreset
         get() = com.shieldstream.tv.model.EqualizerPreset.entries.firstOrNull { it.name == equalizer } ?: com.shieldstream.tv.model.EqualizerPreset.OFF
     val backupService: DebridService? get() = DebridService.entries.firstOrNull { it.name == backupDebrid }
+
+    /** Cambia de servicio: la clave del que se deja se guarda y, si el nuevo ya tenía la suya, vuelve. */
+    fun withDebrid(service: DebridService): DesktopConfig {
+        if (service == debridService) return this
+        val kept = LinkedHashMap<String, String>()
+        otherDebridKeys.split(';').mapNotNull { it.split('=', limit = 2).takeIf { p -> p.size == 2 } }.forEach { (name, key) -> kept[name] = key }
+        if (debridKey.isNotBlank()) kept[debridService.name] = debridKey
+        val spare = service == backupService
+        val key = kept.remove(service.name) ?: backupKey.takeIf { spare }.orEmpty()
+        return copy(
+            debrid = service.name, debridKey = key, otherDebridKeys = kept.entries.joinToString(";") { "${it.key}=${it.value}" },
+            // El de reserva no puede ser el mismo que el principal.
+            backupDebrid = if (spare) "" else backupDebrid, backupKey = if (spare) "" else backupKey,
+        )
+    }
 
     val exclusions: com.shieldstream.tv.model.SourceExclusions
         get() = com.shieldstream.tv.model.SourceExclusions(
@@ -116,9 +133,10 @@ private fun DesktopConfig.secretValues(): Map<String, String> = mapOf(
     "backupKey" to backupKey,
     "mdbListKey" to mdbListKey,
     "openSubtitlesKey" to openSubtitlesKey,
+    "otherDebridKeys" to otherDebridKeys,
 )
 
-private fun DesktopConfig.withoutSecrets() = copy(tmdbKey = "", debridKey = "", addons = "", traktClientId = "", traktClientSecret = "", backupKey = "", mdbListKey = "", openSubtitlesKey = "")
+private fun DesktopConfig.withoutSecrets() = copy(tmdbKey = "", debridKey = "", addons = "", traktClientId = "", traktClientSecret = "", backupKey = "", mdbListKey = "", openSubtitlesKey = "", otherDebridKeys = "")
 
 private fun DesktopConfig.withSecrets(secrets: SecretStore) = copy(
     tmdbKey = secrets.get("config.tmdbKey").orEmpty(),
@@ -129,6 +147,7 @@ private fun DesktopConfig.withSecrets(secrets: SecretStore) = copy(
     backupKey = secrets.get("config.backupKey").orEmpty(),
     mdbListKey = secrets.get("config.mdbListKey").orEmpty(),
     openSubtitlesKey = secrets.get("config.openSubtitlesKey").orEmpty(),
+    otherDebridKeys = secrets.get("config.otherDebridKeys").orEmpty(),
 )
 
 /**
@@ -174,6 +193,7 @@ class ConfigStore(
                     backupKey = raw.backupKey.ifBlank { stored.backupKey },
                     mdbListKey = raw.mdbListKey.ifBlank { stored.mdbListKey },
                     openSubtitlesKey = raw.openSubtitlesKey.ifBlank { stored.openSubtitlesKey },
+                    otherDebridKeys = raw.otherDebridKeys.ifBlank { stored.otherDebridKeys },
                 )
             })
             runCatching { file.writeText(json.encodeToString(DesktopConfig.serializer(), raw.withoutSecrets())) }

@@ -1,6 +1,5 @@
 package com.shieldstream.tv.desktop
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,7 +11,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,54 +23,101 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shieldstream.tv.domain.DebridService
+import com.shieldstream.tv.domain.SourceProvider
+import com.shieldstream.tv.domain.StremioAddons
+import com.shieldstream.tv.model.AppLanguage
+import com.shieldstream.tv.model.AppSkin
+import com.shieldstream.tv.model.AudioCodec
+import com.shieldstream.tv.model.EqualizerPreset
+import com.shieldstream.tv.model.HdrType
+import com.shieldstream.tv.model.Quality
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Secciones de Ajustes, con los nombres y el orden de la tele. */
+enum class SettingsTab(val label: String) {
+    ACCOUNT("Cuentas y claves"),
+    SOURCES("Fuentes"),
+    LOOK("Apariencia"),
+    HOME("Inicio"),
+    PLAYBACK("Reproducción"),
+    AUDIO("Audio y subtítulos"),
+    DOWNLOADS("Descargas y avisos"),
+    NEARBY("Otras teles"),
+    ABOUT("Sistema"),
+}
+
+private val Green = Color(0xFF46D369)
+private val Amber = Color(0xFFF5B83D)
+private val Red = Color(0xFFFF5A5F)
+
+/** La explicación de abajo: la de la fila que tiene el puntero o el foco. */
+@Stable
+private class SettingsHelp {
+    var text by mutableStateOf("")
+}
+
+private val LocalHelp = staticCompositionLocalOf { SettingsHelp() }
+
+/** Un ajuste, o el título de un grupo ([row] nulo). */
+private class Entry(val key: String, val row: (@Composable () -> Unit)?)
+
+private class Entries {
+    val list = mutableListOf<Entry>()
+    fun group(title: String) { list += Entry(title, null) }
+    fun row(key: String, content: @Composable () -> Unit) { list += Entry(key, content) }
+}
+
 /**
- * Ajustes como los de una app de escritorio cuidada: a la izquierda tu perfil y las secciones (cada una con su
- * icono); a la derecha la sección con su cabecera y grupos de filas (icono, título, explicación y el control a la
- * derecha), como los ajustes de Windows 11 o de macOS. Cada cambio se guarda al momento.
+ * Ajustes como en la tele: a toda pantalla, las secciones a la izquierda y, a la derecha, una fila por ajuste con su
+ * valor. Lo que hace cada uno se explica abajo y lo que se elige sale en un panel por la derecha. Se guarda al momento.
  */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     config: ConfigStore,
@@ -81,6 +129,7 @@ fun SettingsScreen(
     profiles: ProfileStore? = null,
     update: Updater.Update? = null,
     downloads: DownloadManager? = null,
+    onSetup: () -> Unit = {},
 ) {
     var draft by remember { mutableStateOf(config.current) }
     val scope = rememberCoroutineScope()
@@ -98,470 +147,684 @@ fun SettingsScreen(
     }
     fun update(next: DesktopConfig) {
         if (next.tmdbKey != draft.tmdbKey) HomeCache.clear()
+        if (next.tmdbKey != draft.tmdbKey || next.debridKey != draft.debridKey || next.debrid != draft.debrid) keys = null
         draft = next
         saveError = runCatching { config.save(next) }.exceptionOrNull()
             ?.let { "No se han podido guardar los ajustes (${it.message}). Revisa ${ConfigStore.defaultFile()}." }
     }
     LaunchedEffect(draft.tmdbKey, draft.debridKey, draft.debrid) {
         if (draft.tmdbKey.isBlank() && draft.debridKey.isBlank()) { keys = null; return@LaunchedEffect }
-        delay(if (keys == null && !checking) 0 else 900)
         checkKeys(draft)
     }
-    var mpvFound by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(draft.mpvPath) {
-        while (true) {
-            mpvFound = withContext(Dispatchers.IO) { MpvPlayer.find(draft.mpvPath) }
-            delay(3_000)
-        }
-    }
+    var mpvFound by remember { mutableStateOf<String?>("") }
+    LaunchedEffect(draft.mpvPath) { mpvFound = withContext(Dispatchers.IO) { MpvPlayer.find(draft.mpvPath) } }
+
+    // Los paneles se quedan abiertos mientras se cambian cosas: siempre con el perfil tal como está ahora.
+    val me by rememberUpdatedState(profile)
+    val panels = remember { SidePanels() }
+    val help = remember { SettingsHelp() }
+    val tabs = SettingsTab.entries.filter { it != SettingsTab.HOME || (profile != null && profiles != null) }
     var tab by remember { mutableStateOf(SettingsTourHook.tab ?: SettingsTab.ACCOUNT) }
-    val tabs = SettingsTab.entries.filter { it != SettingsTab.FAMILY || (requests != null && profile?.kids != true) }
 
-    Row(Modifier.fillMaxSize().padding(top = 84.dp)) {
-        // ---------------------------------------------------------------- barra lateral
-        Column(
-            Modifier.width(300.dp).fillMaxHeight().padding(start = 36.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text("Ajustes", color = BambiColors.Text, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp, bottom = 16.dp))
-            profile?.let { p ->
-                Row(
-                    Modifier.fillMaxWidth().clip(BambiShapes.Panel).background(BambiColors.Surface)
-                        .border(1.dp, BambiColors.Stroke, BambiShapes.Panel).padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    ProfileAvatar(p, 40.dp)
-                    Column(Modifier.weight(1f)) {
-                        Text(p.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (p.kids) "Perfil infantil" else "Tu perfil", color = BambiColors.Muted, fontSize = 12.sp)
+    val entries = Entries().apply {
+        when (tab) {
+            SettingsTab.ACCOUNT -> {
+                group("Servicio debrid")
+                row("debrid") {
+                    ChoiceSetting(
+                        "Servicio en uso", "Las fuentes llegan ya resueltas con tu servicio. Cada uno guarda su clave: puedes cambiar de uno a otro.",
+                        DebridService.entries.map { Choice(it.title) }, DebridService.entries.indexOf(draft.debridService),
+                    ) { update(draft.withDebrid(DebridService.entries[it])) }
+                }
+                row("debrid_key") {
+                    val service = draft.debridService
+                    KeySetting(
+                        service.title, logoOf(service), "Con él se reproduce.", draft.debridKey, keyPage(service), required = true,
+                        status = { keys?.debrid }, checking = { checking },
+                        extra = if (service == DebridService.ALLDEBRID) { { AllDebridConnect { key -> update(draft.copy(debridKey = key)) } } } else null,
+                        current = { draft.debridKey },
+                    ) { update(draft.copy(debridKey = it)) }
+                }
+                val spare = DebridService.entries.filter { it != draft.debridService }
+                row("backup") {
+                    ChoiceSetting(
+                        "Servicio debrid de reserva", "Si el principal falla con una fuente, Bambi pide la misma a este. Hace falta su clave.",
+                        listOf(Choice("Ninguno")) + spare.map { Choice(it.title) }, spare.indexOf(draft.backupService) + 1,
+                    ) { update(draft.copy(backupDebrid = spare.getOrNull(it - 1)?.name.orEmpty(), backupKey = "")) }
+                }
+                draft.backupService?.takeIf { it != draft.debridService }?.let { service ->
+                    row("backup_key") {
+                        KeySetting(service.title, logoOf(service), "De reserva: solo se usa si falla el principal.", draft.backupKey, keyPage(service), required = true, current = { draft.backupKey }) {
+                            update(draft.copy(backupKey = it))
+                        }
                     }
                 }
-                Spacer(Modifier.height(14.dp))
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                tabs.forEach { t -> SettingsNavItem(t, selected = tab == t) { tab = t } }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp)) {
-                if (saveError == null) {
-                    Icon(AppIcons.Check, contentDescription = null, tint = BambiColors.Cached, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
+                group("Otros servicios")
+                row("tmdb") {
+                    KeySetting(
+                        "TMDB", "TM" to Color(0xFF01B4E4), "Carátulas, fichas y el catálogo. Gratis en themoviedb.org → Ajustes → API.", draft.tmdbKey, TMDB_KEY_PAGE, required = true,
+                        status = { keys?.tmdb }, checking = { checking }, current = { draft.tmdbKey },
+                    ) { update(draft.copy(tmdbKey = it)) }
                 }
-                Text(
-                    saveError ?: "Los cambios se guardan solos",
-                    color = if (saveError != null) BambiColors.Accent else BambiColors.Muted,
-                    fontSize = 12.sp,
-                )
+                row("trakt") {
+                    val connected = me != null && trakt?.isConnected(me!!) == true
+                    OpenSetting(
+                        "Trakt",
+                        "Sincroniza lo que ves, por dónde vas y Mi lista con la tele y con otros PC, por perfil." + if (connected) "\n«${me?.name}» está conectado como ${me?.traktUser}." else "",
+                        value = if (connected) "Conectado" else "Sin conectar", dot = if (connected) Green else null, logo = "TK" to Color(0xFFED1C24),
+                    ) { origin -> panels.open(null, origin = origin, width = 620.dp) { PanelScroll { TraktSection(draft, onChange = { update(it) }, profile = me, trakt = trakt) } } }
+                }
+                row("mdblist") {
+                    KeySetting(
+                        "MDBList", "MD" to Color(0xFF4C8DF6), "Notas de IMDb, Rotten Tomatoes, Metacritic y Letterboxd en las fichas. Gratis en mdblist.com → Preferences.",
+                        draft.mdbListKey, "https://mdblist.com/preferences/", current = { draft.mdbListKey },
+                    ) { update(draft.copy(mdbListKey = it)) }
+                }
+                row("opensubtitles") {
+                    KeySetting(
+                        "OpenSubtitles.com", "OS" to Color(0xFF3A8DDE), "Muchos más subtítulos al buscar en internet. Gratis en opensubtitles.com → API consumers.",
+                        draft.openSubtitlesKey, "https://www.opensubtitles.com/es/consumers", current = { draft.openSubtitlesKey },
+                    ) { update(draft.copy(openSubtitlesKey = it)) }
+                }
+                row("addons") {
+                    val count = remember(draft.addons) { StremioAddons.parse(draft.addons).size }
+                    OpenSetting(
+                        "Addons de Stremio", "Cualquier addon de Stremio (AIOStreams, Comet, MediaFusion…). Pega la URL de su manifiesto.",
+                        value = when (count) { 0 -> "Ninguno"; 1 -> "1 addon"; else -> "$count addons" }, dot = if (count > 0) Green else null, logo = "+" to Color(0xFF8E5CF7),
+                    ) { origin -> panels.open(null, origin = origin, width = 620.dp) { PanelScroll { AddonsSection(draft.addons, repository) { update(draft.copy(addons = it)) } } } }
+                }
             }
-            Text("Bambi ${Updater.VERSION} para Windows", color = BambiColors.Muted.copy(alpha = 0.45f), fontSize = 11.sp, modifier = Modifier.padding(start = 12.dp, top = 4.dp))
+            SettingsTab.SOURCES -> {
+                group("Qué se reproduce")
+                row("priority") {
+                    ChoiceSetting(
+                        "Al pulsar Reproducir", "Qué manda al elegir la fuente (y al saltar a otra si falla). Es la primera de la lista de Fuentes.",
+                        listOf(Choice("Castellano, luego calidad"), Choice("Calidad, luego castellano"), Choice("Solo castellano")),
+                        if (draft.spanishOnly) 2 else if (draft.spanishFirst) 0 else 1,
+                    ) { update(draft.copy(spanishOnly = it == 2, spanishFirst = it != 1)) }
+                }
+                row("switch") {
+                    SwitchSetting(
+                        "Cambiar de fuente si la elegida falla",
+                        "Si eliges una fuente a mano y no funciona, salta sola a la siguiente. Desactivado: te avisa para que elijas otra. «Reproducir» siempre salta sola.",
+                        !draft.keepChosenSource,
+                    ) { update(draft.copy(keepChosenSource = !it)) }
+                }
+                row("same") {
+                    SwitchSetting("La misma fuente en toda la serie", "El siguiente capítulo empieza con la misma versión que el anterior, si está lista.", draft.sameSource) { update(draft.copy(sameSource = it)) }
+                }
+                group("Buscadores de fuentes")
+                SourceProvider.entries.filter { it != SourceProvider.AIOSTREAMS }.forEach { p ->
+                    row("finder:${p.name}") {
+                        SwitchSetting(providerName(p), providerHint(p), p.name !in draft.disabledProviders && !draft.addonsOnly) { on ->
+                            if (!draft.addonsOnly) update(draft.copy(disabledProviders = if (on) draft.disabledProviders - p.name else draft.disabledProviders + p.name))
+                        }
+                    }
+                }
+                row("addons_only") {
+                    SwitchSetting("Solo addons de Stremio", "Busca fuentes únicamente en tus addons, sin Torrentio ni buscadores.", draft.addonsOnly) { update(draft.copy(addonsOnly = it)) }
+                }
+                group("Filtros")
+                val note = "Las fuentes que no pasen el filtro se ocultan y no se ponen solas."
+                row("filter_quality") { FilterSetting("Calidad", note, Quality.entries, { it.label }, { draft.excludedQualities }) { update(draft.copy(excludedQualities = it)) } }
+                row("filter_hdr") { FilterSetting("Características de vídeo", note, HdrType.entries.filter { it != HdrType.SDR }, { it.label }, { draft.excludedHdr }) { update(draft.copy(excludedHdr = it)) } }
+                row("filter_audio") {
+                    FilterSetting("Códecs de audio", "$note Las que no dicen qué audio llevan siguen a la vista.", AudioCodec.entries, { it.label }, { draft.excludedAudio }) { update(draft.copy(excludedAudio = it)) }
+                }
+                val broken = BrokenSources.default
+                if (broken.titles.isNotEmpty()) row("broken") {
+                    OpenSetting("Fuentes rotas", "Las que has descartado con clic derecho. Desde aquí se vuelven a ofrecer.", value = "${broken.titles.size}") { origin ->
+                        panels.open(null, origin = origin, width = 620.dp) { PanelScroll { BrokenSourcesSection(broken) } }
+                    }
+                }
+            }
+            SettingsTab.LOOK -> {
+                row("skin") {
+                    ChoiceSetting(
+                        "Tema de la app", "Se ve al momento en toda la app. Clásico es el diseño de antes, con carátulas verticales. El color de acento sigue siendo el de tu perfil.",
+                        AppSkin.entries.map { skin -> Choice(Skins.label(skin), sample = { SkinSample(skin) }) }, AppSkin.entries.indexOf(draft.appSkin), keepOpen = true,
+                    ) { update(draft.copy(skin = AppSkin.entries[it].name)) }
+                }
+                row("language") {
+                    val current = AppLanguage.entries.firstOrNull { it.name == draft.language } ?: AppLanguage.default()
+                    ChoiceSetting(
+                        "Idioma del contenido", "Títulos, sinopsis y audio preferido. Los menús siguen en español.",
+                        AppLanguage.entries.map { Choice(it.label) }, AppLanguage.entries.indexOf(current),
+                    ) {
+                        update(draft.copy(language = AppLanguage.entries[it].name))
+                        com.shieldstream.tv.model.Lang.current = AppLanguage.entries[it]
+                        HomeCache.clear()
+                    }
+                }
+                row("cast") { SwitchSetting("Reparto y equipo", "Muestra la fila de actores y directores en las fichas.", draft.showCast) { update(draft.copy(showCast = it)) } }
+                row("spoilers") { SwitchSetting("Ocultar spoilers", "Difumina la imagen de los capítulos que aún no has visto.", draft.hideSpoilers) { update(draft.copy(hideSpoilers = it)) } }
+                row("screensaver") {
+                    val steps = listOf(0, 3, 8, 15, 30)
+                    ChoiceSetting(
+                        "Salvapantallas de Bambi", "Fondos de películas y series, con la hora, cuando no tocas nada. Nunca durante un vídeo.",
+                        steps.map { Choice(if (it == 0) "Desactivado" else "A los $it minutos") }, steps.indexOf(draft.screensaverMinutes).coerceAtLeast(0),
+                    ) { update(draft.copy(screensaverMinutes = steps[it])) }
+                }
+            }
+            SettingsTab.HOME -> if (profile != null && profiles != null) {
+                fun layout() = me?.homeLayout ?: HomeLayout()
+                fun save(next: HomeLayout) { me?.let { profiles.save(it.copy(homeLayout = next)); HomeCache.clear() } }
+                val covers = listOf(HomeLayout.AUTO to "Automática", HomeLayout.TOP10 to "Top 10 de hoy", HomeLayout.MYLIST to "De Mi lista", HomeLayout.NONE to "Sin portada")
+                row("cover") {
+                    ChoiceSetting("Portada", "La imagen grande de arriba. En automática salen las tendencias.", covers.map { Choice(it.second) }, covers.indexOfFirst { it.first == layout().billboard }) {
+                        save(layout().copy(billboard = covers[it].first))
+                    }
+                }
+                row("rows") {
+                    OpenSetting("Filas del Inicio", "Enciende, apaga y ordena las filas de este perfil. Las listas nuevas (y las de Trakt) se añaden al final.") { origin ->
+                        panels.open("Filas del Inicio", "Las flechas suben o bajan cada fila.", origin, 560.dp) { HomeRowsPanel(layout(), profiles.library(me ?: profile).lists) { save(it) } }
+                    }
+                }
+                row("categories") {
+                    val all = com.shieldstream.tv.model.Category.entries.filter { !profile.kids || it in com.shieldstream.tv.model.Category.KIDS_SAFE }
+                    val hidden = me?.hiddenCategories.orEmpty()
+                    OpenSetting("Categorías del Inicio", "Las que se ofrecen en los botones de Inicio.", value = "${all.count { it.name !in hidden }} de ${all.size}") { origin ->
+                        panels.open("Categorías del Inicio", null, origin) {
+                            PanelChoices(all.map { Choice(CategorySpecs.title(it)) }, checked = { all[it].name !in me?.hiddenCategories.orEmpty() }) { index ->
+                                val name = all[index].name
+                                me?.let { p -> profiles.save(p.copy(hiddenCategories = if (name in p.hiddenCategories) p.hiddenCategories - name else p.hiddenCategories + name)) }
+                            }
+                        }
+                    }
+                }
+                row("infinite") { SwitchSetting("Catálogo infinito", "Las filas siguen cargando títulos al llegar al final.", draft.endless) { update(draft.copy(endless = it)) } }
+                row("released") {
+                    SwitchSetting("Solo lo que ya se puede ver", "Quita del Inicio las películas que aún no han salido en digital en España. La búsqueda las sigue enseñando.", draft.hideUnreleased) {
+                        update(draft.copy(hideUnreleased = it))
+                        HomeCache.clear()
+                    }
+                }
+            }
+            SettingsTab.PLAYBACK -> {
+                row("frame_rate") { SwitchSetting("Igualar frecuencia de imagen", "Reduce los tirones en películas a 24 imágenes por segundo, al ritmo de tu pantalla.", draft.matchRefresh) { update(draft.copy(matchRefresh = it)) } }
+                row("thumbnails") { SwitchSetting("Miniaturas en la barra de tiempo", "El fotograma de cada momento al pasar el ratón por la barra. Abre el vídeo una segunda vez.", draft.thumbnails) { update(draft.copy(thumbnails = it)) } }
+                row("rewind") {
+                    val steps = listOf(0, 5, 10, 20)
+                    ChoiceSetting("Retroceder al reanudar", "Al seguir algo a medias, empieza unos segundos antes para pillar el hilo.", steps.map { Choice(if (it == 0) "No" else "$it segundos") }, steps.indexOf(draft.resumeRewind).coerceAtLeast(0)) {
+                        update(draft.copy(resumeRewind = steps[it]))
+                    }
+                }
+                row("auto_next") { SwitchSetting("Siguiente episodio automático", "En los créditos sale «Siguiente episodio» y, al terminar, empieza solo.", draft.autoNext) { update(draft.copy(autoNext = it)) } }
+                row("pause_info") { SwitchSetting("Sinopsis al pausar", "Al pausar salen el logo y la sinopsis de lo que estás viendo.", draft.pauseInfo) { update(draft.copy(pauseInfo = it)) } }
+                row("rating") { SwitchSetting("Pedir la nota al terminar", "Al acabar una película o una serie, una tarjeta para puntuarla en Trakt.", draft.askRating) { update(draft.copy(askRating = it)) } }
+                row("external") {
+                    val installed = remember { ExternalPlayer.installed() }
+                    val custom = draft.externalPlayer.takeIf { it.isNotBlank() && installed.none { p -> p.second == it } }
+                    ChoiceSetting(
+                        "Reproducir en otra app", "Bambi busca la fuente y la abre en el reproductor que elijas. Ahí no hay salto de intro, siguiente episodio ni progreso de Bambi.",
+                        listOf(Choice("No")) + installed.map { Choice(it.first) } + Choice("Otro programa…", custom), if (custom != null) installed.size + 1 else installed.indexOfFirst { it.second == draft.externalPlayer } + 1,
+                        value = when { draft.externalPlayer.isBlank() -> "No"; custom != null -> java.io.File(custom).nameWithoutExtension; else -> installed.first { it.second == draft.externalPlayer }.first },
+                        keepOpen = true,
+                    ) { index ->
+                        if (index <= installed.size) { update(draft.copy(externalPlayer = installed.getOrNull(index - 1)?.second.orEmpty())); panels.close() }
+                        else panels.open("Otro programa", "La ruta de su .exe, por ejemplo C:\\Program Files\\MPV\\mpv.exe") { TextPanel(draft.externalPlayer, "Ruta del programa") { update(draft.copy(externalPlayer = it.trim('"'))); panels.close() } }
+                    }
+                }
+                row("mpv") {
+                    val found = mpvFound
+                    OpenSetting(
+                        "Motor de vídeo (mpv)", if (found == null) "No se encuentra: vuelve a instalar Bambi o pon la ruta de mpv.exe." else "Bambi ya lleva el suyo. Solo hace falta tocarlo si quieres usar otro.",
+                        value = if (found == null) "No se encuentra" else if (draft.mpvPath.isBlank() || draft.mpvPath == "mpv") "El de Bambi" else "Otro", dot = if (found == null) Red else null,
+                    ) { origin -> panels.open("Motor de vídeo (mpv)", "Vacío, el que lleva Bambi.", origin) { TextPanel(draft.mpvPath.takeIf { it != "mpv" }.orEmpty(), "Ruta de mpv.exe") { update(draft.copy(mpvPath = it.trim('"').ifBlank { "mpv" })); panels.close() } } }
+                }
+            }
+            SettingsTab.AUDIO -> {
+                row("equalizer") {
+                    ChoiceSetting(
+                        "Ecualizador", "Ajusta graves y agudos del reproductor. Voces claras y Noche ayudan con los diálogos. También en el vídeo, con la tecla O.",
+                        listOf("Apagado", "Voces claras", "Noche (menos explosiones)", "Más graves", "Más agudos").map { Choice(it) }, EqualizerPreset.entries.indexOf(draft.equalizerPreset),
+                    ) { update(draft.copy(equalizer = EqualizerPreset.entries[it].name)) }
+                }
+                row("audio_delay") {
+                    StepSetting("Retardo del audio", "Si las voces van antes que los labios, súbelo. También en el vídeo, con la tecla O.", if (draft.audioDelayMs == 0) "0 ms" else "%+d ms".format(draft.audioDelayMs)) { step ->
+                        update(draft.copy(audioDelayMs = (draft.audioDelayMs + step * 25).coerceIn(-1000, 1000)))
+                    }
+                }
+                row("auto_subs") {
+                    SwitchSetting("Poner subtítulos en español solos", "Si el audio no está en español y el vídeo no los trae, Bambi los busca en internet y los pone.", draft.autoSubtitles) { update(draft.copy(autoSubtitles = it)) }
+                }
+                row("sub_size") {
+                    val sizes = listOf(80 to "Pequeños", 100 to "Normales", 125 to "Grandes", 150 to "Enormes")
+                    ChoiceSetting(
+                        "Tamaño de los subtítulos", "El color, el fondo, la letra y la posición se cambian en el vídeo: tecla C → «Editar subtítulos».",
+                        sizes.map { Choice(it.second) }, sizes.indexOfFirst { it.first == draft.subtitleStyle.size }, value = sizes.firstOrNull { it.first == draft.subtitleStyle.size }?.second ?: "${draft.subtitleStyle.size} %",
+                    ) { update(draft.copy(subtitleStyle = draft.subtitleStyle.copy(size = sizes[it].first))) }
+                }
+                row("sub_bars") { SwitchSetting("Subtítulos en las franjas negras", "En películas con franjas, bajan a ellas y no tapan la imagen.", draft.subtitlesOnBars) { update(draft.copy(subtitlesOnBars = it)) } }
+            }
+            SettingsTab.DOWNLOADS -> {
+                row("storage") {
+                    val folder = downloads?.folder?.path ?: draft.downloadDir.ifBlank { "Vídeos\\Bambi" }
+                    OpenSetting("Carpeta de las descargas", "Dónde se guarda lo que bajas para ver sin conexión.\n$folder", value = java.io.File(folder).name) { origin ->
+                        panels.open("Carpeta de las descargas", "Vacía, la carpeta Bambi dentro de Vídeos.", origin) {
+                            TextPanel(draft.downloadDir, "Por ejemplo, D:\\Películas") { update(draft.copy(downloadDir = it.trim('"'))); panels.close() }
+                            if (downloads != null) {
+                                Spacer(Modifier.height(14.dp))
+                                GhostButton("Abrir la carpeta") { downloads.folder.let { f -> f.mkdirs(); runCatching { java.awt.Desktop.getDesktop().open(f) } } }
+                            }
+                        }
+                    }
+                }
+                if (requests != null && profiles != null && profile?.kids != true) row("requests") {
+                    val pending = requests.pending.size
+                    OpenSetting("Peticiones familiares", "Lo que han pedido los perfiles infantiles. Al aprobarlo, aparece en su Mi lista.", value = if (pending == 0) "Ninguna" else if (pending == 1) "1 pendiente" else "$pending pendientes", dot = if (pending > 0) Amber else null) { origin ->
+                        panels.open(null, origin = origin, width = 620.dp) { PanelScroll { RequestsSection(requests, profiles) } }
+                    }
+                }
+            }
+            SettingsTab.NEARBY -> {
+                row("nearby") {
+                    SwitchSetting(
+                        "Seguir en otra tele",
+                        "Pasa lo que ves a otra tele de casa con Bambi, o recíbelo aquí. Con las mismas claves, por tu red y cifrado. En el vídeo: tecla O → «Pasar a otra tele». La primera vez, Windows puede pedir permiso de red: acéptalo.",
+                        draft.nearby,
+                    ) { update(draft.copy(nearby = it)) }
+                }
+                row("name") {
+                    val own = System.getenv("COMPUTERNAME") ?: "PC"
+                    OpenSetting("Nombre de este PC", "Con él lo ven las teles de casa al pasar lo que estás viendo.", value = draft.deviceName.ifBlank { own }) { origin ->
+                        panels.open("Nombre de este PC", "Vacío, el de Windows: $own.", origin) { TextPanel(draft.deviceName, own) { update(draft.copy(deviceName = it.take(40))); panels.close() } }
+                    }
+                }
+            }
+            SettingsTab.ABOUT -> {
+                row("update") {
+                    OpenSetting("Actualizaciones", "Bambi mira cada 6 horas si hay otra versión en GitHub.", value = update?.let { "Hay una nueva: ${it.version}" } ?: "Versión ${Updater.VERSION}", dot = update?.let { Green }) { origin ->
+                        panels.open(null, origin = origin) { UpdatesSection(update) { kotlin.system.exitProcess(0) } }
+                    }
+                }
+                row("backup") {
+                    OpenSetting("Copia de seguridad", "Perfiles, listas, lo visto y los ajustes en un archivo, para llevarlos a otro PC. Las claves no van dentro.") { origin ->
+                        panels.open("Copia de seguridad", "Las claves no van dentro.", origin) { BackupPanel() }
+                    }
+                }
+                row("cache") {
+                    var cleaned by remember { mutableStateOf(false) }
+                    OpenSetting("Liberar caché", "Borra las imágenes, los logos y el Inicio guardados. No toca ajustes, perfiles ni progreso.", value = if (cleaned) "Liberada" else null, dot = if (cleaned) Green else null, chevron = !cleaned) {
+                        HomeCache.clear()
+                        TitleFactsStore.clear()
+                        ImageCache.clear()
+                        cleaned = true
+                    }
+                }
+                row("setup") { OpenSetting("Guía de configuración", "Repite paso a paso la configuración del primer arranque.") { onSetup() } }
+                row("about") {
+                    OpenSetting("Bambi", "Catálogo de TMDB · fuentes de Torrentio · vídeo con mpv.\nTus ajustes están en ${ConfigStore.defaultFile().parentFile}. Las claves van cifradas con tu usuario de Windows.", value = "Versión ${Updater.VERSION}", chevron = false) {}
+                }
+            }
         }
+    }.list
 
-        // ---------------------------------------------------------------- contenido
-        Column(
-            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
-                .padding(start = 12.dp, end = 48.dp, top = 16.dp, bottom = 56.dp)
-                .wrapContentWidth(Alignment.Start)
-                .widthIn(max = 880.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
-        ) {
-            PageHeader(tab)
-            when (tab) {
-                SettingsTab.ACCOUNT -> {
-                    SettingsGroup("Catálogo") {
-                        KeyRow(
-                            icon = AppIcons.Movie,
-                            tint = Color(0xFF01B4E4),
-                            title = "TMDB",
-                            hint = "Carátulas, fichas y el catálogo. Gratis en themoviedb.org → Ajustes → API.",
-                            value = draft.tmdbKey,
-                            status = keys?.tmdb?.takeIf { draft.tmdbKey.isNotBlank() },
-                            checking = checking,
-                            link = TMDB_KEY_PAGE,
-                        ) { update(draft.copy(tmdbKey = it.trim())) }
+    CompositionLocalProvider(LocalHelp provides help, LocalSidePanels provides panels) {
+        Box(Modifier.fillMaxSize().background(ScreenGradient)) {
+            CompositionLocalProvider(LocalCovered provides (panels.current != null)) {
+                Row(Modifier.fillMaxSize().padding(start = 64.dp, end = 64.dp, top = 30.dp)) {
+                    val menu = remember { SettingsTab.entries.associateWith { FocusRequester() } }
+                    LaunchedEffect(Unit) { delay(50); runCatching { menu[tab]?.requestFocus() } }
+                    Column(Modifier.width(290.dp).fillMaxHeight()) {
+                        BackLink(onDone)
+                        PaneTitle("Ajustes")
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            tabs.forEach { t -> SideMenuItem(t.label, selected = t == tab, requester = menu.getValue(t)) { if (t != tab) { tab = t; help.text = "" } } }
+                        }
                     }
-                    SettingsGroup("Servicio debrid", footer = "Las fuentes llegan ya resueltas con tu servicio. Si cambias de servicio, cambia también la clave.") {
-                        SettingRow(AppIcons.Bolt, BambiColors.Cached, "Servicio", "El que usas para reproducir.")
-                        Pills(
-                            DebridService.entries.map { it.title to it },
-                            selected = draft.debridService,
-                            modifier = Modifier.padding(start = 70.dp, end = 20.dp, bottom = 16.dp),
-                        ) { update(draft.copy(debrid = it.name)) }
-                        RowDivider()
-                        KeyRow(
-                            icon = AppIcons.Key,
-                            tint = BambiColors.Gold,
-                            title = "Clave de ${draft.debridService.title}",
-                            hint = "La API key de tu cuenta.",
-                            value = draft.debridKey,
-                            status = keys?.debrid?.takeIf { draft.debridKey.isNotBlank() },
-                            checking = checking,
-                            link = keyPage(draft.debridService),
-                        ) { update(draft.copy(debridKey = it.trim())) }
-                        if (draft.debridService == DebridService.ALLDEBRID) {
-                            RowDivider()
-                            Box(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
-                                AllDebridConnect { key -> update(draft.copy(debridKey = key)) }
+                    Spacer(Modifier.width(44.dp))
+                    Column(Modifier.weight(1f).widthIn(max = 1080.dp).fillMaxHeight()) {
+                        Spacer(Modifier.height(BackHeight))
+                        PaneTitle(tab.label)
+                        key(tab) {
+                            val state = rememberLazyListState()
+                            LazyColumn(Modifier.weight(1f).fadeEdges(state), state = state, verticalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(bottom = 28.dp)) {
+                                itemsIndexed(entries, key = { _, it -> it.key }) { index, entry ->
+                                    val row = entry.row
+                                    if (row == null) Text(
+                                        entry.key, color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(start = 22.dp, top = if (index == 0) 0.dp else 20.dp, bottom = 5.dp),
+                                    ) else row()
+                                }
                             }
                         }
-                    }
-                    SettingsGroup("Debrid de reserva", footer = "Si el tuyo no tiene la fuente en caché o el enlace falla, Bambi prueba con este antes de pasar a otra.") {
-                        SettingRow(AppIcons.Bolt, Color(0xFFFF9F43), "Segundo servicio", "Opcional: otra cuenta de debrid.")
-                        Pills(
-                            listOf("Ninguno" to "") + DebridService.entries.filter { it != draft.debridService }.map { it.title to it.name },
-                            selected = draft.backupDebrid,
-                            modifier = Modifier.padding(start = 70.dp, end = 20.dp, bottom = 16.dp),
-                        ) { update(draft.copy(backupDebrid = it, backupKey = if (it == draft.backupDebrid) draft.backupKey else "")) }
-                        draft.backupService?.let { service ->
-                            RowDivider()
-                            KeyRow(
-                                icon = AppIcons.Key, tint = BambiColors.Gold, title = "Clave de ${service.title}", hint = "La API key de esa cuenta.",
-                                value = draft.backupKey, status = null, checking = false, link = keyPage(service),
-                            ) { update(draft.copy(backupKey = it.trim())) }
-                        }
-                    }
-                    SettingsGroup("Claves opcionales", footer = "Las dos son gratis. Sin ellas Bambi funciona igual.") {
-                        KeyRow(
-                            icon = AppIcons.Star, tint = BambiColors.Gold, title = "MDBList", hint = "Notas de IMDb, Rotten Tomatoes, Metacritic y Letterboxd en las fichas. mdblist.com → Preferences.",
-                            value = draft.mdbListKey, status = null, checking = false, link = "https://mdblist.com/preferences/", optional = true,
-                        ) { update(draft.copy(mdbListKey = it.trim())) }
-                        RowDivider()
-                        KeyRow(
-                            icon = AppIcons.Subtitles, tint = Color(0xFF46D369), title = "OpenSubtitles.com", hint = "Muchos más subtítulos al buscar en internet. opensubtitles.com → API consumers.",
-                            value = draft.openSubtitlesKey, status = null, checking = false, link = "https://www.opensubtitles.com/es/consumers", optional = true,
-                        ) { update(draft.copy(openSubtitlesKey = it.trim())) }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        GhostButton("Comprobar las claves", enabled = !checking) { checkKeys(draft) }
-                        if (checking) CircularProgressIndicator(Modifier.size(18.dp), color = BambiColors.Accent, strokeWidth = 2.dp)
-                        if (keys?.tmdb?.ok == true) GhostButton("Ir al Inicio", primary = true) { onDone() }
-                    }
-                }
-                SettingsTab.LOOK -> {
-                    SettingsGroup("Tema") {
-                        SkinPicker(draft.appSkin) { update(draft.copy(skin = it.name)) }
-                    }
-                    SettingsGroup("Fichas") {
-                        SwitchRow(LineIcons.Eye, Color(0xFFFF6FAE), "Ocultar spoilers", "Difumina la imagen y la sinopsis de los capítulos que no has visto.", draft.hideSpoilers) { update(draft.copy(hideSpoilers = it)) }
-                        RowDivider()
-                        SwitchRow(AppIcons.List, Color(0xFFFF9F43), "Reparto en las fichas", "Actores y personajes debajo de la sinopsis.", draft.showCast) { update(draft.copy(showCast = it)) }
-                    }
-                    SettingsGroup("Salvapantallas", footer = "Fondos de películas y series con la hora. Nunca sale mientras ves algo.") {
-                        SettingRow(AppIcons.Tv, Color(0xFFB18CFF), "Sin tocar nada durante", null) {
-                            Pills(listOf("Nunca" to 0, "3 min" to 3, "8 min" to 8, "15 min" to 15, "30 min" to 30), selected = draft.screensaverMinutes) { update(draft.copy(screensaverMinutes = it)) }
-                        }
-                    }
-                }
-                SettingsTab.PLAYBACK -> {
-                    SettingsGroup("Al ver") {
-                        SwitchRow(AppIcons.SkipNext, Color(0xFF4FA3FF), "Siguiente episodio automático", "Tarjeta en los créditos y el siguiente capítulo al acabar.", draft.autoNext) { update(draft.copy(autoNext = it)) }
-                        RowDivider()
-                        SwitchRow(AppIcons.Tv, Color(0xFFB18CFF), "Ajustar a la frecuencia de la pantalla", "Movimiento más suave en películas a 24 fps.", draft.matchRefresh) { update(draft.copy(matchRefresh = it)) }
-                        RowDivider()
-                        SwitchRow(AppIcons.Info, Color(0xFFFF9F43), "De qué va, al pausar", "El logo y la sinopsis de lo que estás viendo.", draft.pauseInfo) { update(draft.copy(pauseInfo = it)) }
-                        RowDivider()
-                        SwitchRow(AppIcons.Movie, Color(0xFF46D369), "Miniaturas en la barra de tiempo", "El fotograma de cada momento al pasar el ratón. Abre el vídeo una segunda vez.", draft.thumbnails) { update(draft.copy(thumbnails = it)) }
-                        RowDivider()
-                        SwitchRow(AppIcons.Star, BambiColors.Gold, "Preguntar la nota al terminar", "Al acabar una película o el último capítulo, para guardarla en Trakt.", draft.askRating) { update(draft.copy(askRating = it)) }
-                        RowDivider()
-                        SettingRow(AppIcons.Backspace, Color(0xFF4FA3FF), "Al reanudar, retroceder", null) {
-                            Pills(listOf("Nada" to 0, "5 s" to 5, "10 s" to 10, "20 s" to 20), selected = draft.resumeRewind) { update(draft.copy(resumeRewind = it)) }
-                        }
-                    }
-                    SettingsGroup("Sonido", footer = "También en el reproductor, con la tecla O. Lo que cambies allí se guarda aquí.") {
-                        SettingRow(AppIcons.Hdr, Color(0xFFB18CFF), "Ecualizador", "«Noche» suaviza los graves; «Voces claras» realza los diálogos.")
-                        Pills(
-                            listOf("Apagado", "Voces claras", "Noche", "Graves", "Agudos").zip(com.shieldstream.tv.model.EqualizerPreset.entries),
-                            selected = draft.equalizerPreset,
-                            modifier = Modifier.padding(start = 70.dp, end = 20.dp, bottom = 16.dp),
-                        ) { update(draft.copy(equalizer = it.name)) }
-                        RowDivider()
-                        SettingRow(AppIcons.FastForward, Color(0xFFFF6FAE), "Retardo del audio", "Si las voces van antes que los labios, súbelo.") {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                GhostButton("−") { update(draft.copy(audioDelayMs = (draft.audioDelayMs - 25).coerceAtLeast(-1000))) }
-                                Text("${draft.audioDelayMs} ms", color = Color.White, fontSize = 15.sp)
-                                GhostButton("+") { update(draft.copy(audioDelayMs = (draft.audioDelayMs + 25).coerceAtMost(1000))) }
-                            }
-                        }
-                    }
-                    SettingsGroup("Subtítulos", footer = "En el reproductor, botón CC (o la tecla C): «En internet» busca más y «Editar subtítulos» cambia color, fondo, letra, posición y sincronía en vivo.") {
-                        SwitchRow(
-                            AppIcons.Subtitles,
-                            Color(0xFF46D369),
-                            "Poner subtítulos en español automáticamente",
-                            "Si el audio no está en español y el vídeo no trae subtítulos en español, Bambi los busca en internet (OpenSubtitles y Podnapisi) y los pone.",
-                            draft.autoSubtitles,
-                        ) { update(draft.copy(autoSubtitles = it)) }
-                        RowDivider()
-                        SettingRow(AppIcons.Edit, Color(0xFF4FA3FF), "Tamaño de los subtítulos", null) {
-                            Pills(
-                                listOf("Pequeño" to 80, "Normal" to 100, "Grande" to 125, "Enorme" to 150),
-                                selected = draft.subtitleStyle.size,
-                            ) { update(draft.copy(subtitleStyle = draft.subtitleStyle.copy(size = it))) }
-                        }
-                        RowDivider()
-                        SwitchRow(AppIcons.Subtitles, Color(0xFFFF9F43), "Sobre las franjas negras", "En películas con franjas, los subtítulos bajan a ellas y no tapan la imagen.", draft.subtitlesOnBars) { update(draft.copy(subtitlesOnBars = it)) }
-                    }
-                    SettingsGroup("Idioma del contenido", footer = "Títulos, sinopsis y audio preferido. Los menús siguen en español.") {
-                        SettingRow(AppIcons.Translate, Color(0xFFFF6FAE), "Idioma", null) {
-                            Pills(
-                                com.shieldstream.tv.model.AppLanguage.entries.map { it.label to it },
-                                selected = com.shieldstream.tv.model.AppLanguage.entries.firstOrNull { it.name == draft.language }
-                                    ?: com.shieldstream.tv.model.AppLanguage.default(),
-                            ) { lang ->
-                                update(draft.copy(language = lang.name))
-                                com.shieldstream.tv.model.Lang.current = lang
-                                HomeCache.clear()
-                            }
-                        }
-                    }
-                    SettingsGroup("Reproductor") {
-                        val found = mpvFound
-                        SettingRow(
-                            AppIcons.Play,
-                            if (found != null) BambiColors.Cached else BambiColors.Accent,
-                            "mpv",
-                            found ?: "No se encuentra mpv: vuelve a descomprimir Bambi o pon la ruta de mpv.exe.",
+                        Text(
+                            saveError ?: help.text, color = if (saveError != null) Red else Color.White.copy(alpha = 0.72f), fontSize = 16.sp, lineHeight = 22.sp, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.height(118.dp).padding(start = 22.dp, end = 22.dp, top = 10.dp),
                         )
-                        RowDivider()
-                        Box(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-                            BambiTextField(draft.mpvPath, "Ruta de mpv (opcional; Bambi ya lleva el suyo)") { update(draft.copy(mpvPath = it)) }
-                        }
                     }
-                    val players = remember { ExternalPlayer.installed() }
-                    SettingsGroup("Abrir en otro reproductor", footer = "Lo que veas fuera de Bambi no guarda por dónde vas ni pasa solo al siguiente.") {
-                        Pills(
-                            listOf("El de Bambi" to "") + players,
-                            selected = draft.externalPlayer,
-                            modifier = Modifier.padding(20.dp),
-                        ) { update(draft.copy(externalPlayer = it)) }
-                        RowDivider()
-                        Box(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-                            BambiTextField(draft.externalPlayer, "O la ruta de otro .exe") { update(draft.copy(externalPlayer = it)) }
-                        }
-                    }
-                }
-                SettingsTab.SOURCES -> {
-                    SettingsGroup("Dónde buscar", footer = if (draft.addonsOnly) "Solo buscan tus addons de Stremio (Ajustes → Addons)." else "Apaga los que no uses: la lista llega antes.") {
-                        SwitchRow(AppIcons.Extension, Color(0xFFB18CFF), "Solo mis addons", "Apaga los buscadores de Bambi y usa solo tus addons de Stremio.", draft.addonsOnly) { update(draft.copy(addonsOnly = it)) }
-                        if (!draft.addonsOnly) com.shieldstream.tv.domain.SourceProvider.entries.filter { it != com.shieldstream.tv.domain.SourceProvider.AIOSTREAMS }.forEach { p ->
-                            RowDivider()
-                            SwitchRow(AppIcons.Search, Color(0xFF46D369), providerName(p), providerHint(p), p.name !in draft.disabledProviders) { on ->
-                                update(draft.copy(disabledProviders = if (on) draft.disabledProviders - p.name else draft.disabledProviders + p.name))
-                            }
-                        }
-                    }
-                    SettingsGroup("Al elegir fuente") {
-                        SwitchRow(AppIcons.SkipNext, Color(0xFF46D369), "La misma fuente en toda la serie", "El siguiente capítulo empieza con la misma versión si está lista.", draft.sameSource) { update(draft.copy(sameSource = it)) }
-                        RowDivider()
-                        SwitchRow(AppIcons.Star, BambiColors.Gold, "Castellano primero", "Las fuentes en castellano van delante y «Reproducir» las prueba antes.", draft.spanishFirst) { update(draft.copy(spanishFirst = it)) }
-                        RowDivider()
-                        SwitchRow(AppIcons.Star, Color(0xFFE50914), "Solo fuentes en español", "Lo mismo que «Solo en español» del panel de fuentes: «Reproducir» y el siguiente episodio solo prueban fuentes con audio en español.", draft.spanishOnly) { update(draft.copy(spanishOnly = it)) }
-                        RowDivider()
-                        SwitchRow(AppIcons.Lock, Color(0xFF4FA3FF), "No cambiar de fuente si la elegida falla", "Al elegir una a mano, solo se prueba esa.", draft.keepChosenSource) { update(draft.copy(keepChosenSource = it)) }
-                        RowDivider()
-                        SwitchRow(
-                            AppIcons.Movie,
-                            Color(0xFFFF9F43),
-                            "Ocultar lo que aún no se puede ver en España",
-                            "Quita del Inicio las películas que aún no han salido en digital en España (en cines casi nunca hay castellano). La búsqueda las sigue enseñando.",
-                            draft.hideUnreleased,
-                        ) {
-                            update(draft.copy(hideUnreleased = it))
-                            HomeCache.clear()
-                        }
-                    }
-                    SettingsGroup(null) { Box(Modifier.padding(20.dp)) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { ExclusionsSection(draft) { update(it) } } } }
-                    SettingsGroup(null) { Box(Modifier.padding(20.dp)) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { BrokenSourcesSection(BrokenSources.default) } } }
-                }
-                SettingsTab.ADDONS -> SettingsCard(null, null) { AddonsSection(draft.addons, repository) { update(draft.copy(addons = it)) } }
-                SettingsTab.TRAKT -> SettingsCard(null, null) { TraktSection(draft, onChange = { update(it) }, profile = profile, trakt = trakt) }
-                SettingsTab.DOWNLOADS -> {
-                    SettingsGroup("Descargas", footer = "Van de una en una y siguen donde estaban si se corta la red o cierras Bambi. Se empiezan desde la ficha o desde Fuentes.") {
-                        SettingRow(LineIcons.Download, Color(0xFF46D369), "Carpeta", downloads?.folder?.path ?: draft.downloadDir.ifBlank { "Vídeos\\Bambi" }) {
-                            GhostButton("Abrir") { downloads?.folder?.let { f -> f.mkdirs(); runCatching { java.awt.Desktop.getDesktop().open(f) } } }
-                        }
-                        RowDivider()
-                        Box(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-                            BambiTextField(draft.downloadDir, "Otra carpeta (por ejemplo, D:\\Películas)") { update(draft.copy(downloadDir = it)) }
-                        }
-                    }
-                }
-                SettingsTab.NEARBY -> {
-                    SettingsGroup("Seguir en otra pantalla", footer = "Funciona con las teles y los PC de casa que tengan Bambi con las mismas claves, por tu red y cifrado. La primera vez, el cortafuegos de Windows puede pedir permiso: acéptalo en redes privadas.") {
-                        SwitchRow(AppIcons.Tv, Color(0xFF4FA3FF), "Pasar lo que ves a otra tele, o recibirlo", "En el reproductor: tecla O → «Pasar a otra tele».", draft.nearby) { update(draft.copy(nearby = it)) }
-                        RowDivider()
-                        Box(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-                            BambiTextField(draft.deviceName, "Nombre de este PC (${System.getenv("COMPUTERNAME") ?: "PC"})") { update(draft.copy(deviceName = it.take(40))) }
-                        }
-                    }
-                }
-                SettingsTab.HOME -> if (profile != null && profiles != null) {
-                    SettingsGroup("Catálogo") {
-                        SwitchRow(AppIcons.Trending, Color(0xFFFF9F43), "Filas sin fin", "Al llegar al final de una fila, carga más títulos.", draft.endless) { update(draft.copy(endless = it)) }
-                    }
-                    HomeLayoutSection(profile, profiles)
-                    SettingsCard(null, null) { CategoriesSection(profile, profiles) }
-                }
-                SettingsTab.FAMILY -> if (requests != null && profiles != null) SettingsCard(null, null) { RequestsSection(requests, profiles) }
-                SettingsTab.ABOUT -> {
-                    SettingsCard(null, null) {
-                        UpdatesSection(update) { kotlin.system.exitProcess(0) }
-                    }
-                    BackupSection()
-                    Text("Tus ajustes están en ${ConfigStore.defaultFile().parentFile}. Las claves van cifradas con tu usuario de Windows.", color = BambiColors.Muted, fontSize = 12.sp)
                 }
             }
+            SidePanelHost(panels)
         }
     }
 }
 
-enum class SettingsTab(val label: String, val hint: String) {
-    ACCOUNT("Cuenta y claves", "Las claves con las que Bambi busca el catálogo y reproduce. Se guardan cifradas con tu usuario de Windows."),
-    LOOK("Apariencia", "El tema de la app, las fichas y el salvapantallas."),
-    PLAYBACK("Reproducción", "Cómo se ve: siguiente episodio, subtítulos, idioma y el reproductor."),
-    SOURCES("Fuentes", "Qué fuentes salen, en qué orden y cuáles no quieres ver nunca."),
-    ADDONS("Addons", "Más fuentes con tus addons de Stremio."),
-    TRAKT("Trakt", "Sincroniza lo que ves con la tele y con otros PC."),
-    HOME("Inicio", "Qué sale en el Inicio de este perfil: la portada, las filas y su orden, y las categorías."),
-    DOWNLOADS("Descargas", "Dónde se guarda lo que bajas para ver sin conexión."),
-    NEARBY("Otras teles", "Sigue en la tele lo que estás viendo aquí, o al revés."),
-    FAMILY("Peticiones", "Lo que han pedido los perfiles infantiles."),
-    ABOUT("Bambi", "Instalación, actualizaciones y dónde se guarda todo."),
-    ;
-
-    val icon: ImageVector
-        get() = when (this) {
-            ACCOUNT -> AppIcons.Key
-            LOOK -> AppIcons.Edit
-            DOWNLOADS -> LineIcons.Download
-            NEARBY -> AppIcons.Tv
-            PLAYBACK -> AppIcons.Play
-            SOURCES -> AppIcons.List
-            ADDONS -> AppIcons.Extension
-            TRAKT -> AppIcons.Check
-            HOME -> AppIcons.Home
-            FAMILY -> AppIcons.Mail
-            ABOUT -> AppIcons.Info
-        }
-
-    val tint: Color
-        get() = when (this) {
-            ACCOUNT -> Color(0xFFF5C451)
-            LOOK -> Color(0xFFFF6FAE)
-            DOWNLOADS -> Color(0xFF46D369)
-            NEARBY -> Color(0xFF4FA3FF)
-            PLAYBACK -> Color(0xFF4FA3FF)
-            SOURCES -> Color(0xFF46D369)
-            ADDONS -> Color(0xFFB18CFF)
-            TRAKT -> Color(0xFFED4C5C)
-            HOME -> Color(0xFFFF9F43)
-            FAMILY -> Color(0xFFFF6FAE)
-            ABOUT -> Color(0xFFB8BCC8)
-        }
-}
-
-// -------------------------------------------------------------------------------------------------------------------
-// Piezas
-// -------------------------------------------------------------------------------------------------------------------
-
-/** Cuadradito de color con el icono, como en los ajustes de macOS. */
-@Composable
-private fun IconTile(icon: ImageVector, tint: Color, size: androidx.compose.ui.unit.Dp = 36.dp) {
-    Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(tint.copy(alpha = 0.16f)),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.55f)) }
-}
+private val BackHeight = 42.dp
 
 @Composable
-private fun SettingsNavItem(tab: SettingsTab, selected: Boolean, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered = interaction.collectIsHoveredAsState().value || interaction.collectIsFocusedAsState().value
-    val bg by animateColorAsState(if (selected) BambiColors.SurfaceHigh else if (hovered) BambiColors.Surface else Color.Transparent)
-    Row(
-        Modifier.fillMaxWidth().clip(BambiShapes.Control).background(bg)
-            .hoverable(interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        IconTile(tab.icon, tab.tint, 30.dp)
-        Text(
-            tab.label,
-            color = if (selected) Color.White else BambiColors.Text.copy(alpha = 0.78f),
-            fontSize = 15.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-        )
-    }
-}
+private fun PaneTitle(text: String) =
+    Text(text, color = Color.White, fontSize = 32.sp, lineHeight = 39.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 20.dp, bottom = 18.dp))
 
+/** En la tele se vuelve con Atrás; con el ratón hace falta un sitio donde pulsar. */
 @Composable
-private fun PageHeader(tab: SettingsTab) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-        IconTile(tab.icon, tab.tint, 52.dp)
-        Column {
-            Text(tab.label, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text(tab.hint, color = BambiColors.Muted, fontSize = 14.sp)
-        }
-    }
-}
-
-/** Grupo de filas con su título encima y una nota debajo. */
-@Composable
-fun SettingsGroup(title: String?, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        title?.let {
-            Text(it.uppercase(), color = BambiColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp))
-        }
-        Column(
-            Modifier.fillMaxWidth().clip(BambiShapes.Panel).background(BambiColors.Surface)
-                .border(1.dp, BambiColors.Stroke, BambiShapes.Panel),
-            content = content,
-        )
-        footer?.let { Text(it, color = BambiColors.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp)) }
-    }
-}
-
-@Composable
-private fun RowDivider() {
-    Box(Modifier.fillMaxWidth().padding(start = 70.dp).height(1.dp).background(BambiColors.Stroke))
-}
-
-/** Una fila: icono, título, explicación y, a la derecha, su control. */
-@Composable
-private fun SettingRow(
-    icon: ImageVector,
-    tint: Color,
-    title: String,
-    subtitle: String?,
-    onClick: (() -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
-) {
+private fun BackLink(onBack: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    Row(
-        Modifier.fillMaxWidth()
-            .background(if (onClick != null && hovered) Color.White.copy(alpha = 0.03f) else Color.Transparent)
-            .then(if (onClick != null) Modifier.hoverable(interaction).clickable(interactionSource = interaction, indication = null, onClick = onClick) else Modifier)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        IconTile(icon, tint)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            subtitle?.let { Text(it, color = BambiColors.Muted, fontSize = 13.sp, lineHeight = 18.sp) }
-        }
-        trailing?.invoke()
+    Box(Modifier.height(BackHeight)) {
+        Text(
+            "←  Volver", color = Color.White.copy(alpha = if (hovered) 1f else 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 8.dp).clip(BambiShapes.Pill).hoverable(interaction)
+                .clickable(interactionSource = interaction, indication = null, enabled = !LocalCovered.current, onClick = onBack).padding(horizontal = 12.dp, vertical = 5.dp),
+        )
+    }
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// Filas
+// -------------------------------------------------------------------------------------------------------------------
+
+@Composable
+private fun SettingRow(title: String, help: String, onClick: (FocusRequester) -> Unit, logo: Pair<String, Color>? = null, trailing: @Composable RowScope.(ink: Color, hot: Boolean) -> Unit) {
+    val pane = LocalHelp.current
+    val requester = remember { FocusRequester() }
+    var hot by remember { mutableStateOf(false) }
+    // La explicación puede cambiar con la fila señalada (al tocar el propio ajuste).
+    val text by rememberUpdatedState(help)
+    FocusRow(onClick = { onClick(requester) }, requester = requester) { ink, isHot ->
+        LaunchedEffect(isHot, text) { hot = isHot; if (isHot) pane.text = text }
+        logo?.let { ServiceLogo(it); Spacer(Modifier.width(16.dp)) }
+        Text(title, color = ink, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(22.dp))
+        trailing(ink, isHot)
     }
 }
 
 @Composable
-private fun SwitchRow(icon: ImageVector, tint: Color, title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    SettingRow(icon, tint, title, subtitle, onClick = { onChange(!checked) }) { BambiSwitch(checked, onChange) }
+private fun SwitchSetting(title: String, help: String, checked: Boolean, onChange: (Boolean) -> Unit) =
+    SettingRow(title, help, onClick = { onChange(!checked) }) { _, hot -> TvSwitch(checked, onLight = hot) }
+
+/** Algo que se abre: un panel o una acción. [value] sale a la derecha y [dot], delante, dice cómo está. */
+@Composable
+private fun OpenSetting(title: String, help: String, value: String? = null, dot: Color? = null, logo: Pair<String, Color>? = null, chevron: Boolean = true, onClick: (FocusRequester) -> Unit) =
+    SettingRow(title, help, onClick = onClick, logo = logo) { ink, _ ->
+        if (dot != null) {
+            Box(Modifier.size(9.dp).background(dot, CircleShape))
+            Spacer(Modifier.width(9.dp))
+        }
+        value?.let {
+            Text(it, color = ink.copy(alpha = 0.68f), fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 340.dp))
+        }
+        if (chevron) {
+            Spacer(Modifier.width(8.dp))
+            Text("›", color = ink.copy(alpha = 0.68f), fontSize = 26.sp, lineHeight = 26.sp)
+        }
+    }
+
+/** Una de varias: abre el panel de la derecha con todas y la actual marcada. */
+@Composable
+private fun ChoiceSetting(title: String, help: String, choices: List<Choice>, selected: Int, value: String? = choices.getOrNull(selected)?.label, keepOpen: Boolean = false, onSelect: (Int) -> Unit) {
+    val panels = LocalSidePanels.current
+    val now by rememberUpdatedState(selected)
+    val options by rememberUpdatedState(choices)
+    val select by rememberUpdatedState(onSelect)
+    OpenSetting(title, help, value) { origin ->
+        panels.open(title, help, origin) {
+            PanelChoices(options, now) {
+                if (it != now || keepOpen) select(it)
+                if (!keepOpen) panels.close()
+            }
+        }
+    }
 }
+
+/** Un valor que sube y baja a saltos, sin salir de la fila. */
+@Composable
+private fun StepSetting(title: String, help: String, value: String, onStep: (Int) -> Unit) =
+    SettingRow(title, help, onClick = { onStep(1) }) { ink, _ ->
+        @Composable
+        fun button(label: String, step: Int) = Box(
+            Modifier.size(32.dp).clip(CircleShape).border(1.dp, ink.copy(alpha = 0.35f), CircleShape).clickable(enabled = !LocalCovered.current) { onStep(step) },
+            contentAlignment = Alignment.Center,
+        ) { Text(label, color = ink, fontSize = 18.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold) }
+        button("−", -1)
+        Text(value, color = ink.copy(alpha = 0.8f), fontSize = 17.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(92.dp))
+        button("+", 1)
+    }
+
+/** Fuentes que no se quieren ver: en el panel, encendidas las que sí. */
+@Composable
+private fun <T : Enum<T>> FilterSetting(title: String, help: String, values: List<T>, label: (T) -> String, excluded: () -> Set<String>, onChange: (Set<String>) -> Unit) {
+    val panels = LocalSidePanels.current
+    val shown = values.count { it.name !in excluded() }
+    OpenSetting(title, help, value = if (shown == values.size) "Todos" else if (shown == 0) "Ninguno" else "$shown de ${values.size}") { origin ->
+        panels.open(title, help, origin) {
+            PanelChoices(values.map { Choice(label(it)) }, checked = { values[it].name !in excluded() }) { index ->
+                val name = values[index].name
+                onChange(if (name in excluded()) excluded() - name else excluded() + name)
+            }
+        }
+    }
+}
+
+private fun logoOf(service: DebridService): Pair<String, Color> = when (service) {
+    DebridService.REAL_DEBRID -> "RD" to Color(0xFF6DB33F)
+    DebridService.TORBOX -> "TB" to Color(0xFF7C5CFF)
+    DebridService.PREMIUMIZE -> "PM" to Color(0xFFE5533D)
+    DebridService.ALLDEBRID -> "AD" to Color(0xFFE9A21B)
+    DebridService.DEBRID_LINK -> "DL" to Color(0xFF2F7DE1)
+    DebridService.OFFCLOUD -> "OC" to Color(0xFF1FA58E)
+}
+
+@Composable
+private fun ServiceLogo(logo: Pair<String, Color>) {
+    Box(Modifier.size(34.dp).background(logo.second, CircleShape), contentAlignment = Alignment.Center) {
+        if (logo.first == "+") Icon(AppIcons.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        else Text(logo.first, fontFamily = BambiFonts.display, fontSize = 16.sp, color = Color.White)
+    }
+}
+
+/** Cuenta o clave de un servicio: a la derecha cómo está; al pulsarla, el panel para cambiarla. */
+@Composable
+private fun KeySetting(
+    title: String,
+    logo: Pair<String, Color>,
+    about: String,
+    value: String,
+    link: String,
+    required: Boolean = false,
+    /** Resultado de probarla; nulo si no se comprueba. */
+    status: (() -> KeyStatus?)? = null,
+    checking: () -> Boolean = { false },
+    extra: (@Composable () -> Unit)? = null,
+    current: () -> String,
+    onSave: (String) -> Unit,
+) {
+    val panels = LocalSidePanels.current
+    fun state(key: String): Pair<Color?, String> {
+        val result = status?.invoke()
+        return when {
+            key.isBlank() -> (if (required) Amber else null) to "Sin configurar"
+            status == null -> Green to "Configurado"
+            result == null -> null to if (checking()) "Comprobando…" else "Sin comprobar"
+            result.ok -> Green to "Conectado"
+            else -> Red to "No funciona"
+        }
+    }
+    val (dot, label) = state(value)
+    val problem = status?.invoke()?.takeIf { value.isNotBlank() }?.message
+    val help = listOfNotNull(problem, about, value.takeIf { it.isNotBlank() }?.let { "Clave: •••• ${it.takeLast(4)}" }).joinToString("\n")
+    val save by rememberUpdatedState(onSave)
+    OpenSetting(title, help, value = label, dot = dot, logo = logo) { origin ->
+        panels.open(title, about, origin, 520.dp) {
+            val (color, text) = state(current())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                color?.let { Box(Modifier.size(9.dp).background(it, CircleShape)); Spacer(Modifier.width(9.dp)) }
+                Text(text + current().takeIf { it.isNotBlank() }?.let { "  ·  •••• ${it.takeLast(4)}" }.orEmpty(), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
+            status?.invoke()?.takeIf { !it.ok && current().isNotBlank() }?.let { Text(it.message, color = Red, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp)) }
+            Spacer(Modifier.height(18.dp))
+            // Al guardar, el campo se vacía y arriba se ve si la clave vale.
+            key(current()) { TextPanel("", if (current().isBlank()) "Pega aquí la clave" else "Clave nueva", save = if (status != null) "Comprobar y guardar" else "Guardar", needed = true) { save(it) } }
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GhostButton("Dónde sacar la clave  ↗") { openInBrowser(link) }
+                if (current().isNotBlank()) GhostButton("Quitar clave") { save("") }
+            }
+            extra?.let { Spacer(Modifier.height(24.dp)); it() }
+        }
+    }
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// Paneles
+// -------------------------------------------------------------------------------------------------------------------
+
+/** Para el contenido largo que no es una lista de opciones. */
+@Composable
+private fun ColumnScope.PanelScroll(content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+
+/** Un campo de texto con «Pegar» y «Guardar» (o Intro). [needed]: vacío no se guarda. */
+@Composable
+private fun TextPanel(initial: String, placeholder: String, save: String = "Guardar", needed: Boolean = false, onSave: (String) -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    val focus = remember { FocusRequester() }
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    LaunchedEffect(Unit) { delay(180); runCatching { focus.requestFocus() } }
+    fun done() { if (!needed || text.isNotBlank()) onSave(text.trim()) }
+    BasicTextField(
+        value = text,
+        onValueChange = { text = it.replace("\n", "") },
+        singleLine = true,
+        textStyle = TextStyle(color = Color.White, fontSize = 17.sp, fontFamily = FontFamily.Monospace),
+        cursorBrush = SolidColor(Color.White),
+        interactionSource = interaction,
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).onPreviewKeyEvent { e ->
+            if (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)) { done(); true } else false
+        },
+        decorationBox = { field ->
+            Box(
+                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                    .border(if (focused) 2.dp else 1.dp, Color.White.copy(alpha = if (focused) 1f else 0.2f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+            ) {
+                if (text.isEmpty()) Text(placeholder, color = Color.White.copy(alpha = 0.35f), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                field()
+            }
+        },
+    )
+    Spacer(Modifier.height(14.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        GhostButton(save, primary = true) { done() }
+        GhostButton("Pegar") { clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let { text = it.replace("\n", "") } }
+    }
+}
+
+/** Las filas del Inicio: encenderlas, apagarlas y ordenarlas. */
+@Composable
+private fun ColumnScope.HomeRowsPanel(layout: HomeLayout, lists: List<CustomList>, onSave: (HomeLayout) -> Unit) {
+    val available = HomeLayout.available(HomeLayout.CATALOG_ROWS_ALL, lists)
+    val all = layout.all(available)
+    val state = rememberLazyListState()
+    LazyColumn(Modifier.weight(1f).fadeEdges(state), state = state, verticalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+        itemsIndexed(all, key = { _, id -> id }) { index, id ->
+            val on = id !in layout.hidden
+            FocusRow(onClick = { onSave(layout.toggle(id)) }, modifier = Modifier.animateItem()) { ink, hot ->
+                Text(HomeLayout.label(id, lists), color = ink.copy(alpha = if (on) 1f else 0.5f), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                @Composable
+                fun arrow(label: String, enabled: Boolean, step: Int) = Box(
+                    Modifier.size(34.dp).clip(CircleShape).clickable(enabled = enabled) { onSave(layout.move(id, step, available)) }, contentAlignment = Alignment.Center,
+                ) { Text(label, color = ink.copy(alpha = if (enabled) 0.8f else 0.2f), fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                arrow("↑", index > 0, -1)
+                arrow("↓", index < all.lastIndex, 1)
+                Spacer(Modifier.width(10.dp))
+                TvSwitch(on, onLight = hot)
+            }
+        }
+    }
+    Box(Modifier.padding(top = 10.dp, bottom = 28.dp)) { GhostButton("Como al principio", enabled = layout != HomeLayout()) { onSave(HomeLayout()) } }
+}
+
+@Composable
+private fun BackupPanel() {
+    var message by remember { mutableStateOf<String?>(null) }
+    var restored by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        PanelAction("Guardar una copia", "En un archivo, donde quieras") {
+            Backup.chooseSave()?.let { file -> message = runCatching { Backup.write(file); "Guardada en $file" }.getOrElse { "No se ha podido guardar (${it.message})." } }
+        }
+        PanelAction("Recuperar una copia", "Sustituye lo que hay ahora en este PC") {
+            Backup.chooseOpen()?.let { file ->
+                runCatching { Backup.read(file) }
+                    .onSuccess { restored = true; message = "Recuperada. Cierra Bambi y vuelve a abrirlo para verla." }
+                    .onFailure { message = it.message ?: "No se ha podido leer ese archivo." }
+            }
+        }
+        message?.let { Text(it, color = Color.White.copy(alpha = 0.72f), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 10.dp)) }
+        // Sin guardar nada más: lo recuperado es lo que tiene que quedar.
+        if (restored) Box(Modifier.padding(top = 10.dp)) { GhostButton("Cerrar Bambi", primary = true) { Runtime.getRuntime().halt(0) } }
+    }
+}
+
+@Composable
+private fun PanelAction(label: String, note: String, onClick: () -> Unit) = FocusRow(onClick = onClick) { ink, _ ->
+    Column(Modifier.weight(1f)) {
+        Text(label, color = ink, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+        Text(note, color = ink.copy(alpha = 0.62f), fontSize = 14.sp, lineHeight = 18.sp)
+    }
+}
+
+/** Muestra de un tema: su fondo, su botón y sus carátulas. */
+@Composable
+private fun SkinSample(skin: AppSkin) {
+    val t = Skins.of(skin)
+    val frame = RoundedCornerShape(9.dp)
+    val image = RoundedCornerShape(if (t.floatingBar) 8.dp else 3.dp)
+    Column(Modifier.size(width = 124.dp, height = 74.dp).background(t.background, frame).border(1.dp, Color.White.copy(alpha = 0.18f), frame).padding(10.dp)) {
+        Box(Modifier.size(width = 40.dp, height = 11.dp).background(BambiColors.Accent, if (t.floatingBar) CircleShape else RoundedCornerShape(3.dp)))
+        if (t.classic) {
+            Row(Modifier.padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(4) { Box(Modifier.size(width = 21.dp, height = 32.dp).background(t.surfaceHigh, image).border(1.dp, t.stroke, image)) }
+            }
+            return@Column
+        }
+        repeat(2) { line ->
+            Spacer(Modifier.height(if (line == 0) 7.dp else 5.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(3) { Box(Modifier.size(width = 30.dp, height = 15.dp).background(t.surfaceHigh, image).border(1.dp, t.stroke, image)) }
+            }
+        }
+    }
+}
+
+private fun providerName(p: SourceProvider): String = when (p) {
+    SourceProvider.CASTELLANO -> "Castellano"
+    SourceProvider.TORRENTIO -> "Torrentio"
+    SourceProvider.PEERFLIX -> "Peerflix"
+    SourceProvider.KNABEN -> "Knaben"
+    SourceProvider.THEPIRATEBAY -> "The Pirate Bay"
+    SourceProvider.NYAA -> "Nyaa"
+    SourceProvider.COMET -> "Comet"
+    SourceProvider.AIOSTREAMS -> "AIOStreams"
+}
+
+private fun providerHint(p: SourceProvider): String = when (p) {
+    SourceProvider.CASTELLANO -> "El buscador propio de Bambi en webs españolas."
+    SourceProvider.TORRENTIO -> "El más completo; también dice qué está en caché."
+    SourceProvider.PEERFLIX -> "Más fuentes en español."
+    SourceProvider.KNABEN, SourceProvider.THEPIRATEBAY -> "Buscador propio de Bambi."
+    SourceProvider.NYAA -> "Anime."
+    SourceProvider.COMET -> "Otro buscador, con tu clave de debrid."
+    SourceProvider.AIOSTREAMS -> ""
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// Piezas que usan también otras pantallas
+// -------------------------------------------------------------------------------------------------------------------
 
 @Composable
 fun BambiSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -577,137 +840,6 @@ fun BambiSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
             uncheckedBorderColor = Color.White.copy(alpha = 0.18f),
         ),
     )
-}
-
-/** Selector en pastillas (la elegida, blanca), como los filtros de Netflix. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun <T> Pills(options: List<Pair<String, T>>, selected: T, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
-    androidx.compose.foundation.layout.FlowRow(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        options.forEach { (label, value) ->
-            val on = value == selected
-            val interaction = remember { MutableInteractionSource() }
-            val hovered by interaction.collectIsHoveredAsState()
-            Box(
-                Modifier.clip(BambiShapes.Pill)
-                    .background(if (on) Color.White else if (hovered) BambiColors.SurfaceHigh else Color.Transparent)
-                    .border(1.dp, if (on) Color.White else Color.White.copy(alpha = 0.22f), BambiShapes.Pill)
-                    .hoverable(interaction)
-                    .clickable(interactionSource = interaction, indication = null) { onSelect(value) }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) { Text(label, color = if (on) Color.Black else Color.White, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium) }
-        }
-    }
-}
-
-@Composable
-private fun BambiTextField(
-    value: String,
-    label: String,
-    password: Boolean = false,
-    onEnter: (() -> Unit)? = null,
-    onChange: (String) -> Unit,
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        singleLine = true,
-        visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-        shape = BambiShapes.Control,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = Color.White.copy(alpha = 0.8f),
-            unfocusedBorderColor = Color.White.copy(alpha = 0.18f),
-            focusedLabelColor = Color.White,
-            unfocusedLabelColor = BambiColors.Muted,
-            cursorColor = BambiColors.Accent,
-            focusedTextColor = Color.White,
-            unfocusedTextColor = Color.White,
-        ),
-        modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
-            if (onEnter != null && event.type == KeyEventType.KeyDown && (event.key == Key.Enter || event.key == Key.NumPadEnter)) {
-                onEnter(); true
-            } else {
-                false
-            }
-        },
-    )
-}
-
-/**
- * Una clave: guardada se ve tapada («•••• a3f9») con su estado (correcta / no vale) y «Cambiar»; al cambiarla o si
- * está vacía, el campo para pegarla (o el botón «Pegar», que la coge del portapapeles).
- *
- * El campo se queda abierto hasta pulsar «Listo» o Intro. Antes se cerraba solo en cuanto tenía una letra (porque «ya
- * había clave»): al escribir o pegar a medias desaparecía y había que darle a «Cambiar» para seguir.
- */
-@Composable
-private fun KeyRow(
-    icon: ImageVector,
-    tint: Color,
-    title: String,
-    hint: String,
-    value: String,
-    status: KeyStatus?,
-    checking: Boolean,
-    link: String,
-    optional: Boolean = false,
-    onChange: (String) -> Unit,
-) {
-    var editing by remember(title) { mutableStateOf(value.isBlank()) }
-    // Si la clave se borra (o se cambia de servicio y no hay), el campo se abre solo.
-    LaunchedEffect(title, value.isBlank()) { if (value.isBlank()) editing = true }
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    fun done() { if (value.isNotBlank()) editing = false }
-    Column {
-        SettingRow(icon, tint, title, if (status != null && !status.ok) status.message else hint) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                when {
-                    value.isBlank() && optional -> Text("Opcional", color = BambiColors.Muted, fontSize = 13.sp)
-                    value.isBlank() -> StatusPill("Falta", ok = false)
-                    checking && status == null -> CircularProgressIndicator(Modifier.size(16.dp), color = BambiColors.Muted, strokeWidth = 2.dp)
-                    status != null -> StatusPill(if (status.ok) "Correcta" else "No vale", ok = status.ok)
-                }
-                if (!editing) {
-                    Text("•••• " + value.takeLast(4), color = BambiColors.Muted, fontSize = 14.sp)
-                    GhostButton("Cambiar") { editing = true }
-                }
-            }
-        }
-        if (editing) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 70.dp, end = 20.dp, bottom = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(Modifier.weight(1f)) {
-                    BambiTextField(value, "Pega aquí la clave (Ctrl+V)", password = true, onEnter = ::done) { onChange(it.trim()) }
-                }
-                GhostButton("Pegar") {
-                    clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let { onChange(it) }
-                }
-                if (value.isNotBlank()) GhostButton("Listo", primary = true) { done() }
-            }
-        }
-        Row(Modifier.padding(start = 62.dp, bottom = 8.dp)) { LinkButton("Dónde sacar la clave", link) }
-    }
-}
-
-@Composable
-private fun StatusPill(text: String, ok: Boolean) {
-    val color = if (ok) BambiColors.Cached else BambiColors.Accent
-    Row(
-        Modifier.clip(BambiShapes.Pill).background(color.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(Modifier.size(7.dp).background(color, CircleShape))
-        Text(text, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-    }
 }
 
 /** Botón discreto (o blanco, si es el principal), con el mismo aire que los de la ficha. */
@@ -738,40 +870,6 @@ fun GhostButton(label: String, primary: Boolean = false, enabled: Boolean = true
     }
 }
 
-/** Tarjeta de ajustes para las secciones largas (addons, Trakt…), con el mismo estilo que los grupos. */
-@Composable
-fun SettingsCard(title: String?, hint: String?, content: @Composable () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().clip(BambiShapes.Panel).background(BambiColors.Surface)
-            .border(1.dp, BambiColors.Stroke, BambiShapes.Panel)
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        if (title != null) {
-            Column {
-                Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                hint?.let { Text(it, color = BambiColors.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
-            }
-        }
-        content()
-    }
-}
-
-/** Interruptor con título y explicación (para las secciones de otros ficheros). */
-@Composable
-fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onChange(!checked) },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontSize = 15.sp)
-            subtitle?.let { Text(it, color = BambiColors.Muted, fontSize = 13.sp) }
-        }
-        BambiSwitch(checked, onChange)
-    }
-}
-
 /** Botón que abre una web en el navegador del PC. */
 @Composable
 fun LinkButton(label: String, url: String) {
@@ -780,6 +878,7 @@ fun LinkButton(label: String, url: String) {
 
 @Composable
 internal fun Section(title: String, hint: String) {
+    if (LocalInPanel.current) return PanelTitle(title, hint)
     Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Text(hint, color = BambiColors.Muted, fontSize = 13.sp, lineHeight = 18.sp)
@@ -794,208 +893,8 @@ internal fun StatusLine(status: KeyStatus) {
     }
 }
 
-/**
- * El Inicio a gusto de cada perfil (sugerencia del foro): qué va en la portada y qué filas salen, en qué orden. Se
- * puede dejar casi vacío (sin portada y con solo «Seguir viendo», por ejemplo).
- */
-@Composable
-private fun HomeLayoutSection(profile: DesktopProfile, profiles: ProfileStore) {
-    val layout = profile.homeLayout
-    val library = profiles.library(profile)
-    fun save(next: HomeLayout) {
-        profiles.save(profile.copy(homeLayout = next))
-        HomeCache.clear()
-    }
-    SettingsGroup("Portada", footer = "La imagen grande de arriba, con «Reproducir» y «Más información».") {
-        Box(Modifier.padding(20.dp)) {
-            Pills(
-                listOf(
-                    "Automática (tendencias)" to HomeLayout.AUTO,
-                    "Top 10 de hoy" to HomeLayout.TOP10,
-                    "De Mi lista" to HomeLayout.MYLIST,
-                    "Sin portada" to HomeLayout.NONE,
-                ),
-                layout.billboard,
-            ) { save(layout.copy(billboard = it)) }
-        }
-    }
-    val available = HomeLayout.available(HomeLayout.CATALOG_ROWS_ALL, library.lists)
-    val all = layout.all(available)
-    SettingsGroup("Filas del Inicio", footer = "Enciende o apaga cada fila y súbela o bájala. Las listas nuevas (y las de Trakt) se añaden al final.") {
-        all.forEachIndexed { index, id ->
-            if (index > 0) RowDivider()
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                val on = id !in layout.hidden
-                Text(
-                    HomeLayout.label(id, library.lists),
-                    color = if (on) Color.White else BambiColors.Muted,
-                    fontSize = 15.sp,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                GhostButton("↑", enabled = index > 0) { save(layout.move(id, -1, available)) }
-                GhostButton("↓", enabled = index < all.lastIndex) { save(layout.move(id, 1, available)) }
-                BambiSwitch(on) { save(layout.toggle(id)) }
-            }
-        }
-        RowDivider()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.End) {
-            GhostButton("Como al principio", enabled = layout != HomeLayout()) { save(HomeLayout()) }
-        }
-    }
-}
-
-/** Categorías del Inicio de este perfil (como en la tele, cada perfil elige las suyas). */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun CategoriesSection(profile: DesktopProfile, profiles: ProfileStore) {
-    Section("Categorías del Inicio", "Las que se ven debajo de las filas principales en «${profile.name}».")
-    androidx.compose.foundation.layout.FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        com.shieldstream.tv.model.Category.entries
-            .filter { !profile.kids || it in com.shieldstream.tv.model.Category.KIDS_SAFE }
-            .forEach { c ->
-                val visible = c.name !in profile.hiddenCategories
-                FilterChip(
-                    selected = visible,
-                    onClick = {
-                        val hidden = if (visible) profile.hiddenCategories + c.name else profile.hiddenCategories - c.name
-                        profiles.save(profile.copy(hiddenCategories = hidden))
-                    },
-                    label = { Text(CategorySpecs.title(c)) },
-                )
-            }
-    }
-}
-
-/** Fuentes que no quieres ver nunca, como en la tele: por calidad, HDR o audio. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun ExclusionsSection(draft: DesktopConfig, onChange: (DesktopConfig) -> Unit) {
-    Section("Excluir fuentes", "Marca lo que no quieras ver en la lista de fuentes ni en «Reproducir».")
-    @Composable
-    fun <T : Enum<T>> chips(title: String, values: List<T>, label: (T) -> String, selected: Set<String>, onToggle: (Set<String>) -> Unit) {
-        Text(title, color = BambiColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            values.forEach { v ->
-                val on = v.name in selected
-                FilterChip(selected = on, onClick = { onToggle(if (on) selected - v.name else selected + v.name) }, label = { Text(label(v)) })
-            }
-        }
-    }
-    chips("CALIDAD", com.shieldstream.tv.model.Quality.entries, { it.label }, draft.excludedQualities) { onChange(draft.copy(excludedQualities = it)) }
-    chips("HDR", com.shieldstream.tv.model.HdrType.entries.filter { it != com.shieldstream.tv.model.HdrType.SDR }, { it.label }, draft.excludedHdr) { onChange(draft.copy(excludedHdr = it)) }
-    chips("AUDIO", com.shieldstream.tv.model.AudioCodec.entries, { it.label }, draft.excludedAudio) { onChange(draft.copy(excludedAudio = it)) }
-}
-
 /** Solo para la prueba con datos reales: abrir Ajustes en una sección. */
 object SettingsTourHook {
     @Volatile
     var tab: SettingsTab? = null
-}
-
-/** Los cuatro temas, cada uno con su miniatura. */
-@Composable
-private fun SkinPicker(selected: com.shieldstream.tv.model.AppSkin, onSelect: (com.shieldstream.tv.model.AppSkin) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        com.shieldstream.tv.model.AppSkin.entries.forEach { skin ->
-            val tokens = Skins.of(skin)
-            val on = skin == selected
-            Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { onSelect(skin) },
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(12.dp)).background(tokens.background)
-                        .border(if (on) 2.dp else 1.dp, if (on) Color.White else Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth(if (tokens.floatingBar) 0.7f else 1f).height(12.dp).align(Alignment.CenterHorizontally)
-                            .clip(if (tokens.floatingBar) CircleShape else RoundedCornerShape(3.dp)).background(tokens.surfaceHigh),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        repeat(if (tokens.classic) 5 else 3) { i ->
-                            Box(
-                                Modifier.weight(1f).height(if (tokens.classic) 50.dp else 36.dp).clip(tokens.poster)
-                                    .background(if (i == 0) BambiColors.Accent.copy(alpha = 0.85f) else tokens.placeholder).border(1.dp, tokens.stroke, tokens.poster),
-                            )
-                        }
-                    }
-                }
-                Text(Skins.label(skin), color = if (on) Color.White else BambiColors.Muted, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
-            }
-        }
-    }
-}
-
-/** Copia de seguridad y limpieza de lo guardado para ir más rápido. */
-@Composable
-private fun BackupSection() {
-    var message by remember { mutableStateOf<String?>(null) }
-    var restored by remember { mutableStateOf(false) }
-    SettingsGroup("Copia de seguridad", footer = message ?: "Perfiles, listas, lo visto y los ajustes. Las claves no van dentro.") {
-        SettingRow(AppIcons.Memory, Color(0xFF4FA3FF), "Llevarlo a otro PC", "Guarda la copia en un archivo y elígelo en el otro.") {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GhostButton("Guardar") {
-                    Backup.chooseSave()?.let { file ->
-                        message = runCatching { Backup.write(file); "Guardada en $file" }.getOrElse { "No se ha podido guardar (${it.message})." }
-                    }
-                }
-                GhostButton("Recuperar") {
-                    Backup.chooseOpen()?.let { file ->
-                        runCatching { Backup.read(file) }
-                            .onSuccess { restored = true; message = "Recuperada. Cierra Bambi y vuelve a abrirlo para verla." }
-                            .onFailure { message = it.message ?: "No se ha podido leer ese archivo." }
-                    }
-                }
-            }
-        }
-        if (restored) {
-            RowDivider()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.End) {
-                // Sin guardar nada más: lo recuperado es lo que tiene que quedar.
-                GhostButton("Cerrar Bambi", primary = true) { Runtime.getRuntime().halt(0) }
-            }
-        }
-        RowDivider()
-        var cleaned by remember { mutableStateOf(false) }
-        SettingRow(AppIcons.Delete, BambiColors.Accent, "Limpiar la caché", "Imágenes, logos y filas del Inicio. Se vuelven a bajar solas.") {
-            GhostButton(if (cleaned) "Hecho" else "Limpiar", enabled = !cleaned) {
-                HomeCache.clear()
-                TitleFactsStore.clear()
-                ImageCache.clear()
-                cleaned = true
-            }
-        }
-    }
-}
-
-private fun providerName(p: com.shieldstream.tv.domain.SourceProvider): String = when (p) {
-    com.shieldstream.tv.domain.SourceProvider.CASTELLANO -> "Castellano"
-    com.shieldstream.tv.domain.SourceProvider.TORRENTIO -> "Torrentio"
-    com.shieldstream.tv.domain.SourceProvider.PEERFLIX -> "Peerflix"
-    com.shieldstream.tv.domain.SourceProvider.KNABEN -> "Knaben"
-    com.shieldstream.tv.domain.SourceProvider.THEPIRATEBAY -> "The Pirate Bay"
-    com.shieldstream.tv.domain.SourceProvider.NYAA -> "Nyaa"
-    com.shieldstream.tv.domain.SourceProvider.COMET -> "Comet"
-    com.shieldstream.tv.domain.SourceProvider.AIOSTREAMS -> "AIOStreams"
-}
-
-private fun providerHint(p: com.shieldstream.tv.domain.SourceProvider): String = when (p) {
-    com.shieldstream.tv.domain.SourceProvider.CASTELLANO -> "El buscador propio de Bambi en webs españolas."
-    com.shieldstream.tv.domain.SourceProvider.TORRENTIO -> "El más completo; también dice qué está en caché."
-    com.shieldstream.tv.domain.SourceProvider.PEERFLIX -> "Más fuentes en español."
-    com.shieldstream.tv.domain.SourceProvider.KNABEN, com.shieldstream.tv.domain.SourceProvider.THEPIRATEBAY -> "Buscador propio de Bambi."
-    com.shieldstream.tv.domain.SourceProvider.NYAA -> "Anime."
-    com.shieldstream.tv.domain.SourceProvider.COMET -> "Otro buscador, con tu clave de debrid."
-    com.shieldstream.tv.domain.SourceProvider.AIOSTREAMS -> ""
 }
