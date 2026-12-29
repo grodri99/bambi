@@ -149,6 +149,26 @@ class Version1013Test {
     }
 
     @Test
+    fun `the player looks like the theme and brings its own fonts`() {
+        assertTrue("bambi-skin=14:14:18:28:16161D:13" in BambiScript.options(null, false, extras = BambiScript.Extras(skin = AppSkin.GLASS)))
+        assertTrue("bambi-bars=no" in BambiScript.options(null, false, extras = BambiScript.Extras(bars = false)))
+        val fonts = BambiScript.writeFonts(tmp.root)
+        assertEquals(setOf("roboto_400.ttf", "roboto_500.ttf", "roboto_600.ttf", "roboto_700.ttf", "bebas_neue.ttf"), fonts.list()!!.toSet())
+        assertTrue(fonts.listFiles()!!.all { it.length() > 10_000 })
+    }
+
+    @Test
+    fun `thumbnails are asked from the middle outwards and get round corners`() {
+        assertEquals(listOf(5, 6, 4, 7, 3, 8, 9, 10), ThumbServer.around(5, 1))
+        assertEquals(listOf(1, 0, 2, 3), ThumbServer.around(1, -1))
+        val pixels = ByteArray(20 * 10 * 4) { -1 }
+        ThumbServer.round(pixels, 20, 10, 4.0)
+        assertEquals(0, pixels[3].toInt())
+        assertEquals(-1, pixels[(5 * 20 + 10) * 4 + 3].toInt())
+        assertEquals(-1, pixels[(5 * 20) * 4 + 3].toInt())
+    }
+
+    @Test
     fun `a half-minute clip instead of a huge file is a notice from the service`() {
         val item = CatalogItem("1", null, MediaType.MOVIE, "Peli", "", null, null, 2026, 7f)
         fun request(gb: Int, trailer: Boolean = false) = PlayRequest(source("x", gb = gb), item, null, "Peli", trailer = trailer)

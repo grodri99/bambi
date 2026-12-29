@@ -376,12 +376,12 @@ fun SettingsScreen(
             SettingsTab.AUDIO -> {
                 row("equalizer") {
                     ChoiceSetting(
-                        "Ecualizador", "Ajusta graves y agudos del reproductor. Voces claras y Noche ayudan con los diálogos. También en el vídeo, con la tecla O.",
+                        "Ecualizador", "Ajusta graves y agudos del reproductor. Voces claras y Noche ayudan con los diálogos.",
                         listOf("Apagado", "Voces claras", "Noche (menos explosiones)", "Más graves", "Más agudos").map { Choice(it) }, EqualizerPreset.entries.indexOf(draft.equalizerPreset),
                     ) { update(draft.copy(equalizer = EqualizerPreset.entries[it].name)) }
                 }
                 row("audio_delay") {
-                    StepSetting("Retardo del audio", "Si las voces van antes que los labios, súbelo. También en el vídeo, con la tecla O.", if (draft.audioDelayMs == 0) "0 ms" else "%+d ms".format(draft.audioDelayMs)) { step ->
+                    StepSetting("Retardo del audio", "Si las voces van antes que los labios, súbelo. También en el vídeo, en «Audio y subtítulos».", if (draft.audioDelayMs == 0) "0 ms" else "%+d ms".format(draft.audioDelayMs)) { step ->
                         update(draft.copy(audioDelayMs = (draft.audioDelayMs + step * 25).coerceIn(-1000, 1000)))
                     }
                 }
@@ -421,7 +421,7 @@ fun SettingsScreen(
                 row("nearby") {
                     SwitchSetting(
                         "Seguir en otra tele",
-                        "Pasa lo que ves a otra tele de casa con Bambi, o recíbelo aquí. Con las mismas claves, por tu red y cifrado. En el vídeo: tecla O → «Pasar a otra tele». La primera vez, Windows puede pedir permiso de red: acéptalo.",
+                        "Pasa lo que ves a otra tele de casa con Bambi, o recíbelo aquí. Con las mismas claves, por tu red y cifrado. En el vídeo: ▼ → «Pasar a otra tele». La primera vez, Windows puede pedir permiso de red: acéptalo.",
                         draft.nearby,
                     ) { update(draft.copy(nearby = it)) }
                 }

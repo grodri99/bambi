@@ -47,6 +47,10 @@ object PlayerPrefs {
     /** Al cambiar el estilo en el editor del reproductor: se guarda en los ajustes. */
     @Volatile
     var onStyleChanged: (SubtitleStyle) -> Unit = {}
+
+    /** «Zona de subtítulos», en el mismo editor: toda la pantalla o dentro de la imagen. */
+    @Volatile
+    var onBarsChanged: (Boolean) -> Unit = {}
 }
 
 /** El reproductor en marcha (para que la ventana le pase las teclas). */
@@ -70,7 +74,7 @@ object PlayerControl {
     @Volatile
     private var lastUiKey = 0L
 
-    /** El script tiene abierto el panel de audio y subtítulos o el editor: Escape es para cerrarlo. */
+    /** El script tiene algo abierto (un panel, la búsqueda, el siguiente episodio): Escape es para cerrarlo. */
     @Volatile
     var overlayOpen = false
 
@@ -136,6 +140,9 @@ object PlayerControl {
         if (isFullscreen()) setFullscreen(false) else session?.let { quit(it) }
     }
 
+    /** Las que abren algo en el script. */
+    private val OPENS = setOf("c", "e", "o", "DOWN", "LEFT", "RIGHT")
+
     /** Teclas de la ventana → mpv. Escape sale (guardando por dónde vas). */
     fun handleKey(code: Int, char: Char): Boolean {
         val s = session ?: return false
@@ -146,7 +153,7 @@ object PlayerControl {
                 val now = System.currentTimeMillis()
                 if (now - lastEscape < 150) return true
                 lastEscape = now
-                // Se decide en orden con las teclas anteriores: si justo se ha pulsado C o E (abren panel o editor),
+                // Se decide en orden con las teclas anteriores: si justo se ha pulsado una que abre algo (▼, ◀ ▶, C…),
                 // se espera a que el script diga si está abierto.
                 send {
                     val sinceUiKey = System.currentTimeMillis() - lastUiKey
@@ -159,7 +166,7 @@ object PlayerControl {
             KeyEvent.VK_BACK_SPACE -> { quit(s); return true }
             KeyEvent.VK_F, KeyEvent.VK_F11 -> { toggleFullscreen(); return true }
             KeyEvent.VK_SPACE -> "SPACE"
-            KeyEvent.VK_ENTER -> "SPACE"
+            KeyEvent.VK_ENTER -> "ENTER"
             KeyEvent.VK_LEFT -> "LEFT"
             KeyEvent.VK_RIGHT -> "RIGHT"
             KeyEvent.VK_UP -> "UP"
@@ -168,7 +175,7 @@ object PlayerControl {
             KeyEvent.VK_PAGE_DOWN -> "PGDWN"
             else -> char.takeIf { it.isLetterOrDigit() || it in "#[]{}<>+-=*/." }?.toString() ?: return false
         }
-        if (name == "c" || name == "e" || name == "o") lastUiKey = System.currentTimeMillis()
+        if (name in OPENS) lastUiKey = System.currentTimeMillis()
         send { it.key(name) }
         return true
     }
@@ -176,7 +183,7 @@ object PlayerControl {
 
 /**
  * Reproductor dentro de la ventana de Bambi: mpv se dibuja en una zona negra de la propia ventana (--wid) con los
- * controles de Bambi encima (como Netflix en el PC). No se pone solo a pantalla completa: F, F11, doble clic o el
+ * controles de Bambi encima (los de la tele). No se pone solo a pantalla completa: F, F11, doble clic o el
  * botón. Escape sale de pantalla completa y, si no lo está, vuelve a la ficha guardando por dónde vas.
  */
 @Composable
@@ -230,20 +237,12 @@ fun PlayerScreen(
         }
     }
     val accent = BambiColors.Accent
-    val host = remember {
-        object : VideoHost() {}.apply {
-            background = java.awt.Color.BLACK
-            isOpaque = true
-            add(canvas, java.awt.BorderLayout.CENTER)
-        }
-    }
+    val host = remember { VideoHost(canvas) }
     // La zona del vídeo es una ventana de Windows: se coloca con la densidad real de la pantalla, no con la escalada
     // de la interfaz (si no, mpv se quedaba en una esquina).
     val density = LocalBaseDensity.current ?: androidx.compose.ui.platform.LocalDensity.current
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides density) {
-            // El vídeo va dentro de un panel negro propio: mientras mpv arranca (con el vídeo escondido) se ve negro y no
-            // el gris claro de Swing, que era el «destello blanco» al dar a Reproducir.
             SwingPanel(factory = { host }, modifier = Modifier.fillMaxSize(), background = Color.Black)
         }
     }
@@ -264,24 +263,22 @@ fun PlayerScreen(
             runCatching { com.sun.jna.Native.getComponentID(canvas) }.getOrNull()?.takeIf { it != 0L }
         }
         if (gone.get()) return@LaunchedEffect
-        // La ventana de mpv sale en blanco hasta el primer fotograma (el «destello blanco» al dar a Reproducir): la
-        // zona del vídeo se esconde (se ve negro) hasta que el script avisa de que ya hay imagen. Por si no avisa,
-        // se enseña igualmente a los 15 s.
-        canvas.isVisible = false
-        host.startLoading(java.awt.Color(accent.red, accent.green, accent.blue))
+        // La pantalla de carga tapa el vídeo hasta que el script avisa de que ya hay imagen. Por si no avisa, se quita
+        // igualmente a los 15 s.
+        host.startLoading(request.title, java.awt.Color(accent.red, accent.green, accent.blue))
         val started = System.currentTimeMillis()
         val reveal = javax.swing.Timer(15_000) {
-            canvas.isVisible = true; host.stopLoading(); host.revalidate(); host.repaint()
+            host.stopLoading()
             System.err.println("vídeo visible (sin aviso, a los 15 s)")
         }.apply { isRepeats = false; start() }
         kotlinx.coroutines.withContext(Dispatchers.IO) { MpvPlayer.start(mpvPath, request, wid) { result ->
             javax.swing.SwingUtilities.invokeLater {
                 reveal.stop()
-                canvas.isVisible = true; host.stopLoading(); host.revalidate(); host.repaint()
                 val s = mine.get()
                 if (s != null && PlayerControl.session === s) PlayerControl.session = null
                 // Si ya se había salido de este vídeo, no se reintenta otra fuente ni se navega.
                 if (gone.get() && (result.failed || result.report.slate)) return@invokeLater
+                host.release()
                 onExit(result)
             }
         } }.onSuccess { s ->
@@ -292,7 +289,15 @@ fun PlayerScreen(
             }
             PlayerControl.session = s
             PlayerControl.overlayOpen = false
-            val thumbs = if (PlayerPrefs.config.thumbnails && !request.trailer) MpvPlayer.find(mpvPath)?.let { ThumbServer(it, request.source.url, s.dir) } else null
+            val thumbs = if (PlayerPrefs.config.thumbnails && !request.trailer) MpvPlayer.find(mpvPath)?.let { mpv ->
+                ThumbServer(
+                    mpv, request.source.url, s.dir, radius = if (PlayerPrefs.config.appSkin == com.shieldstream.tv.model.AppSkin.GLASS) 13 else 5,
+                    onReady = { at, file ->
+                        s.commands("[\"script-message\",\"bambi-thumb\",\"$at\",${kotlinx.serialization.json.JsonPrimitive(file.absolutePath)},\"${ThumbServer.WIDTH}\",\"${ThumbServer.HEIGHT}\"]")
+                    },
+                    onGone = { at -> s.commands("[\"script-message\",\"bambi-thumb-gone\",\"$at\"]") },
+                )
+            } else null
             s.onClose = { thumbs?.close() }
             val handoff = PlayerPrefs.nearby?.takeIf { !request.trailer }?.let { HandoffFromPlayer(it, request, s, subs) }
             subs.launch { runCatching { PauseCard.write(s.dir, request) } }
@@ -302,11 +307,7 @@ fun PlayerScreen(
                 onRequest = { what ->
                     if (!what.startsWith("th:")) System.err.println("mpv pide: $what")
                     when {
-                        what.startsWith("th:") -> what.removePrefix("th:").toIntOrNull()?.let { second ->
-                            thumbs?.request(second) { at, file ->
-                                s.commands("[\"script-message\",\"bambi-thumb\",\"$at\",${kotlinx.serialization.json.JsonPrimitive(file.absolutePath)},\"${ThumbServer.WIDTH}\",\"${ThumbServer.HEIGHT}\"]")
-                            }
-                        }
+                        what.startsWith("th:") -> what.removePrefix("th:").toIntOrNull()?.let { thumbs?.request(it) }
                         what == "tvs1" -> handoff?.open()
                         what == "tvs0" -> handoff?.close()
                         what.startsWith("tv:") -> handoff?.send(what)
@@ -315,7 +316,8 @@ fun PlayerScreen(
                             PlayerPrefs.subtitleStyle = it
                             subs.launch { PlayerPrefs.onStyleChanged(it) }
                         }
-                        what == "subs" -> subs.launch { online.search(auto = false) }
+                        what == "sa:1" || what == "sa:0" -> subs.launch { PlayerPrefs.onBarsChanged(what == "sa:1") }
+                        what.startsWith("subs:") -> subs.launch { online.search(auto = false, language = what.removePrefix("subs:")) }
                         what == "subsauto" -> subs.launch { online.search(auto = true) }
                         what.startsWith("sub") -> what.removePrefix("sub").toIntOrNull()?.let { n -> subs.launch { online.add(n - 1) } }
                     }
@@ -325,7 +327,7 @@ fun PlayerScreen(
                             when (what) {
                                 "ready" -> {
                                     reveal.stop()
-                                    canvas.isVisible = true; host.stopLoading(); host.revalidate(); host.repaint()
+                                    host.stopLoading()
                                     System.err.println("vídeo visible (primer fotograma, ${System.currentTimeMillis() - started} ms)")
                                 }
                                 "fs" -> PlayerControl.toggleFullscreen()
@@ -338,11 +340,11 @@ fun PlayerScreen(
         }
             .onFailure {
                 reveal.stop()
-                canvas.isVisible = true; host.stopLoading(); host.revalidate(); host.repaint()
                 System.err.println("mpv no se pudo abrir: ${it.message}")
                 onError(it.message ?: "No se pudo reproducir")
             }
     }
+    DisposableEffect(host) { onDispose { host.release() } }
     DisposableEffect(request) {
         onDispose {
             gone.set(true)
@@ -358,31 +360,40 @@ fun PlayerScreen(
 
 
 /**
- * Subtítulos de internet durante la reproducción: busca (español primero, y si es a mano también inglés), se los
- * enseña al script en el panel de audio y subtítulos y añade a mpv el que se elija. En automático pone el mejor en
- * español sin preguntar.
+ * Subtítulos de internet durante la reproducción: busca los del idioma pedido, se los enseña al script en «Subtítulos
+ * externos» y añade a mpv el que se elija. En automático pone el mejor en español sin preguntar.
  */
 private class OnlineSubtitles(private val session: MpvSession, private val target: ExternalSubs.Target) {
     private var found: List<com.shieldstream.tv.model.ExternalSubtitle> = emptyList()
+
+    private fun tr(es: String, en: String) = if (com.shieldstream.tv.model.Lang.isEnglish) en else es
 
     /** Texto en JSON (entre comillas y con las barras de Windows escapadas). */
     private fun text(value: String) = kotlinx.serialization.json.JsonPrimitive(value).toString()
 
     private fun state(value: String) = session.setProperty("user-data/bambi/subs-state", text(value))
 
-    suspend fun search(auto: Boolean) {
+    suspend fun search(auto: Boolean, language: String = if (com.shieldstream.tv.model.Lang.isEnglish) "en" else "es") {
         state("searching")
-        val first = if (com.shieldstream.tv.model.Lang.isEnglish) "en" else "es"
-        found = runCatching {
-            val main = ExternalSubs.search(target, first).take(if (auto) 1 else 7)
-            if (auto) main else main + ExternalSubs.search(target, if (first == "es") "en" else "es").take(3)
-        }.getOrElse {
+        found = runCatching { ExternalSubs.search(target, language).take(if (auto) 1 else 30) }.getOrElse {
             System.err.println("subtítulos: ${it.message}")
             state("error")
             return
         }
         val labels = kotlinx.serialization.json.JsonArray(
-            found.map { kotlinx.serialization.json.JsonObject(mapOf("label" to kotlinx.serialization.json.JsonPrimitive(ExternalSubs.label(it)))) },
+            found.mapIndexed { index, sub ->
+                val detail = listOfNotNull(
+                    sub.provider,
+                    if (sub.hearingImpaired) tr("para sordos", "SDH") else null,
+                    if (sub.hashMatch) tr("mismo archivo: va a tiempo", "same file: in sync") else if (sub.matchScore >= 0.5f) tr("coincide con tu versión", "matches your release") else null,
+                ).joinToString(" · ")
+                kotlinx.serialization.json.JsonObject(
+                    mapOf(
+                        "title" to kotlinx.serialization.json.JsonPrimitive(sub.release.ifBlank { "${sub.provider} · ${tr("subtítulo", "subtitle")} ${index + 1}" }),
+                        "detail" to kotlinx.serialization.json.JsonPrimitive(detail),
+                    ),
+                )
+            },
         )
         session.setProperty("user-data/bambi/subs", labels.toString())
         when {
@@ -394,6 +405,7 @@ private class OnlineSubtitles(private val session: MpvSession, private val targe
 
     suspend fun add(index: Int) {
         val sub = found.getOrNull(index) ?: return
+        state("downloading")
         runCatching { ExternalSubs.download(sub, target) }
             .onSuccess { file ->
                 val label = ExternalSubs.label(sub)
@@ -410,54 +422,137 @@ private class OnlineSubtitles(private val session: MpvSession, private val targe
 
 
 /**
- * Lo que hay detrás del vídeo: negro y, mientras mpv prepara el primer fotograma (con el vídeo aún escondido), el aro
- * de «cargando» que gira, como en Netflix (el mismo que dibuja el reproductor cuando se queda cargando). Sale a los
- * 0,3 s, para que en las cargas rápidas no parpadee.
+ * La zona del vídeo y, encima, la pantalla de carga de la tele. mpv dibuja desde el principio debajo: al quitar la de
+ * carga su imagen ya está puesta.
  */
-internal open class VideoHost : javax.swing.JPanel(java.awt.BorderLayout()) {
-    private var since = 0L
-    private var color = java.awt.Color(0xE5, 0x09, 0x14)
-    private val tick = javax.swing.Timer(16) { repaint() }
+internal class VideoHost(private val video: Canvas) : javax.swing.JPanel(null) {
+    private val cover = LoadingCover()
 
-    fun startLoading(accent: java.awt.Color) {
+    init {
+        background = java.awt.Color.BLACK
+        isOpaque = true
+        add(cover)
+        add(video)
+    }
+
+    /** Se sale del vídeo: fuera las dos zonas y en negro lo que hay detrás, mientras Compose dibuja la ficha. */
+    fun release() {
+        cover.stop()
+        cover.isVisible = false
+        video.isVisible = false
+        if (isShowing) paintImmediately(0, 0, width, height)
+    }
+
+    override fun doLayout() {
+        cover.setBounds(0, 0, width, height)
+        video.setBounds(0, 0, width, height)
+    }
+
+    /**
+     * Compose no dibuja debajo de las zonas de vídeo y su capa las deja en blanco: ese blanco se veía al salir del vídeo y,
+     * a pantalla completa, mientras empezaba. Sin el recorte, debajo queda el negro de la pantalla del reproductor.
+     */
+    private fun drawUnderneath() {
+        fun find(c: java.awt.Component): org.jetbrains.skiko.SkiaLayer? =
+            c as? org.jetbrains.skiko.SkiaLayer ?: (c as? java.awt.Container)?.components?.firstNotNullOfOrNull(::find)
+        runCatching {
+            val layer = javax.swing.SwingUtilities.getWindowAncestor(this)?.let(::find) ?: return
+            layer.clipComponents.clear()
+            layer.needRedraw()
+        }.onFailure { System.err.println("fondo del vídeo: $it") }
+    }
+
+    fun startLoading(title: String, accent: java.awt.Color) {
+        drawUnderneath()
+        video.isVisible = true
+        cover.isVisible = true
+        cover.start(title, accent)
+    }
+
+    /** Un par de fotogramas más tarde, para que lo que haya debajo ya sea la película. */
+    fun stopLoading() {
+        if (!cover.isVisible) return
+        javax.swing.Timer(80) {
+            cover.stop()
+            cover.isVisible = false
+        }.apply { isRepeats = false; start() }
+    }
+}
+
+/** El título, el círculo que gira y «Preparando…», como en la tele (StatusOverlay). */
+private class LoadingCover : Canvas() {
+    private var since = 0L
+    private var title = ""
+    private var color = java.awt.Color(0xE5, 0x09, 0x14)
+    private val tick = javax.swing.Timer(16) { graphics?.let { g -> paint(g); g.dispose(); toolkit.sync() } }
+
+    init {
+        background = java.awt.Color.BLACK
+    }
+
+    fun start(title: String, accent: java.awt.Color) {
+        this.title = title
         color = accent
         since = System.currentTimeMillis()
         tick.start()
     }
 
-    fun stopLoading() {
-        since = 0L
-        tick.stop()
-        repaint()
+    fun stop() = tick.stop()
+
+    /** Sin borrar antes: parpadearía. */
+    override fun update(g: java.awt.Graphics) = paint(g)
+
+    override fun paint(g: java.awt.Graphics) {
+        if (width <= 0 || height <= 0) return
+        val g2 = g as java.awt.Graphics2D
+        val buffer = g2.deviceConfiguration.createCompatibleImage(Math.ceil(width * g2.transform.scaleX).toInt(), Math.ceil(height * g2.transform.scaleY).toInt())
+        val b = buffer.createGraphics()
+        b.scale(g2.transform.scaleX, g2.transform.scaleY)
+        draw(b)
+        b.dispose()
+        g2.drawImage(buffer, 0, 0, width, height, null)
     }
 
-    override fun paintComponent(g: java.awt.Graphics) {
+    private fun draw(g: java.awt.Graphics2D) {
         g.color = java.awt.Color.BLACK
         g.fillRect(0, 0, width, height)
         val elapsed = System.currentTimeMillis() - since
-        if (since == 0L || elapsed < 300) return
-        val g2 = g.create() as java.awt.Graphics2D
-        try {
-            g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
-            g2.setRenderingHint(java.awt.RenderingHints.KEY_STROKE_CONTROL, java.awt.RenderingHints.VALUE_STROKE_PURE)
-            val scale = (height / 1080.0).coerceIn(0.55, 2.2)
-            val radius = 56 * scale
-            val thickness = (8 * scale).toFloat()
-            val r = radius - thickness / 2
-            g2.stroke = java.awt.BasicStroke(thickness, java.awt.BasicStroke.CAP_BUTT, java.awt.BasicStroke.JOIN_ROUND)
-            // Gira en el sentido de las agujas del reloj (en Java los ángulos van al revés): la cabeza opaca y la cola
-            // desvaneciéndose detrás.
-            val head = -((elapsed / 1000.0) * 360 * 0.85) % 360
-            val sweep = 288.0
-            val n = 40
-            for (i in 0 until n) {
-                val start = head + sweep * (n - 1 - i) / n
-                val alpha = (255 * Math.pow((i + 1.0) / n, 1.6)).toInt().coerceIn(0, 255)
-                g2.color = java.awt.Color(color.red, color.green, color.blue, alpha)
-                g2.draw(java.awt.geom.Arc2D.Double(width / 2.0 - r, height / 2.0 - r, r * 2, r * 2, start, sweep / n + 0.8, java.awt.geom.Arc2D.OPEN))
-            }
-        } finally {
-            g2.dispose()
+        // En las cargas rápidas no llega a salir.
+        val shown = ((elapsed - 250) / 200.0).coerceIn(0.0, 1.0)
+        if (since == 0L || shown == 0.0) return
+        g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+        g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+        g.setRenderingHint(java.awt.RenderingHints.KEY_STROKE_CONTROL, java.awt.RenderingHints.VALUE_STROKE_PURE)
+        val dp = minOf(width / 960.0, height / 540.0)
+        fun ink(c: java.awt.Color, alpha: Double) = java.awt.Color(c.red, c.green, c.blue, (255 * alpha * shown).toInt())
+        // Título (32) + 20 + círculo (40) + 16 + mensaje (24), centrado.
+        val top = height / 2.0 - 66 * dp
+        fun line(text: String, font: java.awt.Font?, size: Double, center: Double, alpha: Double) {
+            g.font = (font ?: g.font).deriveFont((size * dp).toFloat())
+            g.color = ink(java.awt.Color.WHITE, alpha)
+            var s = text
+            while (s.length > 8 && g.fontMetrics.stringWidth(s) > width - 96 * dp) s = s.dropLast(2).trimEnd() + "…"
+            val m = g.fontMetrics
+            g.drawString(s, ((width - m.stringWidth(s)) / 2.0).toFloat(), (center + (m.ascent - m.descent) / 2.0).toFloat())
         }
+        line(title, BOLD, 24.0, top + 16 * dp, 1.0)
+        line(if (com.shieldstream.tv.model.Lang.isEnglish) "Preparing…" else "Preparando…", REGULAR, 16.0, top + 120 * dp, 0.8)
+        // El indeterminado de Material: gira mientras el arco crece y se encoge.
+        fun ease(x: Double) = x.coerceIn(0.0, 1.0).let { it * it * (3 - 2 * it) }
+        val cycle = (elapsed % 1332).toDouble()
+        val head = 290 * ease(cycle / 666)
+        val tail = 290 * ease((cycle - 666) / 666)
+        val from = -90 + (elapsed / 1332 % 5) * 216 + 286 * cycle / 1332 + tail
+        val r = 18 * dp
+        g.stroke = java.awt.BasicStroke((4 * dp).toFloat(), java.awt.BasicStroke.CAP_BUTT, java.awt.BasicStroke.JOIN_ROUND)
+        g.color = ink(color, 1.0)
+        g.draw(java.awt.geom.Arc2D.Double(width / 2.0 - r, top + 72 * dp - r, r * 2, r * 2, -from, -maxOf(3.0, head - tail), java.awt.geom.Arc2D.OPEN))
+    }
+
+    private companion object {
+        private fun font(name: String): java.awt.Font? =
+            runCatching { VideoHost::class.java.getResourceAsStream("/$name")!!.use { java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, it) } }.getOrNull()
+        val BOLD by lazy { font("roboto_700.ttf") }
+        val REGULAR by lazy { font("roboto_400.ttf") }
     }
 }

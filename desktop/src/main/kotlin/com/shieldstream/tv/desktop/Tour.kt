@@ -57,6 +57,7 @@ class Tour(private val dir: File) {
         when (runCatching { File(dir, "tour-solo.txt").readText().trim() }.getOrNull()) {
             "foro" -> { forum(window, navigator, repository, session, profiles, trakt); return }
             "foro2" -> { forum2(window, navigator, repository); return }
+            "repro" -> { player(window, navigator, repository, session, profiles); return }
             "nuevo" -> { news(window, navigator, repository, session, profiles); return }
             "foro3", "foro3dx" -> { forum3(window, navigator, repository, session, profiles); return }
         }
@@ -458,6 +459,183 @@ class Tour(private val dir: File) {
      * cual, también maximizada y saliendo del vídeo) y que abrir una ficha no congele la interfaz.
      */
     /** Lo de la 1.0.13, en algo más de un minuto. El vídeo se ve (sin sonido) con un perfil de usar y tirar: ni progreso ni Trakt. */
+    /** El reproductor con «prueba.mkv»: qué se ve fotograma a fotograma al arrancar y sus paneles. */
+    private suspend fun player(window: ComposeWindow, navigator: Navigator, repository: DesktopRepository, session: Session, profiles: ProfileStore) {
+        System.setErr(java.io.PrintStream(File(dir, "tour-err.txt"), "UTF-8"))
+        val guest = DesktopProfile(name = "Prueba")
+        profiles.save(guest)
+        try {
+            session.profile = guest
+            val movie = repository.search("Interstellar").first { it.type == MediaType.MOVIE }
+            val full = repository.details(movie).item
+            val info = repository.playbackInfo(full, null)
+            val local = File(dir, "prueba.mkv")
+            val source = DesktopSource("Interstellar.2014.1080p.BluRay.x264.DTS", "", com.shieldstream.tv.model.Quality.FHD_1080, true, local.path)
+            if (File(dir, "destello.txt").exists()) {
+                for (round in 1..6) {
+                    navigator.section(Screen.Home)
+                    navigator.open(Screen.Details(full))
+                    val fs = round > 3
+                    PlayerControl.applyFullscreen(fs)
+                    delay(2_000)
+                    val tag = "$round-" + if (fs) "completa" else "ventana"
+                    flash(window, "$tag-entrar") { navigator.open(Screen.Player(PlayRequest(source, full, null, full.title, startSec = 20.0, info = info))) }
+                    if (round % 3 == 0) {
+                        flash(window, "$tag-F") { PlayerControl.toggleFullscreen() }
+                        flash(window, "$tag-F-otra") { PlayerControl.toggleFullscreen() }
+                    }
+                    flash(window, "$tag-salir") { PlayerControl.session?.let { PlayerControl.quit(it) } }
+                    log("$tag: ${navigator.current::class.simpleName}")
+                }
+                PlayerControl.applyFullscreen(false)
+                return
+            }
+            for ((name, fs) in listOf("ventana" to false, "completa" to true)) {
+                navigator.section(Screen.Home)
+                navigator.open(Screen.Details(full))
+                PlayerControl.applyFullscreen(fs)
+                delay(5_000)
+                record(window, name) { navigator.open(Screen.Player(PlayRequest(source, full, null, full.title, startSec = 60.0, info = info))) }
+                suspend fun press(vararg keys: Int) = keys.forEach { PlayerControl.handleKey(it, java.awt.event.KeyEvent.CHAR_UNDEFINED); delay(150) }
+                val tag = if (fs) "fs-" else ""
+                press(java.awt.event.KeyEvent.VK_UP)
+                delay(500)
+                shot(window, tag + "controles")
+                press(java.awt.event.KeyEvent.VK_SPACE)
+                delay(2_500)
+                shot(window, tag + "pausa")
+                press(java.awt.event.KeyEvent.VK_RIGHT, java.awt.event.KeyEvent.VK_RIGHT)
+                delay(6_000)
+                shot(window, tag + "buscar")
+                press(java.awt.event.KeyEvent.VK_ENTER)
+                delay(1_200)
+                press(java.awt.event.KeyEvent.VK_DOWN)
+                delay(300)
+                if (!PlayerControl.overlayOpen) press(java.awt.event.KeyEvent.VK_DOWN)
+                delay(700)
+                shot(window, tag + "pistas")
+                press(java.awt.event.KeyEvent.VK_RIGHT, java.awt.event.KeyEvent.VK_ENTER)
+                delay(8_000)
+                shot(window, tag + "externos")
+                press(java.awt.event.KeyEvent.VK_ESCAPE)
+                delay(600)
+                press(java.awt.event.KeyEvent.VK_ESCAPE)
+                delay(600)
+                PlayerControl.session?.key("e")
+                delay(900)
+                shot(window, tag + "editor")
+                PlayerControl.session?.key("ESC")
+                delay(700)
+                log("$name: tras los paneles ${navigator.current::class.simpleName} (esperado Player) · abierto ${PlayerControl.overlayOpen} (esperado false)")
+                val scale = window.graphicsConfiguration.defaultTransform.scaleX
+                val w = (window.contentPane.width * scale).toInt()
+                val h = (window.contentPane.height * scale).toInt()
+                val y = (h - 87 * minOf(w / 960.0, h / 540.0)).toInt()
+                for (k in 0..3) {
+                    PlayerControl.mouseMove(w * 3 / 4 + k, y)
+                    delay(400)
+                }
+                delay(3_000)
+                PlayerControl.mouseMove(w * 3 / 4 + 6, y)
+                delay(400)
+                shot(window, tag + "raton")
+                PlayerControl.escape()
+                delay(800)
+                if (fs) PlayerControl.escape()
+                delay(2_500)
+                log("$name: al salir ${navigator.current::class.simpleName} (esperado Details) · mpv en marcha: ${ProcessHandle.allProcesses().filter { it.info().command().orElse("").endsWith("mpv.exe") }.count()}")
+            }
+        } finally {
+            profiles.delete(guest.id)
+            File(ConfigStore.defaultFile().parentFile, "library-${guest.id}.json").delete()
+        }
+        log("REPRODUCTOR hecho")
+    }
+
+    /** Solo el centro de la ventana, a toda velocidad: lo más claro que se llega a ver mientras arranca. */
+    private suspend fun flash(window: ComposeWindow, name: String, action: () -> Unit) {
+        val seen = java.util.concurrent.ConcurrentLinkedQueue<Triple<Long, Int, BufferedImage>>()
+        val on = java.util.concurrent.atomic.AtomicBoolean(true)
+        val p = window.contentPane.locationOnScreen
+        val area = Rectangle(p.x + window.contentPane.width / 2 - 160, p.y + window.contentPane.height / 2 - 90, 320, 180)
+        val t0 = System.nanoTime()
+        repeat(4) {
+            Thread {
+                val robot = Robot()
+                while (on.get()) runCatching {
+                    val at = (System.nanoTime() - t0) / 1_000_000
+                    val shot = robot.createScreenCapture(area)
+                    var sum = 0L
+                    var n = 0
+                    for (y in 0 until shot.height step 4) for (x in 0 until shot.width step 4) { val c = shot.getRGB(x, y); sum += (c shr 16 and 255) + (c shr 8 and 255) + (c and 255); n += 3 }
+                    seen += Triple(at, (sum / n).toInt(), shot)
+                }
+            }.apply { isDaemon = true; start() }
+        }
+        delay(100)
+        action()
+        delay(2_200)
+        on.set(false)
+        delay(80)
+        val list = seen.sortedBy { it.first }
+        // La claridad media cada vez que cambia.
+        val steps = ArrayList<String>()
+        var last = -99
+        for ((at, v, _) in list) if (Math.abs(v - last) > 6) { steps += "$at:$v"; last = v }
+        log("$name: ${list.size} capturas · claridad ${steps.take(40).joinToString(" ")}")
+        list.filter { it.first > 100 && it.second > 170 }.take(1).forEach { ImageIO.write(it.third, "png", File(dir, "destello-$name-${it.first}.png")) }
+    }
+
+    /** Graba la ventana mientras se hace [action]: cuánto blanco hay en cada momento y una tira con lo que cambia. */
+    private suspend fun record(window: ComposeWindow, name: String, action: () -> Unit) {
+        val frames = java.util.concurrent.ConcurrentLinkedQueue<Pair<Long, BufferedImage>>()
+        val on = java.util.concurrent.atomic.AtomicBoolean(true)
+        val t0 = System.currentTimeMillis()
+        // Dos a la vez: cada captura espera al siguiente refresco del monitor.
+        repeat(2) {
+            Thread {
+                val robot = Robot()
+                while (on.get()) runCatching {
+                    val p = window.contentPane.locationOnScreen
+                    val at = System.currentTimeMillis() - t0
+                    val shot = robot.createScreenCapture(Rectangle(p.x, p.y, window.contentPane.width, window.contentPane.height))
+                    val small = BufferedImage(240, 135, BufferedImage.TYPE_INT_RGB)
+                    small.createGraphics().apply { drawImage(shot, 0, 0, 240, 135, null); dispose() }
+                    frames += at to small
+                }
+            }.apply { isDaemon = true; start() }
+        }
+        delay(200)
+        action()
+        delay(3_500)
+        on.set(false)
+        delay(150)
+        val list = frames.sortedBy { it.first }
+        fun white(img: BufferedImage): Int {
+            var n = 0
+            for (y in 0 until 135) for (x in 0 until 240) img.getRGB(x, y).let { c -> if (minOf(c shr 16 and 255, c shr 8 and 255, c and 255) > 170) n++ }
+            return n * 100 / (240 * 135)
+        }
+        log("$name: ${list.size} capturas en ${list.lastOrNull()?.first} ms · blanco: " + list.map { it.first to white(it.second) }.filter { it.second > 1 }.joinToString(" ") { "${it.first}ms=${it.second}%" })
+        val changed = ArrayList<Pair<Long, BufferedImage>>()
+        for (f in list) {
+            val last = changed.lastOrNull()?.second
+            var diff = 0
+            if (last != null) for (y in 0 until 135 step 3) for (x in 0 until 240 step 3) if (Math.abs((f.second.getRGB(x, y) shr 8 and 255) - (last.getRGB(x, y) shr 8 and 255)) > 12) diff++
+            if (last == null || diff > 40) changed += f
+        }
+        val shown = changed.take(48)
+        val sheet = BufferedImage(240 * 8, 150 * ((shown.size + 7) / 8).coerceAtLeast(1), BufferedImage.TYPE_INT_RGB)
+        sheet.createGraphics().apply {
+            shown.forEachIndexed { i, f ->
+                drawImage(f.second, i % 8 * 240, i / 8 * 150, null)
+                drawString("${f.first} ms", i % 8 * 240 + 4, i / 8 * 150 + 147)
+            }
+            dispose()
+        }
+        ImageIO.write(sheet, "png", File(dir, "tira-$name.png"))
+    }
+
     private suspend fun news(window: ComposeWindow, navigator: Navigator, repository: DesktopRepository, session: Session, profiles: ProfileStore) {
         System.setErr(java.io.PrintStream(File(dir, "tour-err.txt"), "UTF-8"))
         delay(4_000)

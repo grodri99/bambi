@@ -26,18 +26,18 @@ etiquetas 4K en dorado y Ajustes a toda pantalla, calcados de los de la tele.
 |---|---|---|
 | Cruceta | Flechas | Pasar por encima |
 | OK | Intro o Espacio | Clic |
-| Atrás | Escape | Botón «← Atrás» de la barra |
+| Atrás | Escape | «← Volver», arriba a la izquierda |
 | Mantener OK (menú) | Supr / clic derecho (fase 3) | Clic derecho |
 | Reproducir/pausa | Espacio o Intro | Clic en el vídeo o botón de la barra |
-| ←/→ en el reproductor | Flechas (±10 s, como Netflix); ↑/↓ volumen; `M` silencio | Barra de tiempo, botones −10/+10, rueda = volumen |
+| ←/→ en el reproductor | Flechas: miniaturas de 10 en 10 s; Intro va ahí y Escape vuelve | Pasar por la barra de tiempo y clic |
+| Volumen | `+` y `−`; `M` silencio | Rueda |
 | Omitir intro / siguiente episodio | `S` / `N` | Botones «Omitir intro» y «Siguiente episodio» |
 | Temporizador de apagado | `T` | — |
-| Opciones del vídeo (velocidad, retardo, ecualizador, formato, capítulos, pasar a otra tele) | `O` | Botón de la barra |
 | Velocidad | `[` `]` | — |
 | Información del vídeo | `i` | — |
-| Pistas de audio/subtítulos | `C` abre el panel (`#` y `j` siguen funcionando); columna «En internet» para buscar subtítulos | Botón CC de la barra |
+| Audio y subtítulos (pistas, subtítulos externos, apariencia, velocidad, capítulos, pasar a otra tele…) | ↓ o `C`; `E` va al estilo de los subtítulos | «Audio y subtítulos», bajo la barra |
 | Salir del vídeo | Escape (si no está a pantalla completa) o Retroceso | Flecha «volver» arriba a la izquierda |
-| Pantalla completa | F11 (en el vídeo también `F`; Escape sale) | Doble clic en el vídeo o botón de la barra |
+| Pantalla completa | F11 (en el vídeo también `F`; Escape sale) | Doble clic en el vídeo o «pantalla completa», bajo la barra |
 | Teclado PIN | Números (fila o teclado numérico), Retroceso borra, Escape cancela | Teclado en pantalla |
 
 ## Cómo compilar

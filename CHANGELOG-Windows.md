@@ -24,7 +24,7 @@ Al día con la tele: todo lo que ha ganado Bambi desde la 1.0.9.
 - ¿Qué vemos?: qué apetece, cuánto rato y quién está, y Bambi propone cinco.
 - Tu año en Bambi: tus horas, tu serie, tu película, tus géneros y un resumen para guardar como imagen.
 - Descargas para ver sin conexión: película, capítulo o temporada entera; siguen donde estaban si se corta la red.
-- Pasar a otra tele: en el reproductor, tecla O. Sigue en la tele (o en otro PC) en el mismo segundo y con la misma
+- Pasar a otra tele: en el reproductor, ▼ → «Pasar a otra tele». Sigue en la tele (o en otro PC) en el mismo segundo y con la misma
   fuente, o se queda esperando. Y al revés, de la tele al PC. Todo por la red de casa y cifrado.
 - Filas nuevas: Nuevos episodios, Porque viste…, Más vistas este mes (Trakt) y Más como esto en las fichas.
 - Filas sin fin (Ajustes → Inicio), categoría Por años y las búsquedas recientes.
@@ -37,14 +37,17 @@ Al día con la tele: todo lo que ha ganado Bambi desde la 1.0.9.
 - Abrir en otro reproductor: VLC, MPC-HC, PotPlayer o el que quieras.
 
 ### Reproductor
-- Miniaturas al pasar por la barra de tiempo, marcas y nombre de los capítulos, y «Termina a las».
-- Opciones del vídeo (botón nuevo o tecla O): velocidad, retardo del audio, ecualizador, formato de imagen,
-  temporizador, capítulos y pasar a otra tele.
-- Al pausar, el logo y la sinopsis de lo que estás viendo.
+- El de la tele, con sus mismos paneles, letras y medidas. Con ◀ ▶ (o pasando el ratón por la barra) salen las miniaturas:
+  Intro va a ese momento y Escape vuelve. Con ▼, «Audio y subtítulos».
+- En «Audio y subtítulos»: pistas, subtítulos externos por idioma, sincronizar, apariencia, capítulos, velocidad,
+  temporizador, formato de imagen, retardo del audio y pasar a otra tele. El ecualizador está en Ajustes → Audio.
+- Al pausar, el logo y la sinopsis de lo que estás viendo; «Termina a las» y el nombre del capítulo junto a la barra.
+- Pantalla completa con F, F11 o doble clic. El volumen, con la rueda del ratón o las teclas + y −.
 - Subtítulos sobre las franjas negras, y muchos más resultados con una clave gratuita de OpenSubtitles.com.
 - Al reanudar, retrocede 5 segundos (se cambia en Ajustes).
 
 ### Arreglado
+- El destello blanco al empezar un vídeo a pantalla completa y al salir de él.
 - Si el servicio debrid mandaba un aviso de medio minuto en vez de la película y se estaba reanudando, la película
   quedaba como vista. Ahora se prueba otra fuente.
 - Con la clave de debrid caducada, Peerflix enseñaba su vídeo de aviso: ahora se dice qué pasa.

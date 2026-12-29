@@ -310,6 +310,7 @@ fun BambiApp(
                             PlayerPrefs.subtitleStyle = config.current.subtitleStyle
                             PlayerPrefs.load(settings, nearby)
                             PlayerPrefs.onStyleChanged = { style -> runCatching { config.save(config.current.copy(subtitleStyle = style)) } }
+                            PlayerPrefs.onBarsChanged = { on -> runCatching { config.save(config.current.copy(subtitlesOnBars = on)) } }
                             LaunchedEffect(screen) {
                                 val r = screen.request
                                 if (r.trailer) return@LaunchedEffect

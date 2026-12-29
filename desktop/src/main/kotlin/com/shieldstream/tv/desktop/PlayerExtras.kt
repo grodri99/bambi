@@ -21,30 +21,61 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Miniaturas al pasar por la barra de tiempo: un segundo mpv, sin ventana ni sonido, abierto en el mismo vídeo, que deja
- * el fotograma clave de cada momento en un archivo y el script de Bambi lo pinta. Se arranca la primera vez que se usan.
+ * Las miniaturas de la barra de tiempo, una cada diez segundos como en la tele: un segundo mpv, sin ventana ni sonido,
+ * abierto en el mismo vídeo, que va dejando el fotograma de cada momento en un archivo y el script de Bambi lo pinta.
+ * Se arranca la primera vez que se usan.
  */
-class ThumbServer(private val mpv: String, private val url: String, private val dir: File) {
+class ThumbServer(
+    private val mpv: String,
+    private val url: String,
+    private val dir: File,
+    /** Esquinas de las tarjetas, en dp de la tele. */
+    private val radius: Int,
+    private val onReady: (second: Int, file: File) -> Unit,
+    private val onGone: (second: Int) -> Unit,
+) {
     private val pipe = if (File.separatorChar == '\\') "\\\\.\\pipe\\bambi-thumb-${java.util.UUID.randomUUID()}" else File(dir, "thumb.sock").absolutePath
     private val frame = File(dir, "thumb.bgra")
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "bambi-miniaturas").apply { isDaemon = true } }
-    private val wanted = AtomicReference<Int?>(null)
+    private val wanted = AtomicReference<List<Int>>(emptyList())
+    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val done = LinkedHashMap<Int, File>(64, 0.75f, true)
+    private val failed = HashSet<Int>()
+    private var last = 0
     private var process: Process? = null
     private var session: MpvSession? = null
-    private var turn = 0
     @Volatile private var closed = false
 
-    /** Pide el momento [second]; si llegan varios seguidos, solo cuenta el último. [onReady] recibe el archivo. */
-    fun request(second: Int, onReady: (second: Int, file: File) -> Unit) {
+    /** Hacen falta las de alrededor de [second]; las que falten van llegando a [onReady], primero la del centro. */
+    fun request(second: Int) {
         if (closed) return
-        if (wanted.getAndSet(second) != null) return
-        io.execute {
-            val at = wanted.getAndSet(null) ?: return@execute
-            runCatching { grab(at) }.onFailure { System.err.println("miniaturas: $it") }.getOrNull()?.let { if (!closed) onReady(at, it) }
+        val center = second / SLOT
+        wanted.set(around(center, if (center >= last) 1 else -1))
+        last = center
+        if (busy.compareAndSet(false, true)) io.execute {
+            try {
+                while (!closed) {
+                    val slot = synchronized(done) { wanted.get().firstOrNull { it !in done && it !in failed } } ?: break
+                    val file = runCatching { grab(slot) }.onFailure { System.err.println("miniaturas: $it") }.getOrNull()
+                    if (closed) break
+                    if (file == null) failed += slot else {
+                        val old = synchronized(done) {
+                            done[slot] = file
+                            wanted.get().forEach { done[it] } // las que se están viendo, las últimas en irse
+                            done.keys.take((done.size - KEEP).coerceAtLeast(0)).map { it to done.remove(it)!! }
+                        }
+                        onReady(slot * SLOT, file)
+                        old.forEach { (gone, f) -> onGone(gone * SLOT); f.delete(); dimmed(f).delete() }
+                    }
+                }
+            } finally {
+                busy.set(false)
+            }
         }
     }
 
-    private fun grab(second: Int): File? {
+    private fun grab(slot: Int): File? {
+        val second = slot * SLOT
         val before = frame.lastModified()
         val size = WIDTH * HEIGHT * 4L
         if (process?.isAlive != true) {
@@ -52,7 +83,8 @@ class ThumbServer(private val mpv: String, private val url: String, private val 
             process = ProcessBuilder(
                 mpv, "--no-config", "--msg-level=all=error", "--idle=yes", "--pause", "--keep-open=always", "--no-terminal", "--load-scripts=no", "--osc=no", "--ytdl=no",
                 "--no-sub", "--no-audio", "--start=$second", "--hr-seek=no", "--demuxer-readahead-secs=0", "--demuxer-max-bytes=512KiB", "--vd-lavc-skiploopfilter=all", "--vd-lavc-fast",
-                "--vd-lavc-threads=2", "--hwdec=auto-copy-safe", "--vf=scale=w=$WIDTH:h=$HEIGHT:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad=$WIDTH:$HEIGHT:-1:-1,format=bgra",
+                "--vd-lavc-threads=2", "--hwdec=auto-copy-safe",
+                "--vf=scale=w=$WIDTH:h=$HEIGHT:force_original_aspect_ratio=decrease:flags=fast_bilinear,format=bgra,pad=$WIDTH:$HEIGHT:-1:-1:color=black@0",
                 "--ovc=rawvideo", "--of=image2", "--ofopts=update=1", "--o=${frame.absolutePath}", "--input-ipc-server=$pipe", url,
             ).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
             session = MpvSession(process!!, pipe)
@@ -61,12 +93,17 @@ class ThumbServer(private val mpv: String, private val url: String, private val 
             session?.commands("[\"seek\",$second,\"absolute+keyframes\"]")
             waitFor(6_000) { frame.lastModified() != before && frame.length() == size } || return null
         }
-        // Dos archivos por turnos: el que está pintando el reproductor no se toca.
-        turn = 1 - turn
-        val shown = File(dir, "thumb-$turn.bgra")
-        frame.copyTo(shown, overwrite = true)
+        val pixels = frame.readBytes()
+        round(pixels, WIDTH, HEIGHT, radius * WIDTH / 236.0)
+        val shown = File(dir, "thumb-$slot.bgra")
+        shown.writeBytes(pixels)
+        // Apagada, para enseñarla mientras llega la de al lado.
+        for (i in pixels.indices) if (i % 4 != 3) pixels[i] = ((pixels[i].toInt() and 0xFF) / 2).toByte()
+        dimmed(shown).writeBytes(pixels)
         return shown
     }
+
+    private fun dimmed(file: File) = File(file.path.removeSuffix(".bgra") + "-dim.bgra")
 
     private inline fun waitFor(ms: Long, ready: () -> Boolean): Boolean {
         val end = System.currentTimeMillis() + ms
@@ -86,8 +123,28 @@ class ThumbServer(private val mpv: String, private val url: String, private val 
     }
 
     companion object {
-        const val WIDTH = 320
-        const val HEIGHT = 180
+        const val WIDTH = 480
+        const val HEIGHT = 270
+        const val SLOT = 10
+        private const val KEEP = 60
+
+        /** La del centro, las dos de cada lado y, hacia donde se va, algunas más de las que se ven. */
+        internal fun around(center: Int, direction: Int): List<Int> =
+            (listOf(0, direction, -direction, 2 * direction, -2 * direction) + (3..5).map { it * direction }).map { center + it }.filter { it >= 0 }
+
+        /** Recorta las esquinas de una imagen BGRA (con el alfa ya aplicado). */
+        internal fun round(pixels: ByteArray, width: Int, height: Int, radius: Double) {
+            val r = Math.ceil(radius).toInt()
+            for (y in 0 until height) for (x in 0 until width) {
+                if ((x >= r && x < width - r) || (y >= r && y < height - r)) continue
+                val cx = if (x < r) radius else width - radius
+                val cy = if (y < r) radius else height - radius
+                val inside = (radius + 0.5 - Math.hypot(x + 0.5 - cx, y + 0.5 - cy)).coerceIn(0.0, 1.0)
+                if (inside >= 1.0) continue
+                val at = (y * width + x) * 4
+                for (k in 0..3) pixels[at + k] = ((pixels[at + k].toInt() and 0xFF) * inside).toInt().toByte()
+            }
+        }
     }
 }
 
@@ -97,6 +154,7 @@ object PauseCard {
         val info = request.info
         val fields = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
         fields["title"] = JsonPrimitive(request.item.title)
+        fields["upper"] = JsonPrimitive(request.item.title.uppercase()) // sin logo, en la letra de los titulares
         request.episode?.let { fields["episode"] = JsonPrimitive("T${it.season} E${it.number}" + it.title.takeIf { t -> t.isNotBlank() }?.let { t -> " · $t" }.orEmpty()) }
         fields["overview"] = JsonPrimitive(info?.overview?.ifBlank { null } ?: request.item.overview)
         info?.logoUrl?.let { url -> logo(url, File(dir, "logo.bgra")) }?.let { (w, h) ->
@@ -109,11 +167,11 @@ object PauseCard {
         tmp.renameTo(File(dir, "info.json"))
     }
 
-    /** El logo como lo quiere mpv: BGRA con el alfa ya aplicado, como mucho de 640×220. */
+    /** El logo como lo quiere mpv: BGRA con el alfa ya aplicado, como mucho de 900×228. */
     private suspend fun logo(url: String, target: File): Pair<Int, Int>? = runCatching {
         val bitmap = ImageCache.load(url) ?: return null
         val dark = LogoTone.isDark(bitmap)
-        val scale = minOf(640.0 / bitmap.width, 220.0 / bitmap.height, 1.0)
+        val scale = minOf(900.0 / bitmap.width, 228.0 / bitmap.height, 1.0)
         val w = (bitmap.width * scale).toInt().coerceAtLeast(1)
         val h = (bitmap.height * scale).toInt().coerceAtLeast(1)
         val image = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE)
@@ -186,8 +244,8 @@ class HandoffFromPlayer(private val nearby: DesktopNearby, private val request: 
     private fun label(state: NearbyTv.State) = when (state) {
         NearbyTv.State.FREE -> "Lista"
         NearbyTv.State.WATCHING -> "Está viendo otra cosa"
-        NearbyTv.State.KIDS -> "Tiene un perfil infantil"
-        NearbyTv.State.OTHER_ACCOUNT -> "Usa otras claves"
+        NearbyTv.State.KIDS -> "Tiene abierto un perfil infantil"
+        NearbyTv.State.OTHER_ACCOUNT -> "Usa otras claves. Pásale la configuración desde Ajustes"
     }
 
     private fun handoff(position: Double, duration: Double): Handoff {

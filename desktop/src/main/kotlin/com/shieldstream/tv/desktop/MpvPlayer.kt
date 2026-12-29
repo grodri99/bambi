@@ -235,7 +235,7 @@ object MpvPlayer {
             add("--hwdec=auto-safe")
             add("--keep-open=no")
             add("--cursor-autohide=3000")
-            // Los controles los dibuja el script de Bambi (como Netflix); los de mpv, fuera.
+            // Los controles los dibuja el script de Bambi (como en la tele); los de mpv, fuera.
             add("--osc=no")
             add("--osd-bar=no")
             add("--osd-on-seek=no")
@@ -270,6 +270,8 @@ object MpvPlayer {
                         equalizer = PlayerPrefs.config.equalizerPreset,
                         credits = request.info?.creditScene,
                         from = request.arrivedFrom.orEmpty(),
+                        skin = PlayerPrefs.config.appSkin,
+                        bars = PlayerPrefs.config.subtitlesOnBars,
                     ),
                 ).joinToString(","),
             )
@@ -278,7 +280,8 @@ object MpvPlayer {
                 ytDlp(mpvPath)?.let { add("--script-opts-append=ytdl_hook-ytdl_path=$it") }
                 add("--ytdl-format=bestvideo[height<=?1080]+bestaudio/best")
             }
-            add("--osd-font=Segoe UI")
+            add("--osd-fonts-dir=${BambiScript.writeFonts(dir).absolutePath}")
+            add("--osd-font=Roboto")
             add("--input-ipc-server=$pipe")
             if (System.getProperty("bambi.tour") != null) add("--mute=yes")
             if (!request.trailer) add("--save-position-on-quit")
