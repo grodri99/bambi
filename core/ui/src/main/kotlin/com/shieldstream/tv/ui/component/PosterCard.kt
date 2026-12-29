@@ -106,7 +106,7 @@ fun PosterCard(
         overlay()
         if (newEpisodeCount > 0) {
             StatusPill(
-                text = localizedPluralResource(R.plurals.poster_new_episodes, newEpisodeCount, newEpisodeCount),
+                text = localizedPluralResource(R.plurals.poster_new_episodes_short, newEpisodeCount, newEpisodeCount),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(6.dp),

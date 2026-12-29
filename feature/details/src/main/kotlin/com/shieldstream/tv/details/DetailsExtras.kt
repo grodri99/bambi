@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.shieldstream.tv.ui.component.CardFacts
 import com.shieldstream.tv.ui.component.GridCard
+import com.shieldstream.tv.ui.component.GridCardGap
 import com.shieldstream.tv.ui.component.keepHorizontalFocus
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppShapes
@@ -200,8 +201,8 @@ internal fun PosterStrip(
         LazyRow(
             state = listState,
             modifier = modifier.keepHorizontalFocus(),
-            contentPadding = PaddingValues(horizontal = DetailsMargin, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = DetailsMargin, vertical = if (AppColors.Classic) 14.dp else 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(maxOf(GridCardGap, 12.dp)),
         ) {
             items(items, key = { it.key }) { item ->
                 Column {

@@ -2,6 +2,9 @@ package com.shieldstream.tv.home
 
 import androidx.compose.runtime.rememberCoroutineScope
 import com.shieldstream.tv.ui.component.GridCard
+import com.shieldstream.tv.ui.component.GridCardGap
+import com.shieldstream.tv.ui.component.GridCardWidth
+import com.shieldstream.tv.ui.component.GridRowGap
 import com.shieldstream.tv.ui.component.requestFocusWithRetry
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppShapes
@@ -84,7 +87,6 @@ import com.shieldstream.tv.ui.component.ActionMenuDialog
 import com.shieldstream.tv.ui.component.ActionMenuItem
 import com.shieldstream.tv.ui.component.AppIcons
 import com.shieldstream.tv.ui.component.LineIcons
-import com.shieldstream.tv.ui.component.LandscapeWidth
 import com.shieldstream.tv.ui.component.tvClickable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -331,10 +333,10 @@ fun SearchScreen(
                 )
             }
             LazyVerticalGrid(
-                columns = GridCells.FixedSize(LandscapeWidth),
+                columns = GridCells.FixedSize(GridCardWidth),
                 contentPadding = PaddingValues(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 40.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(maxOf(GridCardGap, 8.dp)),
+                verticalArrangement = Arrangement.spacedBy(GridRowGap),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(items, key = { it.key }) { item ->

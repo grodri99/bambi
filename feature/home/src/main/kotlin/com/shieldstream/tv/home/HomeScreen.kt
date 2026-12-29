@@ -84,7 +84,7 @@ fun HomeScreen(
                     focusTopBar()
                 }
             }
-            BillboardSkeleton()
+            if (AppColors.Classic) ClassicSkeleton() else BillboardSkeleton()
         }
         is HomeUiState.Error -> Column(Modifier.fillMaxSize().background(BillboardBackground)) {
             topBar(Modifier)

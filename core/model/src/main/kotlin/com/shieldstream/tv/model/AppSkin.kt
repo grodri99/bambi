@@ -10,6 +10,9 @@ enum class AppSkin {
 
     /** Tarjetas con borde de cristal, botones de píldora, esquinas más redondas y menú flotante. */
     GLASS,
+
+    /** El diseño de antes de la 1.0.11: carátulas verticales, la portada en su propia pantalla y los botones en fila. */
+    CLASSIC,
     ;
 
     companion object {

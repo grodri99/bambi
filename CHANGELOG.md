@@ -1,5 +1,11 @@
 # Changelog
 
+## [Sin publicar]
+
+- **Tema Clásico** (Ajustes → Apariencia → Tema de la app): el diseño de antes de la 1.0.11, para quien lo prefiera. Las
+  carátulas son verticales, la portada va en su propia pantalla y la ficha lleva la imagen a pantalla completa y los
+  botones en fila. Tiene también las novedades: ¿Qué vemos?, Tu año y el resto.
+
 ## [1.0.12] - Bambi
 
 ### Arreglado

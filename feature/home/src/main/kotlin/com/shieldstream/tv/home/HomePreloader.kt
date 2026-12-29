@@ -9,6 +9,7 @@ import coil.size.Scale
 import com.shieldstream.tv.domain.CatalogRepository
 import com.shieldstream.tv.domain.ProfileRepository
 import com.shieldstream.tv.domain.SettingsRepository
+import com.shieldstream.tv.model.AppSkin
 import com.shieldstream.tv.model.BackdropUrls
 import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.CatalogRow
@@ -18,6 +19,7 @@ import com.shieldstream.tv.model.Lang
 import com.shieldstream.tv.model.Profile
 import com.shieldstream.tv.ui.component.LandscapeHeight
 import com.shieldstream.tv.ui.component.LandscapeWidth
+import com.shieldstream.tv.ui.component.PosterWidth
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -116,7 +118,7 @@ class HomePreloader @Inject constructor(
     private suspend fun preload(key: String) {
         val startedAt = System.currentTimeMillis()
         val limit = settings.homeRowItemLimit.first()
-        val sizes = Sizes(context, settings.lightweightUiEnabled, settings.highResBackdropsEnabled)
+        val sizes = Sizes(context, settings.lightweightUiEnabled, settings.highResBackdropsEnabled, posters = settings.currentSkin == AppSkin.CLASSIC)
         try {
             val (featured, rows) = load(HomeFilter.ALL, limit)
             // Lo que se ve al entrar: los primeros destacados y las primeras filas.
@@ -188,16 +190,22 @@ class HomePreloader @Inject constructor(
     }
 
     /** Tamaños en píxeles en los que se pintan las imágenes (así la versión guardada sirve tal cual). */
-    private class Sizes(private val context: Context, private val lightweight: Boolean, private val highRes: Boolean) {
+    private class Sizes(
+        private val context: Context,
+        private val lightweight: Boolean,
+        private val highRes: Boolean,
+        /** Carátulas verticales (tema Clásico). */
+        private val posters: Boolean,
+    ) {
         private val metrics = context.resources.displayMetrics
-        private val cardW = (LandscapeWidth.value * metrics.density).roundToInt()
-        private val cardH = (LandscapeHeight.value * metrics.density).roundToInt()
+        private val cardW = ((if (posters) PosterWidth else LandscapeWidth).value * metrics.density).roundToInt()
+        private val cardH = ((if (posters) PosterWidth * 1.5f else LandscapeHeight).value * metrics.density).roundToInt()
         private val screenW = metrics.widthPixels
         private val screenH = metrics.heightPixels
 
         // Sin bitmaps "hardware": crearlos ocupa el hilo de dibujo (RenderThread) y la intro, que se está viendo
         // mientras tanto, daría tirones. El Inicio los usa igual (se suben a la GPU al pintarse).
-        fun card(item: CatalogItem): ImageRequest? = (BackdropUrls.card(item.backdropUrl, lightweight) ?: item.posterUrl)?.let {
+        fun card(item: CatalogItem): ImageRequest? = (BackdropUrls.card(item.backdropUrl, lightweight).takeIf { !posters } ?: item.posterUrl)?.let {
             ImageRequest.Builder(context).data(it).size(cardW, cardH).scale(Scale.FILL).allowHardware(false).build()
         }
 

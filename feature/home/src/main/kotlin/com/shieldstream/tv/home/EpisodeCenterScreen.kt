@@ -211,6 +211,8 @@ private fun EpisodeCard(
             facts = facts,
             pill = pill,
             pillDot = pill != null,
+            // Dos filas por pantalla con el capítulo debajo: en vertical no caben.
+            poster = false,
             onClick = onClick,
             onLongClick = onLongClick,
             onFocused = onFocused,

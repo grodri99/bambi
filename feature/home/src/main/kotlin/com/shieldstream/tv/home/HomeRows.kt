@@ -384,7 +384,7 @@ private fun RowCard(
 internal fun keyOf(row: CatalogRow, virtual: Int) = "${row.id}/$virtual"
 
 /** Las filas del catálogo infinito no dan la vuelta: crecen al llegar al final. */
-private fun CatalogRow.loops(): Boolean = !endless && shouldLoop(items.size)
+internal fun CatalogRow.loops(): Boolean = !endless && shouldLoop(items.size)
 
 private fun CatalogRow.firstVirtual(size: Int = items.size): Int = if (!endless && shouldLoop(size)) firstVirtualIndex(size) else 0
 

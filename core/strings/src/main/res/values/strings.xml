@@ -95,6 +95,10 @@
         <item quantity="one">New episode</item>
         <item quantity="other">%1$d new episodes</item>
     </plurals>
+    <plurals name="poster_new_episodes_short">
+        <item quantity="one">New</item>
+        <item quantity="other">%1$d new</item>
+    </plurals>
     <string name="featured_new">New arrival</string>
     <string name="featured_popular">Most popular</string>
     <string name="featured_series_now">Show of the moment</string>

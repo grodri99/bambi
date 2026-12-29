@@ -73,8 +73,8 @@ class SharedComponentsLocaleTest {
         Lang.current = AppLanguage.ES
         renderBadges()
 
-        composeRule.onNodeWithText("Capítulo nuevo").assertExists()
-        composeRule.onNodeWithText("3 capítulos nuevos").assertExists()
+        composeRule.onNodeWithText("Nuevo").assertExists()
+        composeRule.onNodeWithText("3 nuevos").assertExists()
         composeRule.onNodeWithText("Próximamente").assertExists()
     }
 
@@ -83,8 +83,8 @@ class SharedComponentsLocaleTest {
         Lang.current = AppLanguage.EN
         renderBadges()
 
-        composeRule.onNodeWithText("New episode").assertExists()
-        composeRule.onNodeWithText("3 new episodes").assertExists()
+        composeRule.onNodeWithText("New").assertExists()
+        composeRule.onNodeWithText("3 new").assertExists()
         composeRule.onNodeWithText("Coming soon").assertExists()
     }
 

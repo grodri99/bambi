@@ -431,6 +431,21 @@ internal fun CategoryChips(
     /** «Tu 2026», cuando toca. */
     year: Int? = null,
     onYear: () -> Unit = {},
+) = HomeChips(categories, onOpen, onSurprise, onPlaySomething, onWhatToWatch, year, onYear) { chips ->
+    CategoryChipsRow(chips, requester, onFocused, modifier)
+}
+
+/** Los botones de las categorías, los mismos en todos los temas; [content] los dibuja. */
+@Composable
+internal fun HomeChips(
+    categories: List<Category>,
+    onOpen: (Category) -> Unit,
+    onSurprise: (() -> Unit)?,
+    onPlaySomething: (() -> Unit)?,
+    onWhatToWatch: (() -> Unit)?,
+    year: Int?,
+    onYear: () -> Unit,
+    content: @Composable (List<HomeChip>) -> Unit,
 ) {
     val whatLabel = if (onWhatToWatch != null) localizedStringResource(StringsR.string.what_to_watch) else ""
     val yearLabel = if (year != null) localizedStringResource(StringsR.string.year_cover, year.toString()) else ""
@@ -456,11 +471,11 @@ internal fun CategoryChips(
     if (entries.isEmpty()) return
     // Si cambian las categorías (Ajustes → Categorías del Inicio), la fila empieza de cero con la lista nueva.
     key(entries.map { it.key }) {
-        CategoryChipsRow(entries, requester, onFocused, modifier)
+        content(entries)
     }
 }
 
-private data class HomeChip(
+internal data class HomeChip(
     val key: String,
     val label: String,
     val icon: ImageVector?,

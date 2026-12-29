@@ -72,6 +72,9 @@ object AppColors {
     /** El menú de arriba va dentro de una píldora flotante. */
     val FloatingTopBar: Boolean get() = skin.floatingTopBar
 
+    /** Tema Clásico: el diseño de antes de la 1.0.11. */
+    val Classic: Boolean get() = skin.classic
+
     fun applySkin(value: AppSkin) {
         skin = Skins.of(value)
     }

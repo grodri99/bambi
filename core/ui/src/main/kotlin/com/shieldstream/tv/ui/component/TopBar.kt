@@ -91,7 +91,15 @@ fun TopBar(
             .fillMaxWidth()
             .height(64.dp),
     ) {
-        if (profileInitial != null) {
+        val classic = AppColors.Classic
+        if (classic) {
+            // El tema Clásico lleva la marca a la izquierda y el perfil a la derecha. No es enfocable.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.align(Alignment.CenterStart).padding(start = 32.dp)) {
+                Image(painterResource(R.drawable.bambi_logo), contentDescription = "Bambi", modifier = Modifier.size(38.dp))
+                Spacer(Modifier.width(12.dp))
+                Image(painterResource(R.drawable.bambi_wordmark), contentDescription = null, modifier = Modifier.height(21.dp))
+            }
+        } else if (profileInitial != null) {
             ProfileButton(
                 initial = profileInitial,
                 avatar = profileAvatar,
@@ -164,6 +172,10 @@ fun TopBar(
                 selected = false,
                 onClick = onSettings,
             )
+            if (classic) {
+                if (profileInitial != null) ProfileButton(profileInitial, profileAvatar, profileImage, onProfile)
+                return@Row
+            }
             // Marca de Bambi (no enfocable). Solo las letras: el icono al lado del avatar parecía otro perfil.
             Image(
                 painter = painterResource(R.drawable.bambi_wordmark),

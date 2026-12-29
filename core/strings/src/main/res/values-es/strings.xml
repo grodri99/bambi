@@ -95,6 +95,10 @@
         <item quantity="one">Capítulo nuevo</item>
         <item quantity="other">%1$d capítulos nuevos</item>
     </plurals>
+    <plurals name="poster_new_episodes_short">
+        <item quantity="one">Nuevo</item>
+        <item quantity="other">%1$d nuevos</item>
+    </plurals>
     <string name="featured_new">Recién llegada</string>
     <string name="featured_popular">La más popular</string>
     <string name="featured_series_now">La serie del momento</string>

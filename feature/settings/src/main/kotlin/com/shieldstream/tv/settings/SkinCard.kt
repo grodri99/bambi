@@ -40,6 +40,7 @@ internal fun SkinSetting(viewModel: SettingsViewModel = hiltViewModel()) {
                         AppSkin.BAMBI -> StringsR.string.settings_skin_bambi
                         AppSkin.OLED -> StringsR.string.settings_skin_oled
                         AppSkin.GLASS -> StringsR.string.settings_skin_glass
+                        AppSkin.CLASSIC -> StringsR.string.settings_skin_classic
                     },
                 ),
                 sample = { SkinSample(skin) },
@@ -63,6 +64,12 @@ private fun SkinSample(skin: AppSkin) {
             .padding(8.dp),
     ) {
         Box(Modifier.size(width = 34.dp, height = 9.dp).background(AppColors.Accent, preview.button))
+        if (skin == AppSkin.CLASSIC) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 6.dp)) {
+                repeat(4) { Box(Modifier.size(width = 18.dp, height = 27.dp).background(preview.surface, preview.image).border(1.dp, preview.outline, preview.image)) }
+            }
+            return@Column
+        }
         // Dos filas de carátulas horizontales, como en Inicio.
         repeat(2) {
             Spacer(Modifier.height(if (it == 0) 6.dp else 4.dp))

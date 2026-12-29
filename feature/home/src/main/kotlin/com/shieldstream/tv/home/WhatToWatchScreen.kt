@@ -391,6 +391,7 @@ private fun Ideas(
                         facts = facts,
                         onClick = { onOpen(item) },
                         onLongClick = { onPlay(item) },
+                        poster = false,
                         onFocused = { onFocused(position) },
                         modifier = if (position == target) Modifier.focusRequester(requester) else Modifier,
                     )

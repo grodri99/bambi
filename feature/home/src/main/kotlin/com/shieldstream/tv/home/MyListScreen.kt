@@ -44,8 +44,10 @@ import com.shieldstream.tv.ui.component.ActionMenuDialog
 import com.shieldstream.tv.ui.component.ActionMenuItem
 import com.shieldstream.tv.ui.component.AppIcons
 import com.shieldstream.tv.ui.component.GridCard
+import com.shieldstream.tv.ui.component.GridCardGap
+import com.shieldstream.tv.ui.component.GridCardWidth
+import com.shieldstream.tv.ui.component.GridRowGap
 import com.shieldstream.tv.ui.component.LineIcons
-import com.shieldstream.tv.ui.component.LandscapeWidth
 import com.shieldstream.tv.ui.component.tvClickable
 import kotlinx.coroutines.delay
 
@@ -160,11 +162,11 @@ fun MyListScreen(
                 style = MaterialTheme.typography.titleMedium,
             )
             is MyListUiState.Content -> LazyVerticalGrid(
-                columns = GridCells.FixedSize(LandscapeWidth),
+                columns = GridCells.FixedSize(GridCardWidth),
                 // El hueco de los lados es para el marco: la cuadrícula recorta lo que sobresale.
                 contentPadding = PaddingValues(top = 12.dp, bottom = 48.dp, start = 4.dp, end = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(GridCardGap),
+                verticalArrangement = Arrangement.spacedBy(GridRowGap),
                 // Un poco más ancha que el resto, para que quepan seis por fila como en Inicio.
                 modifier = Modifier.fillMaxSize().layout { measurable, constraints ->
                     val width = constraints.maxWidth + 20.dp.roundToPx()

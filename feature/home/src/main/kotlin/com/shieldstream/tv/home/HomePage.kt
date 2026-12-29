@@ -159,6 +159,32 @@ internal fun HomePage(
     /** Logo, edad, duración y géneros de un título. */
     loadFacts: suspend (CatalogItem) -> TitleFacts? = { null },
 ) {
+    if (AppColors.Classic) {
+        val browser: @Composable ((() -> Unit)?, () -> Unit) -> Unit = { onExitTop, back ->
+            ClassicRows(
+                rows = rows,
+                onItemClick = onItemClick,
+                onRemoveContinue = onRemoveContinue,
+                onRemoveMyList = onRemoveMyList,
+                onExitTop = onExitTop,
+                onNewEpisodeClick = onNewEpisodeClick,
+                onContinueClick = onContinueClick,
+                onUpNextClick = onUpNextClick,
+                onMarkUpNextWatched = onMarkUpNextWatched,
+                onRemoveUpNext = onRemoveUpNext,
+                onMarkContinueWatched = onMarkContinueWatched,
+                onBack = back,
+                header = header,
+                onNearEnd = onNearEnd,
+                loadFacts = loadFacts,
+            )
+        }
+        when {
+            top != null -> ClassicHome(rows, top, onItemClick) { onExitTop, back -> browser(onExitTop, back) }
+            rows.isNotEmpty() -> browser(null, onBack)
+        }
+        return
+    }
     val hasHero = top != null && top.featured.isNotEmpty()
     val hasChips = top != null
     val sections = remember(rows, hasHero, hasChips) { pageSections(rows.map { it.id }, hasHero, hasChips) }

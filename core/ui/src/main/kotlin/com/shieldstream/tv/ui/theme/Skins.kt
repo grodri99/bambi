@@ -34,6 +34,8 @@ internal class SkinTokens(
     val outline: Color = Color.White.copy(alpha = 0.08f),
     val rim: Brush? = null,
     val floatingTopBar: Boolean = false,
+    /** No cambia solo los colores: Inicio, la ficha y las carátulas llevan el diseño de antes. */
+    val classic: Boolean = false,
     val badge: Shape = RoundedCornerShape(4.dp),
     val keyShape: Shape = RoundedCornerShape(4.dp),
     val image: Shape = RoundedCornerShape(6.dp),
@@ -102,10 +104,13 @@ internal object Skins {
         sampleImage = RoundedCornerShape(8.dp),
     )
 
+    private val classic = SkinTokens(classic = true)
+
     fun of(skin: AppSkin): SkinTokens = when (skin) {
         AppSkin.BAMBI -> bambi
         AppSkin.OLED -> oled
         AppSkin.GLASS -> glass
+        AppSkin.CLASSIC -> classic
     }
 }
 

@@ -87,6 +87,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -276,7 +278,13 @@ private fun DetailsContent(
     Box(Modifier.fillMaxSize().onBackKey(enabled = panelOpen && !actionsOpen) { panelOpen = false }) {
         val pageScroll = rememberScrollState()
         // La imagen sube con la página: quieta, asomaba un trozo suelto entre las filas de abajo.
-        DetailsArt(item.backdropUrl ?: item.posterUrl, Modifier.graphicsLayer { translationY = -pageScroll.value.toFloat() })
+        val classic = AppColors.Classic
+        val pageTop = if (classic) ClassicInfoTop else InfoTop
+        if (classic) {
+            ClassicDetailsArt(item.backdropUrl ?: item.posterUrl)
+        } else {
+            DetailsArt(item.backdropUrl ?: item.posterUrl, Modifier.graphicsLayer { translationY = -pageScroll.value.toFloat() })
+        }
 
         val pageScope = rememberCoroutineScope()
         val density = LocalDensity.current
@@ -294,33 +302,72 @@ private fun DetailsContent(
                 .focusProperties { onEnter = { if (panelOpen || actionsOpen || episodeMenu != null) cancelFocusChange() } }
                 .focusGroup()
                 .verticalScroll(pageScroll)
-                .padding(top = InfoTop, bottom = 72.dp),
+                .padding(top = pageTop, bottom = 72.dp),
         ) {
             // Reproducir, Desde el principio y Fuentes van con el último capítulo enfocado, no con el primero:
             // al pasar por el 4 y subir, el botón dice «Reproducir T1:E4» y reproduce ese.
             val focusedTarget = menuState.selectedEpisode?.takeIf { state.isSeries && it != state.selectedEpisode }
-            InfoBlock(
+            val interactive = !panelOpen && !actionsOpen && episodeMenu == null
+            val onPlay: () -> Unit = { focusedTarget?.let { viewModel.playEpisode(it) } ?: viewModel.play() }
+            val onPlayFromStart: () -> Unit = { focusedTarget?.let { viewModel.playEpisode(it, fromStart = true) } ?: viewModel.play(fromStart = true) }
+            val onOpenSources: () -> Unit = {
+                focusedTarget?.let { viewModel.selectEpisode(it) }
+                viewModel.ensureSources()
+                pickingDownload = false
+                returnTo = sourcesRequester
+                panelOpen = true
+            }
+            val onOpenActions: () -> Unit = {
+                returnTo = moreRequester
+                actionsOpen = true
+            }
+            val onTrailer: (() -> Unit)? = state.details.trailerKey?.let { first -> { onOpenTrailer(state.details.trailerKeys.ifEmpty { listOf(first) }, state.details.foreignTrailerKeys) } }
+            val onDownFromLast: () -> Boolean = { runCatching { belowRequester.requestFocus() }.getOrDefault(false) }
+            // Al volver a los botones desde abajo, la página sube del todo: si no, el título quedaba cortado. Si no
+            // cabe entero, sube hasta donde aún se ve la última opción.
+            val infoModifier = Modifier
+                .padding(horizontal = DetailsMargin)
+                .onSizeChanged { infoHeight = it.height }
+                .onFocusChanged {
+                    infoFocused = it.hasFocus
+                    toTop.value?.cancel()
+                    // Al cerrar el menú de un capítulo el foco pasa un instante por aquí antes de volver a él: si se
+                    // subía ya, la página se quedaba arriba y el capítulo enfocado, fuera de la vista.
+                    toTop.value = if (!it.hasFocus) null else pageScope.launch {
+                        delay(TO_TOP_DELAY_MS)
+                        val top = infoScrollTop(infoHeight + with(density) { pageTop.roundToPx() }, pageScroll.viewportSize)
+                        if (pageScroll.value > top) pageScroll.scrollUpFirmly(top)
+                    }
+                }
+            if (classic) {
+                ClassicInfoBlock(
+                    details = state.details,
+                    state = menuState,
+                    interactive = interactive,
+                    playRequester = playRequester,
+                    onPlay = onPlay,
+                    onPlayFromStart = onPlayFromStart,
+                    onOpenSources = onOpenSources,
+                    onOpenActions = onOpenActions,
+                    onTrailer = onTrailer,
+                    sourcesRequester = sourcesRequester,
+                    moreRequester = moreRequester,
+                    onDown = onDownFromLast,
+                    modifier = infoModifier,
+                )
+            } else InfoBlock(
                 details = state.details,
                 state = menuState,
-                interactive = !panelOpen && !actionsOpen && episodeMenu == null,
+                interactive = interactive,
                 playRequester = playRequester,
-                onPlay = { focusedTarget?.let { viewModel.playEpisode(it) } ?: viewModel.play() },
-                onPlayFromStart = { focusedTarget?.let { viewModel.playEpisode(it, fromStart = true) } ?: viewModel.play(fromStart = true) },
-                onOpenSources = {
-                    focusedTarget?.let { viewModel.selectEpisode(it) }
-                    viewModel.ensureSources()
-                    pickingDownload = false
-                    returnTo = sourcesRequester
-                    panelOpen = true
-                },
-                onOpenActions = {
-                    returnTo = moreRequester
-                    actionsOpen = true
-                },
+                onPlay = onPlay,
+                onPlayFromStart = onPlayFromStart,
+                onOpenSources = onOpenSources,
+                onOpenActions = onOpenActions,
                 sourcesRequester = sourcesRequester,
                 moreRequester = moreRequester,
-                onDownFromLast = { runCatching { belowRequester.requestFocus() }.getOrDefault(false) },
-                onTrailer = state.details.trailerKey?.let { first -> { onOpenTrailer(state.details.trailerKeys.ifEmpty { listOf(first) }, state.details.foreignTrailerKeys) } },
+                onDownFromLast = onDownFromLast,
+                onTrailer = onTrailer,
                 onEpisodes = (state.episodes as? EpisodesState.Ready)?.episodes?.takeIf { state.isSeries && it.isNotEmpty() }?.let { episodes ->
                     { episodeFocusReturn = menuState.selectedEpisode?.takeIf { it in episodes } ?: episodes.first() }
                 },
@@ -332,22 +379,7 @@ private fun DetailsContent(
                         similarRequester.requestFocusWithRetry()
                     }
                 }),
-                // Al volver a los botones desde abajo, la página sube del todo: si no, el título quedaba cortado. Si no
-                // cabe entero, sube hasta donde aún se ve la última opción.
-                modifier = Modifier
-                    .padding(horizontal = DetailsMargin)
-                    .onSizeChanged { infoHeight = it.height }
-                    .onFocusChanged {
-                        infoFocused = it.hasFocus
-                        toTop.value?.cancel()
-                        // Al cerrar el menú de un capítulo el foco pasa un instante por aquí antes de volver a él: si se
-                        // subía ya, la página se quedaba arriba y el capítulo enfocado, fuera de la vista.
-                        toTop.value = if (!it.hasFocus) null else pageScope.launch {
-                            delay(TO_TOP_DELAY_MS)
-                            val top = infoScrollTop(infoHeight + with(density) { InfoTop.roundToPx() }, pageScroll.viewportSize)
-                            if (pageScroll.value > top) pageScroll.scrollUpFirmly(top)
-                        }
-                    },
+                modifier = infoModifier,
             )
 
             // Recién abierta, lo de debajo se va montando fila a fila: de golpe daba un tirón. Al volver a ella, entera.
@@ -379,7 +411,6 @@ private fun DetailsContent(
                 )
             }
 
-            val interactive = !panelOpen && !actionsOpen && episodeMenu == null
             state.collection?.takeIf { shownRows >= 2 }?.let { saga ->
                 Spacer(Modifier.height(28.dp))
                 SectionTitle(localizedStringResource(StringsR.string.details_collection, saga.name))
@@ -859,9 +890,10 @@ private const val CREATOR_HEIGHT = 17
 private const val SYNOPSIS_LINE = 20
 private val ActionHeight = ACTION_HEIGHT.dp
 private val InfoTop = 30.dp
+private val ClassicInfoTop = 44.dp
 
 /** Margen a los lados de la ficha. */
-internal val DetailsMargin = 40.dp
+internal val DetailsMargin: Dp get() = if (AppColors.Classic) 56.dp else 40.dp
 private val InfoWidth = 410.dp
 
 /** "2025 • Drama • 7 temporadas  [4K] [HDR10]" */
@@ -899,16 +931,18 @@ private fun MetaRow(details: CatalogDetails, state: DetailsUiState.Content) {
 
 /** Notas de otros sitios y a qué hora acabaría si se le da a Reproducir ahora. */
 @Composable
-private fun RatingsAndEndRow(details: CatalogDetails, state: DetailsUiState.Content) {
+internal fun RatingsAndEndRow(details: CatalogDetails, state: DetailsUiState.Content, classic: Boolean = false) {
     val episode = state.selectedEpisode?.takeIf { state.isSeries }
     val runtime = if (state.isSeries) episode?.runtimeMinutes ?: details.runtimeMinutes else details.runtimeMinutes
     val remainingMs = state.mainProgress?.takeIf { it.isResumable }?.remainingMs ?: runtime?.times(60_000L)
     val endsAt = rememberEndsAt(remainingMs)
     val ratings = state.externalRatings
-    val rating = details.item.rating?.takeIf { it > 0f }
-    if (ratings == null && endsAt == null && details.ageRating == null && rating == null && details.creditScene == null) return
+    // En el tema Clásico la edad y la valoración van en la línea de arriba.
+    val ageRating = details.ageRating.takeIf { !classic }
+    val rating = details.item.rating?.takeIf { it > 0f && !classic }
+    if (ratings == null && endsAt == null && ageRating == null && rating == null && details.creditScene == null) return
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 7.dp)) {
-        details.ageRating?.let {
+        ageRating?.let {
             AgeRatingBadge(it)
             Spacer(Modifier.width(12.dp))
         }
@@ -957,7 +991,7 @@ private fun RatingTag(source: String, value: String, background: Color, foregrou
 }
 
 @Composable
-private fun Badge(text: String) {
+internal fun Badge(text: String) {
     Text(
         text = text,
         color = Color.White,
@@ -1018,8 +1052,11 @@ private suspend fun androidx.compose.foundation.ScrollState.scrollUpFirmly(top: 
  * final, se queda un rato y vuelve arriba (en vez de cortarse con puntos suspensivos). Solo se mueve el texto.
  */
 @Composable
-private fun ScrollingSynopsis(text: String, lines: Int) {
-    val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp, lineHeight = 20.sp, letterSpacing = 0.sp)
+internal fun ScrollingSynopsis(
+    text: String,
+    lines: Int,
+    style: TextStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
+) {
     val lineHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
         (if (style.lineHeight.isSpecified) style.lineHeight else style.fontSize * 1.4f).toDp()
     }

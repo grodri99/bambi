@@ -256,7 +256,8 @@ Todo va por tu red local, sin pasar por ningún servidor.
 </tr>
 </table>
 
-- **Tres temas**: Bambi, **OLED** (negro puro) y **Cristal**. Además, cada perfil elige su color. Casi todas las
+- **Cuatro temas**: Bambi, **OLED** (negro puro), **Cristal** y **Clásico**, el diseño de antes con carátulas
+  verticales. Además, cada perfil elige su color. Casi todas las
   capturas son con Cristal.
 - **Ajustes** con las secciones a la izquierda, sus opciones a la derecha y la explicación de cada una.
 - **Salvapantallas** con fondos de películas y series, su logo y la hora.
