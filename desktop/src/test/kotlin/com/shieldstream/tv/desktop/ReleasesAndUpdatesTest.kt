@@ -37,6 +37,29 @@ class ReleasesAndUpdatesTest {
     }
 
     @Test
+    fun `discarded episodes and hidden shows leave the list until the show is added again`() {
+        val file = File(tmp.root, "lib.json")
+        val library = LibraryStore(file)
+        library.toggleMyList(show)
+        val eps = (1..3).map { ReleaseEpisode(show, 2, it, "E$it", today.minusDays(it.toLong())) }
+        library.dismissEpisodes(listOf(eps[0].key))
+        assertEquals(listOf("E2", "E3"), ReleaseCenter.pending(eps, LibraryStore(file)).map { it.title })
+        library.hideShow(show.id)
+        assertTrue(ReleaseCenter.pending(eps, LibraryStore(file)).isEmpty())
+        assertTrue(ReleaseCenter.followed(library).isEmpty())
+        library.toggleMyList(show)
+        library.toggleMyList(show)
+        assertEquals(listOf("1399"), ReleaseCenter.followed(library).map { it.id })
+    }
+
+    @Test
+    fun `each show keeps its episodes together`() {
+        val other = show.copy(id = "7", title = "Otra")
+        val eps = listOf(ReleaseEpisode(show, 1, 2, "A", today), ReleaseEpisode(other, 1, 1, "B", today), ReleaseEpisode(show, 1, 1, "C", today.minusDays(7)))
+        assertEquals(mapOf("1399" to 2, "7" to 1), byShow(eps).associate { it.show.id to it.episodes.size })
+    }
+
+    @Test
     fun `followed shows are the started ones and my list`() {
         val library = LibraryStore(File(tmp.root, "lib.json"))
         library.toggleMyList(show)

@@ -69,6 +69,7 @@ internal fun SourcesScreen(
     onPick: (DesktopSource) -> Unit,
     onClose: () -> Unit,
 ) {
+    androidx.compose.runtime.DisposableEffect(Unit) { BackChrome.hidden = true; onDispose { BackChrome.hidden = false } }
     val state = (sources as? Load.Ok)?.value
     val all = state?.sources.orEmpty().filterNot { broken.isBroken(it.title) }.filter { !spanishOnly || it.spanish }
     var finder by remember { mutableStateOf(ALL) }
@@ -81,7 +82,7 @@ internal fun SourcesScreen(
     Row(
         Modifier.fillMaxSize().background(BambiColors.Background)
             .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
-            .padding(start = 48.dp, end = 48.dp, top = 88.dp),
+            .padding(start = 48.dp, end = 48.dp, top = 34.dp),
     ) {
         Column(Modifier.width(290.dp).fillMaxHeight()) {
             Row(

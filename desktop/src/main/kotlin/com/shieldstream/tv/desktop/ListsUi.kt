@@ -182,139 +182,149 @@ fun ListsButton(library: LibraryStore, item: CatalogItem, trakt: TraktManager? =
     }
 }
 
+private enum class ListSort(val label: String) { NEW_FIRST("Nuevos primero"), RECENT("Recientes"), TITLE("A–Z") }
+
+/** Si ya se han visto todos los capítulos emitidos de una serie. Una temporada que no se pudo mirar no demuestra nada: no. */
+private suspend fun isComplete(show: CatalogItem, library: LibraryStore, repository: DesktopRepository): Boolean = runCatching {
+    val seasons = repository.details(show).seasons.filter { it.number > 0 }
+    if (seasons.isEmpty()) return false
+    val today = java.time.LocalDate.now().toString()
+    seasons.all { season ->
+        // Las que ni siquiera están empezadas se descartan sin pedir sus capítulos.
+        if (library.progress.none { it.item.id == show.id && it.season == season.number && it.finished }) return@all (season.airDate ?: "9999") > today
+        repository.episodes(show, season.number).filter { (it.airDate ?: "9999") <= today }.all { library.progressFor(show, season.number, it.number)?.finished == true }
+    }
+}.getOrDefault(false)
+
 /**
- * Mi lista y las demás listas del perfil, como pestañas: las propias (renombrar, borrar) y las de Trakt (poner al día,
- * abrir en Trakt, quitar). «Nueva lista» y «Añadir lista de Trakt» al final.
+ * Mi lista, como en la tele: filtro y orden arriba, las carátulas y, debajo, una sección por cada lista más: las propias
+ * (renombrar, borrar) y las de Trakt (poner al día, abrir en Trakt, quitar).
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun MyListScreen(library: LibraryStore, onOpen: (CatalogItem) -> Unit, trakt: TraktManager? = null, initialFilter: Catalog = Catalog.ALL) {
-    var filter by remember { mutableStateOf(initialFilter) }
-    var selected by remember { mutableStateOf<String?>(null) }
-    val list = selected?.let { library.list(it) }
-    // Si la lista elegida se borra, se vuelve a Mi lista.
-    LaunchedEffect(selected, list == null) { if (selected != null && list == null) selected = null }
+fun MyListScreen(
+    library: LibraryStore,
+    onOpen: (CatalogItem) -> Unit,
+    repository: DesktopRepository? = null,
+    trakt: TraktManager? = null,
+    /** Capítulos ya emitidos sin ver, para el aviso de cada carátula. */
+    newEpisodes: List<ReleaseEpisode> = emptyList(),
+) {
+    var filter by remember { mutableStateOf(Catalog.ALL) }
+    var sort by remember { mutableStateOf(ListSort.RECENT) }
+    var hideCompleted by remember { mutableStateOf(false) }
+    val counts = remember(newEpisodes) { newEpisodes.groupingBy { it.show.id }.eachCount() }
+    val completed by androidx.compose.runtime.produceState(emptySet<String>(), hideCompleted, library.myList.size) {
+        if (!hideCompleted || repository == null) { value = emptySet(); return@produceState }
+        val found = HashSet<String>()
+        library.myList.filter { it.type == MediaType.TV.name }.forEach { if (isComplete(it.toItem(), library, repository)) { found += it.id; value = found.toSet() } }
+    }
     val scope = rememberCoroutineScope()
-    var refreshing by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, top = 88.dp)) {
-        // Pestañas: Mi lista, las listas y los botones para crear o añadir.
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ListTab("Mi lista", library.myList.size, selected == null) { selected = null }
-            library.lists.forEach { l -> ListTab(l.name, l.items.size, selected == l.id, trakt = l.isTrakt) { selected = l.id } }
-            ListTab("+ Nueva lista", null, false, ghost = true) {
-                Overlays.prompt("Nueva lista", "Ponle un nombre. Luego, desde cualquier ficha: «Listas».", confirm = "Crear") { name ->
-                    selected = library.createList(name).id
-                }
-            }
-            ListTab("+ Lista de Trakt", null, false, ghost = true) {
-                Overlays.show { TraktListPicker(trakt, library) { selected = it } }
-            }
+    fun wanted(saved: SavedItem) = when (filter) {
+        Catalog.ALL -> true
+        Catalog.SHOWS -> saved.type == MediaType.TV.name
+        Catalog.MOVIES -> saved.type == MediaType.MOVIE.name
+    }
+    fun newOf(saved: SavedItem) = if (saved.type == MediaType.TV.name) counts[saved.id] ?: 0 else 0
+    val mine = library.myList.filter { wanted(it) && !(hideCompleted && it.type == MediaType.TV.name && it.id in completed) }.let { list ->
+        when (sort) {
+            ListSort.NEW_FIRST -> list.sortedWith(compareByDescending<SavedItem> { newOf(it) }.thenByDescending { it.addedAt })
+            ListSort.RECENT -> list.sortedByDescending { it.addedAt }
+            ListSort.TITLE -> list.sortedBy { it.title.lowercase() }
         }
-        Spacer(Modifier.height(18.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(list?.name ?: "Mi lista", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            list?.traktUser?.let { Text("de $it en Trakt", color = BambiColors.Muted, fontSize = 15.sp) }
-            Spacer(Modifier.width(12.dp))
-            // Como en la tele: Todo · Series · Películas.
-            for ((value, label) in listOf(Catalog.ALL to "Todo", Catalog.SHOWS to "Series", Catalog.MOVIES to "Películas")) {
-                FilterChip(selected = filter == value, onClick = { filter = value }, label = { Text(label) })
-            }
+    }
+    Column(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, top = 100.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Mi lista", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(18.dp))
+            for ((value, label) in listOf(Catalog.ALL to "Todo", Catalog.SHOWS to "Series", Catalog.MOVIES to "Películas")) ChipButton(label, filter == value) { filter = value }
             Spacer(Modifier.weight(1f))
-            if (list != null && !list.isTrakt) {
-                GhostButton("Renombrar") {
-                    Overlays.prompt("Renombrar lista", "Nuevo nombre para «${list.name}».", initial = list.name) { library.renameList(list.id, it) }
-                }
-                GhostButton("Borrar lista") {
-                    Overlays.show { ConfirmCard("¿Borrar «${list.name}»?", "Los títulos siguen en Bambi; solo se borra la lista.", "Borrar") { library.deleteList(list.id) } }
-                }
+            ChipButton("+  Nueva lista") {
+                Overlays.prompt("Nueva lista", "Ponle un nombre. Luego, desde cualquier ficha: «Listas».", confirm = "Crear") { library.createList(it) }
             }
-            if (list != null && list.isTrakt) {
-                if (refreshing) CircularProgressIndicator(color = BambiColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                GhostButton("Actualizar", enabled = !refreshing && trakt != null) {
-                    val path = list.traktPath ?: return@GhostButton
-                    refreshing = true
-                    problem = null
-                    scope.launch {
-                        runCatching { trakt!!.listItems(path) }
-                            .onSuccess { library.saveTraktList(path, list.name, list.traktUser, it) }
-                            .onFailure { problem = it.message }
-                        refreshing = false
+            ChipButton("+  Lista de Trakt") { Overlays.show { TraktListPicker(trakt, library) {} } }
+        }
+        Spacer(Modifier.height(13.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ListSort.entries.forEach { ChipButton(it.label, sort == it) { sort = it } }
+            Spacer(Modifier.weight(1f))
+            ChipButton("Ocultar completadas", hideCompleted) { hideCompleted = !hideCompleted }
+        }
+        problem?.let { Text(it, color = BambiColors.Accent, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp)) }
+        Spacer(Modifier.height(10.dp))
+        val sections = library.lists.map { l -> l to l.items.filter(::wanted) }.filter { (l, items) -> items.isNotEmpty() || l.items.isEmpty() }
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(TitleCardWidth),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 56.dp),
+            horizontalArrangement = Arrangement.spacedBy(TitleCardGap),
+            verticalArrangement = Arrangement.spacedBy(if (BambiColors.Classic) 22.dp else 14.dp),
+        ) {
+            val whole: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> androidx.compose.foundation.lazy.grid.GridItemSpan = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }
+            if (mine.isEmpty()) item(key = "empty", span = whole) {
+                Text(
+                    when {
+                        library.myList.isEmpty() -> "Tu lista está vacía. Añade películas y series con el botón «Mi lista» de su ficha."
+                        hideCompleted -> "No quedan series sin completar con estos filtros."
+                        else -> "No hay nada de este tipo en tu lista."
+                    },
+                    color = Color.White.copy(alpha = 0.6f), fontSize = 19.sp, lineHeight = 27.sp,
+                )
+            }
+            items(mine, key = { it.type + it.id }) { saved ->
+                val item = saved.toItem()
+                val new = newOf(saved)
+                androidx.compose.foundation.ContextMenuArea(items = {
+                    listOf(
+                        androidx.compose.foundation.ContextMenuItem("Ver ficha") { onOpen(item) },
+                        androidx.compose.foundation.ContextMenuItem("Quitar de Mi lista") { library.toggleMyList(item) },
+                    )
+                }) { TitleCard(item, onClick = { onOpen(item) }, badge = if (new > 0) newEpisodesPill(new) else null, badgeDot = new > 0) }
+            }
+            sections.forEach { (list, shown) ->
+                item(key = "title-" + list.id, span = whole) {
+                    Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(list.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        list.traktUser?.let { Text("de $it en Trakt", color = BambiColors.Muted, fontSize = 15.sp) }
+                        Spacer(Modifier.width(8.dp))
+                        if (!list.isTrakt) {
+                            GhostButton("Renombrar") { Overlays.prompt("Renombrar lista", "Nuevo nombre para «${list.name}».", initial = list.name) { library.renameList(list.id, it) } }
+                            GhostButton("Borrar") {
+                                Overlays.show { ConfirmCard("¿Borrar «${list.name}»?", "Los títulos siguen en Bambi; solo se borra la lista.", "Borrar") { library.deleteList(list.id) } }
+                            }
+                        } else {
+                            GhostButton(if (refreshing == list.id) "Actualizando…" else "Actualizar", enabled = refreshing == null && trakt != null) {
+                                val path = list.traktPath ?: return@GhostButton
+                                refreshing = list.id
+                                problem = null
+                                scope.launch {
+                                    runCatching { trakt!!.listItems(path) }
+                                        .onSuccess { library.saveTraktList(path, list.name, list.traktUser, it) }
+                                        .onFailure { problem = it.message }
+                                    refreshing = null
+                                }
+                            }
+                            GhostButton("Ver en Trakt") { openInBrowser("https://trakt.tv" + list.traktPath) }
+                            GhostButton("Quitar") { library.deleteList(list.id) }
+                        }
                     }
                 }
-                GhostButton("Ver en Trakt") { openInBrowser("https://trakt.tv" + list.traktPath) }
-                GhostButton("Quitar") { library.deleteList(list.id) }
-            }
-        }
-        problem?.let { Text(it, color = BambiColors.Accent, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)) }
-        Spacer(Modifier.height(16.dp))
-        val all = list?.items ?: library.myList
-        val shown = all.filter {
-            when (filter) {
-                Catalog.ALL -> true
-                Catalog.SHOWS -> it.type == MediaType.TV.name
-                Catalog.MOVIES -> it.type == MediaType.MOVIE.name
-            }
-        }
-        if (shown.isEmpty()) {
-            Text(
-                when {
-                    all.isNotEmpty() -> "Nada en este filtro."
-                    list == null -> "Aún no has añadido nada. En cualquier ficha, pulsa «Mi lista»."
-                    list.isTrakt -> "Esta lista de Trakt está vacía (o no se pudo leer: pulsa «Actualizar»)."
-                    else -> "Lista vacía. En cualquier ficha, pulsa «Listas» y elígela."
-                },
-                color = BambiColors.Muted,
-            )
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(TitleCardWidth),
-                contentPadding = PaddingValues(bottom = 48.dp),
-                horizontalArrangement = Arrangement.spacedBy(TitleCardGap),
-                verticalArrangement = Arrangement.spacedBy(if (BambiColors.Classic) 22.dp else 14.dp),
-            ) {
-                items(shown, key = { it.type + it.id }) { saved ->
+                if (shown.isEmpty()) item(key = "empty-" + list.id, span = whole) {
+                    Text(if (list.isTrakt) "Está vacía (o no se pudo leer: pulsa «Actualizar»)." else "Vacía. En cualquier ficha, pulsa «Listas» y elígela.", color = BambiColors.Muted, fontSize = 16.sp)
+                }
+                items(shown, key = { list.id + it.type + it.id }) { saved ->
                     val item = saved.toItem()
-                    // Clic derecho: quitar de esta lista (las de Trakt no se tocan desde aquí).
+                    // Las de Trakt no se tocan desde aquí.
                     androidx.compose.foundation.ContextMenuArea(items = {
-                        when {
-                            list == null -> listOf(androidx.compose.foundation.ContextMenuItem("Quitar de Mi lista") { library.toggleMyList(item) })
-                            !list.isTrakt -> listOf(androidx.compose.foundation.ContextMenuItem("Quitar de «${list.name}»") { library.toggleInList(list.id, item) })
-                            else -> emptyList()
-                        }
+                        listOfNotNull(
+                            androidx.compose.foundation.ContextMenuItem("Ver ficha") { onOpen(item) },
+                            if (list.isTrakt) null else androidx.compose.foundation.ContextMenuItem("Quitar de «${list.name}»") { library.toggleInList(list.id, item) },
+                        )
                     }) { TitleCard(item, onClick = { onOpen(item) }) }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ListTab(label: String, count: Int?, selected: Boolean, trakt: Boolean = false, ghost: Boolean = false, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    Row(
-        Modifier.background(
-            when {
-                selected -> Color.White
-                hovered -> BambiColors.SurfaceHigh
-                ghost -> Color.Transparent
-                else -> BambiColors.Glass
-            },
-            BambiShapes.Pill,
-        ).border(1.dp, if (selected) Color.White else Color.White.copy(alpha = if (ghost) 0.35f else 0.14f), BambiShapes.Pill)
-            .hoverable(interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (trakt) Text("Trakt", color = if (selected) Color(0xFFB0121F) else Color(0xFFED4C5C), fontSize = 11.sp, fontWeight = FontWeight.Black)
-        Text(label, color = if (selected) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        count?.let { Text("$it", color = if (selected) Color.Black.copy(alpha = 0.55f) else BambiColors.Muted, fontSize = 13.sp) }
     }
 }
 

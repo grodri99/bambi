@@ -314,7 +314,7 @@ fun sizeLabel(bytes: Long): String = when {
 fun DownloadsScreen(downloads: DownloadManager, onPlay: (Download) -> Unit, onOpen: (CatalogItem) -> Unit) {
     val going = downloads.all.filter { it.state != DownloadState.DONE }
     val done = downloads.all.filter { it.state == DownloadState.DONE }.sortedByDescending { it.addedAt }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 104.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 82.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "title") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {

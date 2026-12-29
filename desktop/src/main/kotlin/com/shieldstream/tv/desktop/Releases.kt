@@ -1,24 +1,19 @@
 package com.shieldstream.tv.desktop
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -50,7 +45,7 @@ object ReleaseCenter {
 
     /** Series que sigue el perfil: con algo visto o en Mi lista. */
     fun followed(library: LibraryStore): List<CatalogItem> =
-        (library.progress.map { it.item } + library.myList).filter { it.type == MediaType.TV.name && it.id.toIntOrNull() != null }
+        (library.progress.map { it.item } + library.myList).filter { it.type == MediaType.TV.name && it.id.toIntOrNull() != null && it.id !in library.hiddenShows }
             .distinctBy { it.id }.map { it.toItem() }
 
     suspend fun load(library: LibraryStore, repository: DesktopRepository, today: LocalDate = LocalDate.now()): Releases {
@@ -58,9 +53,9 @@ object ReleaseCenter {
         return split(episodes, library, today)
     }
 
-    /** Los que siguen sin ver ahora mismo (lo visto desde que se cargaron ya no cuenta). */
+    /** Los que siguen sin ver ahora mismo (lo visto o descartado desde que se cargaron ya no cuenta). */
     fun pending(episodes: List<ReleaseEpisode>, library: LibraryStore): List<ReleaseEpisode> =
-        episodes.filter { library.progressFor(it.show, it.season, it.number)?.finished != true }
+        episodes.filter { it.show.id !in library.hiddenShows && it.key !in library.dismissedEpisodes && library.progressFor(it.show, it.season, it.number)?.finished != true }
 
     fun split(episodes: List<ReleaseEpisode>, library: LibraryStore, today: LocalDate): Releases {
         val from = today.minusDays(WINDOW_DAYS)
@@ -114,54 +109,82 @@ object Notifier {
     }
 }
 
+/** Lo de una serie en Episodios: sus capítulos sin ver, del más antiguo al más nuevo, o el próximo. */
+internal class ShowEpisodes(val show: CatalogItem, val episodes: List<ReleaseEpisode>) {
+    val first get() = episodes.first()
+}
+
+internal fun byShow(episodes: List<ReleaseEpisode>): List<ShowEpisodes> =
+    episodes.groupBy { it.show.id }.values.map { list -> ShowEpisodes(list.first().show, list.sortedWith(compareBy({ it.airDate }, { it.season }, { it.number }))) }
+
+/** «Episodios», como en la tele: por serie, los capítulos que ya se pueden ver y los de los próximos 30 días. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun ReleasesScreen(library: LibraryStore, repository: DesktopRepository, onOpen: (CatalogItem) -> Unit, trakt: TraktManager? = null) {
+fun EpisodesScreen(library: LibraryStore, repository: DesktopRepository, onOpen: (CatalogItem) -> Unit, trakt: TraktManager? = null, onEpisode: (ReleaseEpisode) -> Unit) {
     val loaded by produceState<Releases?>(null, library) { value = ReleaseCenter.load(library, repository) }
-    // Lo que se marca como visto (aquí o en la ficha) desaparece al momento y el número baja con ello.
-    val releases = loaded?.let { it.copy(recent = ReleaseCenter.pending(it.recent, library)) }
-    Column(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, top = 88.dp)) {
-        Text("Estrenos", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Capítulos de las series que sigues: los de los últimos 30 días que no has visto y los que llegan.", color = BambiColors.Muted, fontSize = 14.sp)
-        Spacer(Modifier.height(16.dp))
-        val r = releases
-        if (r == null) {
-            CircularProgressIndicator(color = BambiColors.Accent)
+    Column(Modifier.fillMaxSize().padding(top = 104.dp)) {
+        Text("Episodios", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp, bottom = 16.dp))
+        val all = loaded
+        if (all == null) {
+            Text("Buscando episodios…", color = Color.White.copy(alpha = 0.6f), fontSize = 17.sp, modifier = Modifier.padding(start = 48.dp))
             return
         }
-        if (r.recent.isEmpty() && r.upcoming.isEmpty()) {
-            Text("Nada nuevo. Las series que empieces o añadas a Mi lista aparecerán aquí.", color = BambiColors.Muted)
+        // Lo que se ve, se descarta o se quita (aquí o en la ficha) desaparece al momento.
+        val available = byShow(ReleaseCenter.pending(all.recent, library)).sortedByDescending { it.episodes.last().airDate }
+        val upcoming = byShow(all.upcoming.filter { it.show.id !in library.hiddenShows }).sortedBy { it.first.airDate }
+        if (available.isEmpty() && upcoming.isEmpty()) {
+            Text(
+                "No hay episodios recientes ni próximos estrenos en tus series. Las que empieces o añadas a Mi lista saldrán aquí.",
+                color = Color.White.copy(alpha = 0.65f), fontSize = 19.sp, lineHeight = 27.sp, modifier = Modifier.padding(horizontal = 48.dp),
+            )
             return
         }
-        LazyColumn(contentPadding = PaddingValues(bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (r.recent.isNotEmpty()) item { Header("Nuevos para ti · ${r.recent.size}") }
-            items(r.recent, key = { "r" + it.key }) { e ->
-                EpisodeLine(e, new = true, onMarkWatched = {
-                    setWatched(library, trakt, e.show, listOf(e.season to e.number), true)
-                }) { onOpen(e.show) }
+        LazyColumn(contentPadding = PaddingValues(bottom = 56.dp)) {
+            @Composable
+            fun row(shows: List<ShowEpisodes>, new: Boolean) = BambiLazyRow(
+                contentPadding = PaddingValues(horizontal = 48.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(TitleCardGap),
+            ) {
+                items(shows, key = { it.show.id }) { status ->
+                    androidx.compose.foundation.ContextMenuArea(items = {
+                        listOfNotNull(
+                            androidx.compose.foundation.ContextMenuItem("Ver ficha") { onOpen(status.show) },
+                            if (new) androidx.compose.foundation.ContextMenuItem("Marcar como vistos") { setWatched(library, trakt, status.show, status.episodes.map { it.season to it.number }, true) } else null,
+                            if (new) androidx.compose.foundation.ContextMenuItem("Descartar episodios nuevos") { library.dismissEpisodes(status.episodes.map { it.key }) } else null,
+                            androidx.compose.foundation.ContextMenuItem("Quitar de Episodios") { library.hideShow(status.show.id) },
+                        )
+                    }) {
+                        Column(Modifier.width(EpisodeCardWidth)) {
+                            LandscapeCard(status.show, onClick = { onEpisode(status.first) }, width = EpisodeCardWidth, badge = if (new) newEpisodesPill(status.episodes.size) else null, badgeDot = new)
+                            Text(
+                                "T${status.first.season}:E${status.first.number} · ${formatDate(status.first.airDate.toString())}",
+                                color = Color.White.copy(alpha = 0.8f), fontSize = 15.5.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 9.dp),
+                            )
+                        }
+                    }
+                }
             }
-            if (r.upcoming.isNotEmpty()) item { Header("Próximamente") }
-            items(r.upcoming, key = { "u" + it.key }) { EpisodeLine(it, new = false) { onOpen(it.show) } }
+            if (available.isNotEmpty()) {
+                item(key = "available") { SectionTitle("Disponibles ahora · ${available.sumOf { it.episodes.size }}") }
+                item(key = "available_row") { row(available, new = true) }
+            }
+            if (upcoming.isNotEmpty()) {
+                item(key = "upcoming") { Spacer(Modifier.height(22.dp)); SectionTitle("Próximos 30 días") }
+                item(key = "upcoming_row") { row(upcoming, new = false) }
+            }
+            item(key = "hint") {
+                Text(
+                    "Clic derecho en una serie para descartar sus episodios o quitarla de Episodios", color = Color.White.copy(alpha = 0.45f), fontSize = 15.sp,
+                    modifier = Modifier.padding(start = 48.dp, top = 6.dp),
+                )
+            }
         }
     }
 }
 
-@Composable
-private fun Header(text: String) = Text(text, color = BambiColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+private val EpisodeCardWidth = 268.dp
+
+internal fun newEpisodesPill(count: Int): String = if (count == 1) "Capítulo nuevo" else if (BambiColors.Classic) "$count nuevos" else "$count capítulos nuevos"
 
 @Composable
-private fun EpisodeLine(e: ReleaseEpisode, new: Boolean, onMarkWatched: (() -> Unit)? = null, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(BambiColors.Surface, BambiShapes.Control).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        if (new) androidx.compose.foundation.layout.Box(Modifier.width(10.dp).height(10.dp).background(BambiColors.Accent, androidx.compose.foundation.shape.CircleShape))
-        Column(Modifier.weight(1f)) {
-            Text(e.show.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("T${e.season}:E${e.number} · ${e.title}", color = BambiColors.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Text(formatDate(e.airDate.toString()), color = BambiColors.Muted, fontSize = 13.sp)
-        onMarkWatched?.let { mark -> androidx.compose.material3.TextButton(onClick = mark) { Text("Marcar visto", color = BambiColors.Muted) } }
-        androidx.compose.material3.TextButton(onClick = onClick) { Text("Ver ficha", color = BambiColors.Accent) }
-    }
-}
+private fun SectionTitle(text: String) = Text(text, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))

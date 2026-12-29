@@ -467,7 +467,7 @@ fun SettingsScreen(
                     val menu = remember { SettingsTab.entries.associateWith { FocusRequester() } }
                     LaunchedEffect(Unit) { delay(50); runCatching { menu[tab]?.requestFocus() } }
                     Column(Modifier.width(290.dp).fillMaxHeight()) {
-                        BackLink(onDone)
+                        Box(Modifier.height(BackHeight)) { BackLink(onDone, Modifier.padding(start = 6.dp), enabled = !LocalCovered.current) }
                         PaneTitle("Ajustes")
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             tabs.forEach { t -> SideMenuItem(t.label, selected = t == tab, requester = menu.getValue(t)) { if (t != tab) { tab = t; help.text = "" } } }
@@ -506,20 +506,6 @@ private val BackHeight = 42.dp
 @Composable
 private fun PaneTitle(text: String) =
     Text(text, color = Color.White, fontSize = 32.sp, lineHeight = 39.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 20.dp, bottom = 18.dp))
-
-/** En la tele se vuelve con Atrás; con el ratón hace falta un sitio donde pulsar. */
-@Composable
-private fun BackLink(onBack: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    Box(Modifier.height(BackHeight)) {
-        Text(
-            "←  Volver", color = Color.White.copy(alpha = if (hovered) 1f else 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 8.dp).clip(BambiShapes.Pill).hoverable(interaction)
-                .clickable(interactionSource = interaction, indication = null, enabled = !LocalCovered.current, onClick = onBack).padding(horizontal = 12.dp, vertical = 5.dp),
-        )
-    }
-}
 
 // -------------------------------------------------------------------------------------------------------------------
 // Filas

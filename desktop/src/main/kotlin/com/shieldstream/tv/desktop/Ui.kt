@@ -133,11 +133,8 @@ object BambiFonts {
     val ui: androidx.compose.ui.text.font.FontFamily by lazy {
         runCatching {
             androidx.compose.ui.text.font.FontFamily(
-                listOf(
-                    androidx.compose.ui.text.font.FontWeight.Normal, androidx.compose.ui.text.font.FontWeight.Medium,
-                    androidx.compose.ui.text.font.FontWeight.SemiBold, androidx.compose.ui.text.font.FontWeight.Bold,
-                    androidx.compose.ui.text.font.FontWeight.Black,
-                ).map { androidx.compose.ui.text.platform.SystemFont("Segoe UI Variable Display", it) },
+                // Roboto, la de Android TV: así los textos miden y se ven igual que en la tele.
+                listOf(400, 500, 600, 700, 900).map { androidx.compose.ui.text.platform.Font("roboto_$it.ttf", androidx.compose.ui.text.font.FontWeight(it)) },
             )
         }.getOrDefault(androidx.compose.ui.text.font.FontFamily.Default)
     }

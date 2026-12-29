@@ -183,8 +183,8 @@ guardan las cosas (`DesktopTraktPlatform`) y los perfiles/biblioteca vistos como
 - ⚠️ «Búsqueda con miniaturas o saltos de 10 s» y «búfer ajustable»: mpv usa sus saltos (5 s / 1 min) y su propia caché
 
 ### Estrenos y actualizaciones — fase 7 ✅
-- ✅ Centro de estrenos (pestaña «Estrenos»): capítulos de los últimos 30 días sin ver y de los próximos 30, de las
-  series que sigues; contador en la barra de arriba
+- ✅ Episodios, como en la tele: por serie, los capítulos de los últimos 30 días sin ver y los de los próximos 30;
+  un punto rojo en el menú si hay alguno nuevo
 - ✅ Avisos de Windows (bandeja) de capítulos nuevos, una vez por capítulo, cada 6 horas (equivale al canal de la tele)
 - ✅ Buscar actualizaciones en las releases de GitHub al abrir y cada 6 horas; se instala solo al pulsar (MSI con el
   instalador de Windows o zip con un script que lo coloca al cerrar Bambi)

@@ -65,7 +65,7 @@ fun WhatToWatchScreen(repository: DesktopRepository, library: LibraryStore, onOp
         Box(Modifier.fillMaxSize()) {
             Backdrop(item, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.72f), 0.42f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent)))
-            Column(Modifier.fillMaxSize().padding(top = 96.dp)) {
+            Column(Modifier.fillMaxSize().padding(top = 76.dp)) {
                 Text("¿QUÉ VEMOS?", color = Color.White, fontFamily = BambiFonts.display, fontSize = 46.sp, modifier = Modifier.padding(start = 48.dp, bottom = 6.dp))
                 Question("¿Qué apetece?", WatchMood.entries.map { it to moodLabel(it) }, pick.mood) { pick = pick.copy(mood = it, round = 0) }
                 Question("¿Cuánto rato?", WatchTime.entries.map { it to timeLabel(it) }, pick.time) { pick = pick.copy(time = it, round = 0) }

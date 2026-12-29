@@ -148,10 +148,10 @@ private fun modernShots(out: File, config: ConfigStore, repository: FakeReposito
     saved(FakeRepository.movie(1), at = 2_400.0, of = 7_680.0, days = 0)
     saved(FakeRepository.show(2), 1, 3, 900.0, 3_100.0, 1)
     val downloads = DownloadManager(config, File(out, "bajadas").apply { mkdirs() }, SecretStore(File(out, "bajadas/secrets.dat")))
-    fun shot(name: String, skin: com.shieldstream.tv.model.AppSkin = com.shieldstream.tv.model.AppSkin.BAMBI, height: Int = 880, wait: Int = 16, screen: Screen = Screen.Home, act: (ImageComposeScene, () -> Unit) -> Unit = { _, _ -> }) {
+    fun shot(name: String, skin: com.shieldstream.tv.model.AppSkin = com.shieldstream.tv.model.AppSkin.BAMBI, height: Int = 880, width: Int = 1600, wait: Int = 16, screen: Screen = Screen.Home, act: (ImageComposeScene, () -> Unit) -> Unit = { _, _ -> }) {
         config.save(config.current.copy(skin = skin.name, mdbListKey = ""))
         val navigator = Navigator(Screen.Home).apply { if (screen != Screen.Home) open(screen) }
-        val scene = ImageComposeScene(width = 1600, height = height, density = Density(1f)) {
+        val scene = ImageComposeScene(width = width, height = height, density = Density(1f)) {
             BambiApp(repository, config, profiles, navigator, Session(profiles.profiles.first()), downloads = downloads)
         }
         var time = 0L
@@ -167,6 +167,18 @@ private fun modernShots(out: File, config: ConfigStore, repository: FakeReposito
         shot("n-peli-${skin.name.lowercase()}", skin, screen = Screen.Details(FakeRepository.movie(1)))
     }
     shot("n-inicio-alto", height = 2200)
+    shot("n-inicio-pequeno", com.shieldstream.tv.model.AppSkin.GLASS, height = 640, width = 1020)
+    // Las secciones del menú de arriba, que tienen que ser las de la tele.
+    (listOf(2, 5, 21).map { FakeRepository.show(it) } + (3..8).map { FakeRepository.movie(it) }).forEach { library.toggleMyList(it) }
+    library.createList("Para el finde")
+    library.lists.firstOrNull()?.let { l -> (40..43).forEach { library.toggleInList(l.id, FakeRepository.movie(it)) } }
+    listOf("dune", "los mi").forEach { library.rememberSearch(it) }
+    for (skin in listOf(com.shieldstream.tv.model.AppSkin.BAMBI, com.shieldstream.tv.model.AppSkin.GLASS, com.shieldstream.tv.model.AppSkin.CLASSIC)) {
+        val s = skin.name.lowercase()
+        shot("n-episodios-$s", skin, wait = 24, screen = Screen.Releases)
+        shot("n-milista-$s", skin, screen = Screen.MyList)
+        shot("n-buscar-$s", skin, screen = Screen.Search)
+    }
     shot("n-serie", height = 1500, screen = Screen.Details(FakeRepository.show(2)))
     shot("n-serie-clasico", com.shieldstream.tv.model.AppSkin.CLASSIC, height = 1500, screen = Screen.Details(FakeRepository.show(2)))
     DetailsTourHook.openSources = true

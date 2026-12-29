@@ -46,8 +46,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
@@ -81,7 +79,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun ModernHome(
     sections: List<HomeSection>,
-    heroes: List<CatalogItem>,
+    heroes: List<Hero>,
     categories: List<Category>,
     listState: LazyListState,
     library: LibraryStore,
@@ -91,7 +89,8 @@ internal fun ModernHome(
     val scope = rememberCoroutineScope()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val window = maxHeight
-        val billboard = if (heroes.isEmpty()) 0.dp else (window - 250.dp).coerceIn(430.dp, 740.dp)
+        // Debajo asoman el título de la primera fila y lo alto de sus carátulas, como en la tele.
+        val billboard = if (heroes.isEmpty()) 0.dp else (window - 80.dp - 108.dp).coerceIn(440.dp, 920.dp)
         val header = (window * 0.47f).coerceIn(330.dp, 520.dp)
         val density = LocalDensity.current
         val headerPx = with(density) { header.toPx() }
@@ -116,16 +115,18 @@ internal fun ModernHome(
         }
         val normal = LocalBringIntoViewSpec.current
 
+        var hero by remember { mutableStateOf<CatalogItem?>(null) }
         Backdrop(shown, Modifier.fillMaxSize())
+        TopGradient(visible = !inRows, tintFrom = hero?.backdropUrl)
         CompositionLocalProvider(LocalActiveTitle provides active, LocalBringIntoViewSpec provides pinned) {
             LazyColumn(
                 Modifier.fillMaxSize(),
                 state = listState,
-                contentPadding = PaddingValues(top = if (heroes.isEmpty()) header else 84.dp, bottom = window * 0.35f),
+                contentPadding = PaddingValues(top = if (heroes.isEmpty()) header else 80.dp, bottom = window * 0.35f),
             ) {
                 if (heroes.isNotEmpty()) item(key = "hero") {
                     ModernBillboard(
-                        heroes, library, actions,
+                        heroes, actions, { hero = it },
                         Modifier.fillMaxWidth().height(billboard).padding(horizontal = 40.dp).onFocusChanged {
                             val gained = it.hasFocus && !onBillboard
                             onBillboard = it.hasFocus
@@ -220,23 +221,28 @@ internal fun TitleLogo(item: CatalogItem, facts: TitleFacts?, height: Dp) {
 
 /** «Serie · Crimen · 2025 · 2 temporadas  18+  ★ 8,6». */
 @Composable
-internal fun FactsLine(item: CatalogItem, facts: TitleFacts?) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+internal fun FactsLine(item: CatalogItem, facts: TitleFacts?, size: Int = 14) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val parts = listOfNotNull(
             if (item.type == MediaType.TV) "Serie" else "Película",
             facts?.genres?.firstOrNull(),
             item.year?.toString(),
             facts?.duration,
         )
-        Text(parts.joinToString("  •  "), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        facts?.ageRating?.let { AgeBadge(it) }
-        item.rating?.takeIf { it > 0f }?.let { Text("★ " + "%.1f".format(it).replace('.', ','), color = BambiColors.Gold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+        Text(parts.joinToString("  •  "), color = Color.White, fontSize = size.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        facts?.ageRating?.let { AgeBadge(it, size) }
+        item.rating?.takeIf { it > 0f }?.let {
+            Row {
+                Text("★", color = Color(0xFFFFC94A), fontSize = size.sp)
+                Text(" " + "%.1f".format(it).replace('.', ','), color = Color.White, fontSize = size.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 
 /** La edad con el color de su franja, como en la tele: verde para todos, rojo para mayores. */
 @Composable
-fun AgeBadge(age: String) {
+fun AgeBadge(age: String, size: Int = 14) {
     val color = when (age.removeSuffix("+").toIntOrNull()) {
         null, in 0..6 -> Color(0xFF2F9E44)
         in 7..11 -> Color(0xFF1C7ED6)
@@ -244,60 +250,163 @@ fun AgeBadge(age: String) {
         in 16..17 -> Color(0xFFE8590C)
         else -> Color(0xFFE50914)
     }
-    Text(age, color = Color.White, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(color, BambiShapes.Badge).padding(horizontal = 7.dp, vertical = 3.dp))
+    Text(age, color = Color.White, fontSize = (size - 1).sp, lineHeight = (size + 2).sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(color, BambiShapes.Badge).padding(horizontal = 8.dp, vertical = 3.dp))
 }
 
-/** La portada dentro de la página: su imagen en una tarjeta grande y, detrás, el fondo teñido de sus colores. */
+/** Un destacado de la portada y por qué está («La más popular», «N.º 1 hoy»…). */
+internal class Hero(val item: CatalogItem, val badge: String? = null, val icon: androidx.compose.ui.graphics.vector.ImageVector = AppIcons.Trending, val tint: Color = Color(0xFFFF8A00))
+
+/** Los destacados, elegidos como en la tele: lo más popular, la serie y la película del momento y lo mejor valorado. */
+internal fun heroesOf(rows: List<HomeRow>, catalog: Catalog): List<Hero> {
+    fun titles(name: String) = rows.firstOrNull { it.title == name }?.items.orEmpty().filter { it.backdropUrl != null }
+    val movies = titles("Películas en tendencia")
+    val shows = titles("Series en tendencia")
+    val best = titles("Películas mejor valoradas")
+    val blue = Color(0xFF4FA3FF)
+    fun popular(item: CatalogItem?) = item?.let { Hero(it, "La más popular") }
+    fun rising(item: CatalogItem?) = item?.let { Hero(it, "Arrasa esta semana") }
+    fun show(item: CatalogItem?) = item?.let { Hero(it, "La serie del momento", AppIcons.Tv, blue) }
+    fun movie(item: CatalogItem?) = item?.let { Hero(it, "La película del momento", AppIcons.Movie, blue) }
+    fun acclaimed(item: CatalogItem?) = item?.let { Hero(it, "Aclamada por la crítica", AppIcons.Star, Color(0xFFFFC94A)) }
+    val list = when (catalog) {
+        Catalog.ALL -> listOf(popular(movies.getOrNull(0)), show(shows.getOrNull(0)), movie(movies.getOrNull(1)), acclaimed(best.getOrNull(0)), rising(shows.getOrNull(1)))
+        Catalog.MOVIES -> listOf(popular(movies.getOrNull(0)), movie(movies.getOrNull(1)), acclaimed(best.getOrNull(0)), rising(movies.getOrNull(2)))
+        Catalog.SHOWS -> listOf(popular(shows.getOrNull(0)), show(shows.getOrNull(1)), rising(shows.getOrNull(2)))
+    }.filterNotNull().distinctBy { it.item.key }
+    // Perfiles infantiles y catálogos con otras filas: lo primero de cada una.
+    return list.ifEmpty { rows.take(3).flatMap { r -> r.items.filter { it.backdropUrl != null }.take(2) }.distinctBy { it.key }.map { Hero(it) } }
+}
+
+private val HeroShape get() = androidx.compose.foundation.shape.RoundedCornerShape(if (BambiColors.FloatingBar) 32.dp else 22.dp)
+
+/** La portada, como en la tele: la imagen en una tarjeta grande, con el logo, los datos, la sinopsis y los dos botones. */
 @Composable
-private fun ModernBillboard(heroes: List<CatalogItem>, library: LibraryStore, actions: HomeActions, modifier: Modifier) {
-    var index by remember(heroes.map { it.key }) { mutableIntStateOf(0) }
+private fun ModernBillboard(heroes: List<Hero>, actions: HomeActions, onCurrent: (CatalogItem) -> Unit, modifier: Modifier) {
+    var index by remember(heroes.map { it.item.key }) { mutableIntStateOf(0) }
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    // Pasa sola cada 9 s, salvo que se esté mirando (el puntero encima).
+    // Pasa sola cada 10 s, salvo que se esté mirando (el puntero encima).
     LaunchedEffect(index, hovered, heroes.size) {
         if (hovered || heroes.size < 2) return@LaunchedEffect
-        delay(9_000)
+        delay(10_000)
         index = (index + 1) % heroes.size
     }
-    val item = heroes[index.coerceIn(heroes.indices)]
-    Box(modifier.hoverable(interaction)) {
-        Crossfade(BackdropUrls.tiny(item.backdropUrl), animationSpec = tween(700)) { url ->
-            RemoteImage(url, Modifier.fillMaxSize().padding(bottom = 18.dp).graphicsLayer { alpha = 0.45f }.blur(60.dp, BlurredEdgeTreatment.Unbounded))
-        }
-        Box(
-            Modifier.fillMaxSize().padding(bottom = 18.dp).clip(BambiShapes.Panel).background(BambiColors.Surface)
-                .border(1.dp, Color.White.copy(alpha = if (hovered) 0.45f else 0.16f), BambiShapes.Panel)
-                .clickable(remember { MutableInteractionSource() }, indication = null) { actions.open(item) },
-        ) {
-            Crossfade(item, animationSpec = tween(450)) { hero ->
-                Box(Modifier.fillMaxSize()) {
-                    RemoteImage(hero.backdropUrl, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
-                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.82f), 0.45f to Color.Black.copy(alpha = 0.28f), 0.7f to Color.Transparent)))
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f))))
-                    Column(Modifier.align(Alignment.BottomStart).padding(start = 34.dp, bottom = 34.dp)) {
-                        TitleHeader(hero, lines = 3)
-                        Spacer(Modifier.height(20.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            PillButton("Reproducir", AppIcons.Play, primary = true, focusRequester = remember { FocusRequester() }) { actions.play(hero) }
-                            PillButton("Más información", AppIcons.Info) { actions.open(hero) }
-                            val listed = library.inMyList(hero)
-                            PillButton(if (listed) "En Mi lista" else "Mi lista", if (listed) AppIcons.Check else AppIcons.Add) { library.toggleMyList(hero) }
-                        }
+    val hero = heroes[index.coerceIn(heroes.indices)]
+    LaunchedEffect(hero.item.key) { onCurrent(hero.item) }
+    Box(
+        modifier.hoverable(interaction).clip(HeroShape).background(BambiColors.Placeholder)
+            .border(1.5.dp, Color.White.copy(alpha = if (hovered) 0.75f else 0.12f), HeroShape)
+            .clickable(remember { MutableInteractionSource() }, indication = null) { actions.open(hero.item) },
+    ) {
+        Crossfade(hero, animationSpec = tween(500)) { current ->
+            val item = current.item
+            val facts = rememberFacts(item)
+            Box(Modifier.fillMaxSize()) {
+                RemoteImage(item.backdropUrl, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.72f), 0.45f to Color.Black.copy(alpha = 0.3f), 0.75f to Color.Transparent)))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
+                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.6f).padding(start = 26.dp, bottom = 24.dp)) {
+                    val logo = facts?.logoUrl
+                    if (logo != null) LogoImage(logo, Modifier.height(150.dp).widthIn(max = 420.dp).fillMaxWidth(), alignment = Alignment.BottomStart, placeholder = {})
+                    else if (facts != null) Text(
+                        item.title.uppercase(), fontFamily = BambiFonts.display, color = Color.White, fontSize = 68.sp, lineHeight = 66.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    FactsLine(item, facts, size = 17)
+                    val overview = item.overview.ifBlank { facts?.overview.orEmpty() }
+                    if (overview.isNotBlank()) Text(
+                        overview, color = Color.White.copy(alpha = 0.92f), fontSize = 18.sp, letterSpacing = 0.sp, lineHeight = 25.sp, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 13.dp).widthIn(max = 520.dp),
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                        HeroButton("Reproducir", AppIcons.Play, primary = true) { actions.play(item) }
+                        HeroButton("Más información", null) { actions.open(item) }
+                    }
+                }
+                current.badge?.let { label ->
+                    Row(
+                        Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 24.dp).height(34.dp)
+                            .background(Color.Black.copy(alpha = 0.62f), BambiShapes.Poster).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.Icon(current.icon, contentDescription = null, tint = current.tint, modifier = Modifier.size(19.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(label, color = Color.White, fontSize = 15.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }
-            if (heroes.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                heroes.indices.forEach { i ->
-                    val width by androidx.compose.animation.core.animateDpAsState(if (i == index) 22.dp else 7.dp)
-                    Box(
-                        Modifier.height(7.dp).width(width).clip(BambiShapes.Pill)
-                            .background(Color.White.copy(alpha = if (i == index) 1f else 0.4f))
-                            .clickable { index = i },
-                    )
-                }
+        }
+        if (heroes.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            heroes.indices.forEach { i ->
+                Box(
+                    Modifier.size(width = if (i == index) 23.dp else 8.dp, height = 8.dp)
+                        .background(Color.White.copy(alpha = if (i == index) 1f else 0.4f), CircleShape).clickable { index = i },
+                )
             }
         }
     }
+}
+
+/** Los dos botones de la portada: en blanco el principal o el que tiene el puntero. */
+@Composable
+private fun HeroButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, primary: Boolean = false, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hot = interaction.collectIsHoveredAsState().value || (interaction.collectIsFocusedAsState().value && InputMode.keyboard)
+    val scale by animateFloatAsState(if (hot) 1.04f else 1f)
+    val ink = if (primary || hot) Color.Black else Color.White
+    Row(
+        Modifier.graphicsLayer { scaleX = scale; scaleY = scale }.height(52.dp).background(if (primary || hot) Color.White else Color.White.copy(alpha = 0.24f), BambiShapes.Pill)
+            .hoverable(interaction).clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(start = if (icon != null) 20.dp else 25.dp, end = 25.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        icon?.let { androidx.compose.material3.Icon(it, contentDescription = null, tint = ink, modifier = Modifier.size(30.dp)); Spacer(Modifier.width(9.dp)) }
+        Text(label, color = ink, fontSize = 19.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** Fondo de la portada: el degradado del tema, teñido con el color de la imagen; OLED se queda negro y Cristal, con el del perfil. */
+@Composable
+private fun TopGradient(visible: Boolean, tintFrom: String?) {
+    val alpha by animateFloatAsState(if (visible) 1f else 0f, tween(260))
+    val tintable = !BambiColors.FloatingBar && BambiColors.BackgroundRaised != BambiColors.Background
+    val tint by androidx.compose.runtime.produceState<Color?>(null, tintFrom, tintable) {
+        value = if (!tintable || tintFrom == null) null else ImageCache.load(BackdropUrls.tiny(tintFrom) ?: tintFrom)?.let { image ->
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                val pixels = IntArray(image.width * image.height)
+                image.readPixels(pixels)
+                Color(tintFromPixels(IntArray(576) { pixels[(it.toLong() * pixels.size / 576).toInt()] }))
+            }
+        }
+    }
+    val color by androidx.compose.animation.animateColorAsState(tint ?: BambiColors.BackgroundRaised, tween(600))
+    Box(
+        Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }
+            .background(if (tintable) Brush.verticalGradient(0f to color, 0.85f to BambiColors.Background) else ScreenGradient),
+    )
+}
+
+/** El color medio de una imagen, en el que pesan más los vivos, oscurecido hasta que se lea el menú encima (HomeBackdrop.kt de la tele). */
+internal fun tintFromPixels(pixels: IntArray): Int {
+    var r = 0.0
+    var g = 0.0
+    var b = 0.0
+    var total = 0.0
+    for (pixel in pixels) {
+        val pr = pixel shr 16 and 0xFF
+        val pg = pixel shr 8 and 0xFF
+        val pb = pixel and 0xFF
+        val weight = (maxOf(pr, pg, pb) - minOf(pr, pg, pb)) / 255.0 + 0.04
+        r += pr * weight
+        g += pg * weight
+        b += pb * weight
+        total += weight
+    }
+    if (total == 0.0) return 0xFF000000.toInt()
+    val brightest = maxOf(r, g, b, 1.0)
+    fun channel(value: Double): Int = (value / brightest * 74.0).toInt().coerceIn(0, 255)
+    return 0xFF000000.toInt() or (channel(r) shl 16) or (channel(g) shl 8) or channel(b)
 }
 
 /** Los botones de las categorías, en una fila que se arrastra. */

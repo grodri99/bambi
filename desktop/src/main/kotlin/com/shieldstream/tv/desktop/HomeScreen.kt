@@ -189,11 +189,11 @@ fun HomeScreen(
             val continuing = library.continueWatching().filter { wanted(it.item.type) }
             val myList = library.myList.filter { wanted(it.type) }
             // Portada: la que se haya elegido (si no hay de dónde sacarla, la de siempre).
-            val auto = s.value.take(3).flatMap { it.items.filter { i -> i.backdropUrl != null }.take(2) }.distinctBy { it.key }
+            val auto = heroesOf(s.value, catalog)
             val heroes = when (layout.billboard) {
                 HomeLayout.NONE -> emptyList()
-                HomeLayout.TOP10 -> top10.filter { it.backdropUrl != null }.take(5).ifEmpty { auto }
-                HomeLayout.MYLIST -> myList.map { it.toItem() }.filter { it.backdropUrl != null }.take(5).ifEmpty { auto }
+                HomeLayout.TOP10 -> top10.withIndex().filter { it.value.backdropUrl != null }.take(5).map { (n, item) -> Hero(item, "N.º ${n + 1} hoy") }.ifEmpty { auto }
+                HomeLayout.MYLIST -> myList.map { it.toItem() }.filter { it.backdropUrl != null }.take(5).map { Hero(it) }.ifEmpty { auto }
                 else -> auto
             }
             val lists = library.lists.associateBy { HomeLayout.listRow(it.id) }
@@ -249,7 +249,7 @@ fun HomeScreen(
                 return
             }
             LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 56.dp)) {
-                val hero = heroes.firstOrNull()
+                val hero = heroes.firstOrNull()?.item
                 if (hero != null) item(key = "hero") { Billboard(hero, repository, library, onOpen, onPlay) }
                 else item(key = "space") { Spacer(Modifier.height(if (layout.billboard == HomeLayout.NONE) 96.dp else 80.dp)) }
                 items(sections, key = { it.key }) { section ->

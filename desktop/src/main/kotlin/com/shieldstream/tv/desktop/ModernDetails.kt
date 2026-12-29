@@ -110,7 +110,7 @@ internal fun ModernDetails(
             Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight(0.84f).background(Brush.horizontalGradient(0f to BambiColors.Background, 0.4f to BambiColors.Background.copy(alpha = 0.3f), 0.7f to Color.Transparent)))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.13f to Color.Transparent, 0.45f to Color.Transparent, 0.84f to BambiColors.Background)))
         }
-        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(top = 118.dp, bottom = 56.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(top = 92.dp, bottom = 56.dp)) {
             item(key = "info") {
                 Column(Modifier.padding(start = 48.dp).widthIn(max = 640.dp)) {
                     if (info?.logoUrl != null) {

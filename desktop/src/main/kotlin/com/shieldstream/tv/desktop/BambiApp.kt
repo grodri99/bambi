@@ -89,6 +89,7 @@ class Navigator(start: Screen) {
     /** Posición de cada lista (Inicio, Series…) y el último póster abierto, para dejarlo todo como estaba al volver. */
     val listStates = HashMap<String, androidx.compose.foundation.lazy.LazyListState>()
     val focus = FocusRestore()
+    val search = SearchState()
 
     fun listState(key: String) = listStates.getOrPut(key) { androidx.compose.foundation.lazy.LazyListState() }
 
@@ -105,7 +106,11 @@ class Navigator(start: Screen) {
         // La misma pantalla dos veces seguidas dejaba un reproductor «vacío» debajo al salir.
         if (stack.lastOrNull() != screen) stack.add(screen)
     }
-    fun section(screen: Screen) { stack.clear(); stack.add(screen) }
+    fun section(screen: Screen) {
+        if (screen == Screen.Search) search.put("")
+        stack.clear()
+        stack.add(screen)
+    }
     fun back() {
         if (BackPress.handler?.invoke() == true) return
         if (canGoBack) stack.removeAt(stack.lastIndex)
@@ -256,7 +261,7 @@ fun BambiApp(
                         Screen.Downloads -> downloads?.let { d ->
                             DownloadsScreen(d, onPlay = { navigator.open(Screen.Details(it.item.toItem(), autoPlay = true, season = it.season, episode = it.episode)) }, onOpen = openDetails)
                         }
-                        Screen.MyList -> MyListScreen(library, openDetails, trakt = trakt, initialFilter = Catalog.ALL)
+                        Screen.MyList -> MyListScreen(library, openDetails, repository, trakt = trakt, newEpisodes = ReleaseCenter.pending(recentEpisodes, library))
                         Screen.Search -> SearchScreen(
                             repository,
                             openDetails,
@@ -264,8 +269,9 @@ fun BambiApp(
                             onRequest = { requests.request(profile, it); notice.text = "Pedido. Un adulto lo verá en Ajustes → Descargas y avisos." },
                             isRequested = { requests.isRequested(profile.id, it) },
                             library = library,
+                            state = navigator.search,
                         )
-                        Screen.Releases -> ReleasesScreen(library, repository, openDetails, trakt)
+                        Screen.Releases -> EpisodesScreen(library, repository, openDetails, trakt) { navigator.open(Screen.Details(it.show, season = it.season, episode = it.number)) }
                         Screen.Setup -> SetupScreen(config, repository, onDone = { navigator.section(Screen.Home) })
                         Screen.Settings -> SettingsScreen(config, repository, onDone = { if (navigator.canGoBack) navigator.back() else navigator.section(Screen.Home) }, onSetup = { navigator.open(Screen.Setup) }, profile = profile, trakt = trakt, requests = requests, profiles = profiles, update = updates.available, downloads = downloads)
                         is Screen.Details -> DetailsScreen(
@@ -391,8 +397,11 @@ fun BambiApp(
                         }
                     }
                     }
-                    if (navigator.current !is Screen.Player && navigator.current != Screen.Setup && navigator.current != Screen.Settings) {
-                        TopBar(navigator, profile, newEpisodes, downloads, onProfile = { profileMenu = true }) {
+                    if (navigator.canGoBack && !BackChrome.hidden && !navigator.current.isRoot && navigator.current !is Screen.Player && navigator.current != Screen.Setup && navigator.current != Screen.Settings) {
+                        BackLink({ navigator.back() }, Modifier.align(Alignment.TopStart).padding(start = 34.dp, top = 24.dp))
+                    }
+                    if (navigator.current.isRoot) {
+                        TopBar(navigator, profile, newEpisodes, onProfile = { profileMenu = true }) {
                             ProfileSwitchMenu(
                                 expanded = profileMenu,
                                 store = profiles,
@@ -499,154 +508,6 @@ private fun RatingCard(trakt: TraktManager, item: CatalogItem) {
         TraktRating(trakt, item)
         Spacer(Modifier.height(20.dp))
         PillButton("Listo", null, primary = true) { Overlays.close() }
-    }
-}
-
-/**
- * Barra de arriba. Diseño nuevo, como la tele: el perfil a la izquierda, las pestañas centradas y las letras de Bambi a la
- * derecha. En el tema Clásico, la de antes: logo a la izquierda y perfil a la derecha.
- */
-@Composable
-private fun TopBar(navigator: Navigator, profile: DesktopProfile, newEpisodes: Int, downloads: DownloadManager?, onProfile: () -> Unit, menu: @Composable () -> Unit) {
-    val current = navigator.stack.firstOrNull()
-    val classic = BambiColors.Classic
-    // Como en Netflix: transparente sobre la cabecera y sólida en cuanto bajas, para que los pósteres no se vean por
-    // detrás de las pestañas. En el Inicio nuevo no hace falta: la cabecera ya tapa las filas.
-    val list = when (navigator.current) {
-        Screen.Home -> navigator.listStates["home-ALL-${profile.id}"]
-        Screen.Shows -> navigator.listStates["home-SHOWS-${profile.id}"]
-        Screen.Movies -> navigator.listStates["home-MOVIES-${profile.id}"]
-        else -> null
-    }
-    val scrolled = classic && list != null && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 120)
-    val solid by animateFloatAsState(if (scrolled) 1f else 0f, androidx.compose.animation.core.tween(260))
-    val floating = BambiColors.FloatingBar
-    Box(
-        Modifier.fillMaxWidth().height(84.dp)
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(if (floating) listOf(Color.Transparent, Color.Transparent) else listOf(Color.Black.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.45f), Color.Transparent)))
-            .background(BambiColors.Background.copy(alpha = 0.97f * solid)),
-    ) {
-        if (solid > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(BambiColors.Stroke.copy(alpha = BambiColors.Stroke.alpha * solid)))
-        if (floating) Box(
-            Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 10.dp)
-                .background(BambiColors.Surface.copy(alpha = 0.86f), BambiShapes.Pill)
-                .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f))), BambiShapes.Pill),
-        )
-        val edge = if (floating) 52.dp else 40.dp
-        val wordmark = @Composable {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { navigator.section(Screen.Home) },
-            ) {
-                if (classic) {
-                    BundledImages.get("bambi_logo.png")?.let { Image(it, contentDescription = "Bambi", modifier = Modifier.size(48.dp)) }
-                    Spacer(Modifier.width(12.dp))
-                }
-                BundledImages.get("bambi_wordmark.png")?.let { Image(it, contentDescription = "Bambi", modifier = Modifier.height(if (classic) 30.dp else 26.dp)) }
-                    ?: Text("BAMBI", color = BambiColors.Accent, fontWeight = FontWeight.Black, fontSize = 24.sp)
-            }
-        }
-        val person = @Composable {
-            Box {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProfileButton(profile, onProfile)
-                    if (!classic) Icon(AppIcons.ExpandMore, contentDescription = null, tint = BambiColors.Muted, modifier = Modifier.size(20.dp).clickable(remember { MutableInteractionSource() }, null, onClick = onProfile))
-                }
-                menu()
-            }
-        }
-        val back = @Composable { if (navigator.canGoBack) TopBarItem(label = "← Atrás", selected = false) { navigator.back() } }
-        Row(Modifier.align(Alignment.CenterStart).padding(start = edge), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (classic) wordmark() else { person(); back() }
-        }
-        Row(
-            Modifier.align(Alignment.Center),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TopBarItem(icon = AppIcons.Search, label = null, selected = current == Screen.Search) { navigator.section(Screen.Search) }
-            TopBarItem(label = "Inicio", selected = current == Screen.Home) { navigator.section(Screen.Home) }
-            TopBarItem(label = "Series", selected = current == Screen.Shows) { navigator.section(Screen.Shows) }
-            TopBarItem(label = "Películas", selected = current == Screen.Movies) { navigator.section(Screen.Movies) }
-            TopBarItem(label = "Mi lista", selected = current == Screen.MyList) { navigator.section(Screen.MyList) }
-            TopBarItem(label = if (newEpisodes > 0) "Estrenos · $newEpisodes" else "Estrenos", selected = current == Screen.Releases) { navigator.section(Screen.Releases) }
-        }
-        Row(
-            Modifier.align(Alignment.CenterEnd).padding(end = edge),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (classic) back()
-            if (!classic) YearInBambi.current()?.takeIf { !profile.kids }?.let { year ->
-                Row(
-                    Modifier.background(BambiColors.Accent, BambiShapes.Pill).clickable { navigator.open(Screen.Year(year)) }.padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(AppIcons.Star, contentDescription = null, tint = BambiColors.OnAccent, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Tu $year", color = BambiColors.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            if (downloads != null && downloads.all.isNotEmpty()) Box {
-                TopBarItem(icon = LineIcons.Download, label = null, selected = current == Screen.Downloads) { navigator.open(Screen.Downloads) }
-                if (downloads.pendingCount > 0) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(8.dp).background(BambiColors.Accent, androidx.compose.foundation.shape.CircleShape))
-            }
-            if (classic) person()
-            TopBarItem(icon = AppIcons.Settings, label = null, selected = false) { navigator.open(Screen.Settings) }
-            if (!classic) { Spacer(Modifier.width(6.dp)); wordmark() }
-        }
-    }
-}
-
-@Composable
-private fun ProfileButton(profile: DesktopProfile, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered = interaction.collectIsHoveredAsState().value || interaction.collectIsFocusedAsState().value
-    val scale by animateFloatAsState(if (hovered) 1.12f else 1f)
-    Box(
-        Modifier.scale(scale)
-            .border(2.dp, if (hovered) Color.White else Color.Transparent, RoundedCornerShape(8.dp))
-            .padding(3.dp)
-            .hoverable(interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
-    ) { ProfileAvatar(profile, 32.dp) }
-}
-
-/**
- * Pestaña de la barra: texto que se ilumina al pasar por encima y una raya del color del perfil debajo de la activa
- * (iconos: círculo de cristal al pasar por encima).
- */
-@Composable
-private fun TopBarItem(icon: ImageVector? = null, label: String?, selected: Boolean, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered = interaction.collectIsHoveredAsState().value || interaction.collectIsFocusedAsState().value
-    val underline by animateFloatAsState(if (selected) 1f else if (hovered) 0.45f else 0f, androidx.compose.animation.core.tween(200))
-    val foreground = when {
-        selected || hovered -> Color.White
-        else -> Color.White.copy(alpha = 0.66f)
-    }
-    if (label == null && icon != null) {
-        Box(
-            Modifier.size(40.dp)
-                .background(if (hovered || selected) BambiColors.Glass else Color.Transparent, androidx.compose.foundation.shape.CircleShape)
-                .hoverable(interaction)
-                .clickable(interactionSource = interaction, indication = null, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(22.dp)) }
-        return
-    }
-    Column(
-        Modifier.hoverable(interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(label.orEmpty(), color = foreground, fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
-        Spacer(Modifier.height(6.dp))
-        Box(
-            Modifier.height(3.dp).width(28.dp * underline)
-                .background(if (selected) BambiColors.Accent else Color.White.copy(alpha = 0.5f), BambiShapes.Pill),
-        )
     }
 }
 

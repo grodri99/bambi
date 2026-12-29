@@ -262,6 +262,7 @@ fun main(args: Array<String>) {
                 // Debajo de la interfaz, negro: por el hueco que deja para el vídeo se veía el gris claro de Windows
                 // un instante al dar a Reproducir (el «destello blanco»).
                 val black = java.awt.Color.BLACK
+                window.minimumSize = java.awt.Dimension(900, 560)
                 if (window.background != black) {
                     window.background = black
                     window.contentPane.background = black

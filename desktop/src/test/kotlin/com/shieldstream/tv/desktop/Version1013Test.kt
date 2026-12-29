@@ -49,6 +49,29 @@ class Version1013Test {
     }
 
     @Test
+    fun `highlights are picked like on the tv and never repeat`() {
+        fun title(id: Int, type: MediaType) = CatalogItem("$id", null, type, "T$id", "", null, "fondo$id", null, null)
+        val rows = listOf(
+            HomeRow("Películas en tendencia", (1..4).map { title(it, MediaType.MOVIE) }),
+            HomeRow("Series en tendencia", (11..14).map { title(it, MediaType.TV) }),
+            HomeRow("Películas mejor valoradas", listOf(title(1, MediaType.MOVIE), title(9, MediaType.MOVIE))),
+        )
+        assertEquals(listOf("1", "11", "2", "12"), heroesOf(rows, Catalog.ALL).map { it.item.id })
+        assertEquals("La más popular", heroesOf(rows, Catalog.ALL).first().badge)
+        assertTrue(heroesOf(rows, Catalog.SHOWS).all { it.item.type == MediaType.TV })
+        assertTrue(heroesOf(rows, Catalog.MOVIES).all { it.item.type == MediaType.MOVIE })
+        assertEquals(2, heroesOf(listOf(HomeRow("Infantil", rows[0].items)), Catalog.ALL).size)
+    }
+
+    @Test
+    fun `the background tint is dark whatever the picture`() {
+        for (color in listOf(0xFFFFFFFF.toInt(), 0xFFFF0000.toInt(), 0xFF000000.toInt(), 0xFF3366CC.toInt())) {
+            val tint = tintFromPixels(IntArray(100) { color })
+            assertTrue(listOf(tint shr 16 and 0xFF, tint shr 8 and 0xFF, tint and 0xFF).all { it <= 74 })
+        }
+    }
+
+    @Test
     fun `only the classic skin brings the old layout back`() {
         assertEquals(listOf(AppSkin.CLASSIC), AppSkin.entries.filter { Skins.of(it).classic })
         assertEquals(4, AppSkin.entries.map { Skins.label(it) }.distinct().size)

@@ -109,6 +109,9 @@ data class LibraryFile(
     val recentSearches: List<String> = emptyList(),
     /** Listas propias del perfil («Para ver en familia», «Pendientes de terror»…) y listas de Trakt añadidas. */
     val lists: List<CustomList> = emptyList(),
+    /** Episodios: capítulos nuevos descartados («id:temporada:capítulo») y series quitadas de ahí. */
+    val dismissedEpisodes: Set<String> = emptySet(),
+    val hiddenShows: Set<String> = emptySet(),
 )
 
 /**
@@ -232,9 +235,19 @@ class LibraryStore(private val file: File) {
         val added = !inMyList(item)
         val saved = SavedItem.of(item).copy(addedAt = System.currentTimeMillis())
         val list = if (!added) data.myList.filterNot { it.id == item.id && it.type == item.type.name } else listOf(saved) + data.myList
-        write(data.copy(myList = list))
+        // Al volver a añadirla a Mi lista, la serie vuelve también a Episodios.
+        write(data.copy(myList = list, hiddenShows = if (added) data.hiddenShows - item.id else data.hiddenShows))
         myListChanges.tryEmit(saved to added)
     }
+
+    // --------------------------------------------------------------- Episodios
+
+    val dismissedEpisodes: Set<String> get() = data.dismissedEpisodes
+    val hiddenShows: Set<String> get() = data.hiddenShows
+
+    fun dismissEpisodes(keys: Collection<String>) = write(data.copy(dismissedEpisodes = (data.dismissedEpisodes + keys).toList().takeLast(3000).toSet()))
+
+    fun hideShow(id: String) = write(data.copy(hiddenShows = data.hiddenShows + id))
 
     // --------------------------------------------------------------- otras listas
 

@@ -5,6 +5,12 @@
 Al día con la tele: todo lo que ha ganado Bambi desde la 1.0.9.
 
 ### Diseño
+- El menú de arriba, el de la tele: Inicio, Episodios (con un punto rojo si hay capítulos nuevos), Series, Películas y
+  Mi lista, con la lupa a su lado y la pastilla de cristal en el tema Cristal. Las fichas y Ajustes van sin menú.
+- Episodios (antes Estrenos): por serie, lo que ya se puede ver y lo de los próximos 30 días; con clic derecho se marca
+  como visto, se descarta o se quita la serie.
+- Mi lista con filtro, orden y «Ocultar completadas»; tus listas y las de Trakt, debajo.
+- Buscar con los resultados a la derecha y teclado en pantalla para el ratón; al volver de una ficha sigue lo escrito.
 - El Inicio nuevo: portada grande con la edad, la duración, la nota y la sinopsis, filas con carátulas horizontales y
   su logo, perfil a la izquierda y menú centrado. Las fichas, con la imagen a la derecha y las opciones en lista.
 - Cuatro temas (Ajustes → Apariencia): Bambi, OLED, Cristal y Clásico, que es el diseño de siempre: carátulas
