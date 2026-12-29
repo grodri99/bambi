@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.12] - Bambi
+
+### Arreglado
+- **Bambi se cerraba nada más abrirla** en teles con Android más nuevo que el de la Shield, desde la 1.0.11 y con las
+  claves ya puestas. Al buscar otras teles de casa se encontraba a sí misma con una dirección IPv6 que no entendía. Se
+  instala encima: no hay que desinstalar ni se pierde nada.
+- **Pasar a otra tele** encuentra también las teles de las que Android solo da la dirección IPv6.
+
 ## [1.0.11] - Bambi
 
 - **Inicio nuevo, en una sola página:** la portada, las filas y las categorías van seguidas, y el menú de arriba se queda

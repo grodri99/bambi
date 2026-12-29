@@ -10,6 +10,7 @@ import com.shieldstream.tv.model.MediaType
 import com.shieldstream.tv.model.PlaybackMedia
 import com.shieldstream.tv.model.Quality
 import com.shieldstream.tv.model.StreamSource
+import java.net.InetAddress
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -93,6 +94,26 @@ class NearbyLinkTest {
         assertNull(peer.send(handoff.toDto()))
         assertNull(peer.waiting())
         assertNull(host.received)
+    }
+
+    // En Android 13 y siguientes la tele se encontraba a sí misma por IPv6 y la 1.0.11 se cerraba al abrirla.
+    @Test
+    fun `an ipv6 address is a tv that is not there`() {
+        for (address in listOf("fe80::a00:27ff:fe4e:66a1", "2a0c:5a80:1234::7", "")) {
+            assertEquals(NearbyPeer.Hello.Gone, NearbyPeer(address, 39_613).hello(HomeKeys(listOf(SECRET))))
+        }
+    }
+
+    @Test
+    fun `the ipv4 address is the one used`() {
+        val v4 = InetAddress.getByName("192.168.1.33")
+        val v6 = InetAddress.getByName("fe80::a00:27ff:fe4e:66a1")
+        assertEquals("192.168.1.33", homeAddress(listOf(v6, v4), said = null))
+        assertEquals("192.168.1.76", homeAddress(listOf(v6), said = "192.168.1.76"))
+        assertNull(homeAddress(listOf(v6), said = null))
+        assertNull(homeAddress(emptyList(), said = "8.8.8.8"))
+        assertNull(homeAddress(emptyList(), said = "192.168.1.999"))
+        assertNull(homeAddress(emptyList(), said = "ejemplo.com"))
     }
 
     @Test

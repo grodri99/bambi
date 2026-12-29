@@ -2,8 +2,9 @@ package com.shieldstream.tv.settings.nearby
 
 import android.util.Base64
 import fi.iki.elonen.NanoHTTPD
-import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.URL
 import java.security.SecureRandom
 import java.util.Collections
@@ -85,6 +86,19 @@ internal class NearbyServer(address: String?, private val host: NearbyHost) : Na
     }
 }
 
+/**
+ * La dirección IPv4 de una tele encontrada, que es por la que atiende: de las que da Android ([found]) o, si solo da IPv6,
+ * la que dice ella misma ([said]), siempre que sea de una red de casa. Null si no hay ninguna que sirva.
+ */
+internal fun homeAddress(found: List<InetAddress>, said: String?): String? =
+    found.firstOrNull { it is Inet4Address }?.hostAddress
+        ?: said?.takeIf { IPV4.matches(it) }?.takeIf { text ->
+            val parts = text.split('.').map { it.toInt() }
+            parts.all { it <= 255 } && InetAddress.getByAddress(ByteArray(4) { parts[it].toByte() }).isSiteLocalAddress
+        }
+
+private val IPV4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")
+
 /** Una tele encontrada en la red, para hablar con ella. */
 internal class NearbyPeer(val host: String, val port: Int) {
     /** La clave con la que respondió y su sesión, desde el primer saludo. */
@@ -132,8 +146,9 @@ internal class NearbyPeer(val host: String, val port: Int) {
     }.getOrNull()
 
     private fun <T> post(path: String, serializer: KSerializer<T>, value: T, key: ByteArray): Pair<Int, String?>? {
-        val connection = URL("http://$host:$port$path").openConnection() as HttpURLConnection
+        var connection: HttpURLConnection? = null
         return try {
+            connection = URL("http://$host:$port$path").openConnection() as HttpURLConnection
             connection.connectTimeout = CONNECT_MS
             connection.readTimeout = READ_MS
             connection.requestMethod = "POST"
@@ -144,10 +159,11 @@ internal class NearbyPeer(val host: String, val port: Int) {
             connection.outputStream.use { it.write(body) }
             val code = connection.responseCode
             code to if (code == 200) connection.inputStream.bufferedReader().use { it.readText() } else null
-        } catch (_: IOException) {
+        } catch (_: Exception) {
+            // Sin red, sin respuesta o con una dirección que no se entiende: esa tele no está.
             null
         } finally {
-            connection.disconnect()
+            connection?.disconnect()
         }
     }
 

@@ -21,6 +21,8 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,8 +57,13 @@ class LocalNearbyTvs @Inject constructor(
     private val settings: SettingsRepository,
     private val profiles: ProfileRepository,
 ) : NearbyTvs {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val nsd: NsdManager? get() = context.getSystemService(Context.NSD_SERVICE) as? NsdManager
+    /** Va al abrir Bambi y depende de la red y de cada tele: si algo falla, se queda sin otras teles, pero no se cierra. */
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> Log.w(TAG, "Fallo con las otras teles", e) },
+    )
+    private val nsd: NsdManager? get() = runCatching { context.getSystemService(Context.NSD_SERVICE) as? NsdManager }.getOrNull()
+
+    private fun ownAddress(): String? = runCatching { localIpv4Address() }.getOrNull()
 
     override val ownName: StateFlow<String> = settings.extras.map { it.tvName ?: deviceName() }
         .stateIn(scope, SharingStarted.Eagerly, settings.currentExtras.tvName ?: deviceName())
@@ -113,10 +120,13 @@ class LocalNearbyTvs @Inject constructor(
     private var server: NearbyServer? = null
     private var registration: NsdManager.RegistrationListener? = null
 
+    /** Con qué nombre se anuncia esta tele, para no encontrarse a sí misma. */
+    @Volatile private var ownService: String? = null
+
     @Synchronized
     private fun open() {
         if (server != null) return
-        val address = localIpv4Address() ?: return
+        val address = ownAddress() ?: return
         val started = runCatching { NearbyServer(address, host).apply { start(SOCKET_TIMEOUT_MS) } }
             .onFailure { Log.w(TAG, "No se pudo abrir: ${it.message}") }.getOrNull() ?: return
         server = started
@@ -124,9 +134,13 @@ class LocalNearbyTvs @Inject constructor(
             serviceName = "Bambi-${randomId(6)}"
             serviceType = SERVICE_TYPE
             port = started.listeningPort
+            // Los Android nuevos dan la dirección IPv6, y aquí solo se atiende por IPv4.
+            setAttribute(ADDRESS_ATTRIBUTE, address)
         }
+        ownService = info.serviceName
         val listener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(info: NsdServiceInfo) = Unit
+            // Android le cambia el nombre si ya había otro igual.
+            override fun onServiceRegistered(info: NsdServiceInfo) { ownService = info.serviceName }
             override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) { Log.w(TAG, "NSD registro: $errorCode") }
             override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
             override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) = Unit
@@ -196,6 +210,7 @@ class LocalNearbyTvs @Inject constructor(
     /** Busca hasta que se cancela; cada poco vuelve a preguntar a las encontradas por si han empezado a ver algo. */
     private suspend fun search(onFound: suspend (NearbyPeer) -> Unit) {
         val manager = nsd ?: return
+        val own = ownAddress()
         val found = Channel<NsdServiceInfo>(Channel.UNLIMITED)
         val listener = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(serviceType: String) = Unit
@@ -214,13 +229,16 @@ class LocalNearbyTvs @Inject constructor(
                     peers.values.forEach { onFound(it) }
                     continue
                 }
+                if (info.serviceName == ownService) continue
                 val (address, port) = resolve(manager, info) ?: continue
-                if (address == localIpv4Address()) continue
+                if (address == own) continue
                 val peer = peers.getOrPut("$address:$port") { NearbyPeer(address, port) }
                 onFound(peer)
             }
-        } catch (e: IllegalArgumentException) {
-            Log.w(TAG, "NSD: ${e.message}")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "NSD: $e")
         } finally {
             runCatching { manager.stopServiceDiscovery(listener) }
         }
@@ -237,13 +255,18 @@ class LocalNearbyTvs @Inject constructor(
                 }
 
                 override fun onServiceResolved(info: NsdServiceInfo) {
-                    val address = info.host?.hostAddress?.substringBefore('%')
+                    val address = runCatching { addressOf(info) }.getOrNull()
                     if (continuation.isActive) continuation.resume(address?.let { it to info.port })
                 }
             }
             runCatching { manager.resolveService(info, listener) }.onFailure { if (continuation.isActive) continuation.resume(null) }
         }
     }
+
+    private fun addressOf(info: NsdServiceInfo): String? = homeAddress(
+        found = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) info.hostAddresses else listOfNotNull(info.host),
+        said = info.attributes[ADDRESS_ATTRIBUTE]?.toString(Charsets.US_ASCII),
+    )
 
     private fun refresh(peer: NearbyPeer) {
         val id = "${peer.host}:${peer.port}"
@@ -312,6 +335,7 @@ class LocalNearbyTvs @Inject constructor(
     private companion object {
         const val TAG = "NearbyTvs"
         const val SERVICE_TYPE = "_bambitv._tcp."
+        const val ADDRESS_ATTRIBUTE = "ip"
         const val SOCKET_TIMEOUT_MS = 5_000
         const val WAITING_MS = 2 * 60 * 60_000L
         const val REFRESH_MS = 4_000L
