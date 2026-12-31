@@ -6,6 +6,8 @@ import com.shieldstream.tv.data.di.UseCaseModule
 import com.shieldstream.tv.domain.CatalogRepository
 import com.shieldstream.tv.domain.StreamResults
 import com.shieldstream.tv.model.*
+import com.shieldstream.tv.settings.nearby.NearbyModule
+import com.shieldstream.tv.settings.share.ImageShareModule
 import com.shieldstream.tv.strings.StringsModule
 import dagger.Component
 import kotlinx.coroutines.flow.Flow
@@ -17,7 +19,7 @@ import javax.inject.Singleton
 
 /** Grafo de desarrollo: repositorios reales sobre carpetas temporales, catálogo inventado y red caída. */
 @Singleton
-@Component(modules = [FakeDataModule::class, UseCaseModule::class, TestNetworkModule::class, StringsModule::class, DesktopModule::class])
+@Component(modules = [FakeDataModule::class, UseCaseModule::class, TestNetworkModule::class, StringsModule::class, DesktopModule::class, NearbyModule::class, ImageShareModule::class])
 interface DemoComponent : DesktopGraph
 
 /** Carátulas e imágenes inventadas: degradados con el título, guardadas como PNG para usarlas con file://. */
@@ -95,6 +97,9 @@ class FakeCatalog @Inject constructor() : CatalogRepository {
     override suspend fun getPerson(id: Int) = PersonDetails(
         Person(id, "Marta Ibarra", "Actriz"), "Biografía inventada.", "Acting", "1980-01-01", "Madrid", movies.take(4),
     )
+    override suspend fun whatToWatch(pick: WatchPick, listed: Set<String>, seen: (CatalogItem) -> Boolean) = (movies + shows).filterNot(seen).take(6)
+    override suspend fun playbackInfo(type: MediaType, id: String, season: Int?, episode: Int?) =
+        PlaybackInfo(overview = "Resumen inventado de lo que se está viendo, para comprobar cómo queda en pausa.", creditScene = CreditScene.AFTER)
     override suspend fun getShowAiring(id: String): ShowAiring? = null
     override suspend fun getEpisodes(item: CatalogItem, season: Int) = (1..6).map {
         Episode(season, it, "Episodio $it", "Resumen inventado del episodio $it.", item.backdropUrl, 45, "2024-0$it-01")
@@ -122,6 +127,27 @@ class FakeCatalog @Inject constructor() : CatalogRepository {
         id = id, title = title, infoHash = "a".repeat(40 - id.length) + id, fileIdx = null, magnet = "magnet:?xt=urn:btih:demo$id",
         quality = q, hdrType = h, sizeBytes = size, seeders = seeders, isCached = cached, provider = "Demo",
     )
+}
+
+/** «Tu año en Bambi» inventado. */
+class FakeYearReview @Inject constructor(private val catalog: CatalogRepository) : com.shieldstream.tv.domain.YearReviewRepository {
+    override suspend fun load(year: Int): YearReview {
+        val movie = catalog.getItem(MediaType.MOVIE, "1")!!
+        val shows = listOf("20", "21", "22").map { catalog.getItem(MediaType.TV, it)!! }
+        return YearReview(
+            stats = YearStats(
+                year = year, minutes = 14_300, movies = 41, episodes = 212, shows = 9, activeDays = 148, streakDays = 12,
+                busiestDay = java.util.GregorianCalendar(year, 2, 14, 22, 0).timeInMillis, busiestDayPlays = 6, busiestDayMinutes = 310,
+                months = listOf(1200, 900, 1700, 1100, 800, 600, 500, 700, 1300, 1600, 1900, 2000), moment = DayMoment.EVENING, titles = emptyList(),
+            ),
+            show = YearTitle(shows[0], null, 2_400, 48),
+            otherShows = shows.drop(1).map { YearTitle(it, null, 900, 20) },
+            movie = YearTitle(movie, null, 236, 2),
+            genres = listOf(YearGenre("Drama", 6_000), YearGenre("Aventura", 3_000), YearGenre("Comedia", 1_500)),
+            person = YearPerson(Person(1, "Marta Ibarra", "Actriz", DemoImages.make("Marta-Ibarra", 200, 200, 0f)), listOf(movie) + shows),
+            posters = (shows + movie).mapNotNull { it.posterUrl },
+        )
+    }
 }
 
 /** Subtítulos de mentira: un SRT local (ext.srt de la carpeta -PdevMedia) para probar el panel sin red. */

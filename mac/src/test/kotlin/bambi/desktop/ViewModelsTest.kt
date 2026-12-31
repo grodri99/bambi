@@ -17,6 +17,8 @@ class ViewModelsTest {
         val re = Regex("@HiltViewModel\\s+class\\s+(\\w+)")
         val declared = dirs.flatMap { File(it, "src/main/kotlin").walkTopDown().filter { f -> f.extension == "kt" }.toList() }
             .flatMap { re.findAll(it.readText()).map { m -> m.groupValues[1] }.toList() }.toSet()
+            // De la app y del reproductor de la tele solo los que se copian (ver `stageCore`).
+            .plus(listOf("NearbyArrivalViewModel", "PauseInfoViewModel", "HandoffViewModel"))
         assertTrue(declared.size >= 20, "no se encontraron los ViewModel: $declared")
 
         val root = Files.createTempDirectory("bambi-vm").toFile()

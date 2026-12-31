@@ -7,7 +7,10 @@ import com.shieldstream.tv.domain.*
 import com.shieldstream.tv.model.*
 import com.shieldstream.tv.strings.DesktopTexts
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import com.shieldstream.tv.player.HandoffViewModel
+import com.shieldstream.tv.player.PauseInfoViewModel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import kotlin.test.*
@@ -16,10 +19,10 @@ import kotlin.test.*
 class PlayerScreenTest {
     private val min = 60_000L
 
-    private class Rig(val sources: List<StreamSource> = listOf(source("a")), results: Map<String, ResolveState> = emptyMap()) {
+    private class Rig(val sources: List<StreamSource> = listOf(source("a")), key: String = "k", results: Map<String, ResolveState> = emptyMap()) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val engine = FakeEngine()
-        val holder = SelectedContentHolder().also { it.playQueue(sources, "Serie 1x01", "k", media = PlaybackMedia(MediaType.TV, "tt1", "Serie", null, 2020, 1, 1)) }
+        val holder = SelectedContentHolder().also { it.playQueue(sources, "Serie 1x01", key, media = PlaybackMedia(MediaType.TV, "tt1", "Serie", null, 2020, 1, 1)) }
         val session = PlayerSession({ engine }, { s -> flowOf(results[s.id] ?: ResolveState.Ready("u")) }, holder, FakeProgress(), FakeTrakt(),
             FakeSegments(), FakeMemory(), DesktopTexts(), PlayerOptions(), scope)
         var back = 0; var toggles = 0; var exits = 0
@@ -73,6 +76,86 @@ class PlayerScreenTest {
         r.fullscreen = false; waitForIdle()
         onNodeWithTag("player_root").performKeyInput { pressKey(Key.Escape) }
         assertEquals(1, r.exits); assertEquals(1, r.back)
+    }
+
+    private class FakeNearby : NearbyTvs {
+        override val ownName = MutableStateFlow("Mac")
+        override val tvs = MutableStateFlow(listOf(NearbyTv("1", "Salón", NearbyTv.State.FREE)))
+        val sent = mutableListOf<Handoff>()
+        var busy = false
+        override fun look() = Unit
+        override fun stopLooking() = Unit
+        override suspend fun send(tv: NearbyTv, handoff: Handoff) = HandoffResult.SENT.also { sent += handoff }
+        override fun leaveWaiting(handoff: Handoff) = Unit
+        override val incoming = MutableStateFlow<Handoff?>(null)
+        override val waiting = MutableStateFlow<Handoff?>(null)
+        override fun opened() = Unit
+        override fun answerWaiting(accept: Boolean) = Unit
+        override fun setWatching(watching: Boolean) { busy = watching }
+        override fun setVisible(visible: Boolean) = Unit
+    }
+
+    /** Solo lo que leen la pausa y el panel de pasar a otra tele. */
+    private val settings = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SettingsRepository::class.java)) { _, m, _ ->
+        when (m.name) {
+            "getExtras" -> flowOf(ExtraPrefs())
+            "getCurrentExtras" -> ExtraPrefs()
+            else -> error("no se esperaba ${m.name}")
+        }
+    } as SettingsRepository
+
+    private fun ComposeUiTest.showWithExtras(r: Rig, nearby: FakeNearby) {
+        val catalog = bambi.desktop.testing.FakeCatalog()
+        val owner = object : androidx.lifecycle.LifecycleOwner {
+            override val lifecycle = androidx.lifecycle.LifecycleRegistry.createUnsafe(this).also { it.currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
+        }
+        setContent {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.lifecycle.compose.LocalLifecycleOwner provides owner) { PlayerScreen(
+                r.session, false, {}, {}, { r.back++ },
+                pause = androidx.compose.runtime.remember { PauseInfoViewModel(r.holder, catalog, settings) },
+                handoff = androidx.compose.runtime.remember { HandoffViewModel(r.holder, nearby, catalog, settings) },
+            ) }
+        }
+        r.session.start(); r.playing(); waitForIdle()
+    }
+
+    @Test fun handoff_panel_pauses_takes_its_own_keys_and_sends() = runDesktopComposeUiTest(1280, 720) {
+        val r = Rig(key = "tv:20:1:1"); val nearby = FakeNearby(); showWithExtras(r, nearby)
+        assertTrue(nearby.busy)
+        fun open() {
+            onRoot().performMouseInput { moveTo(Offset(300f, 300f)); moveTo(Offset(310f, 300f)) }
+            waitForIdle()
+            onNodeWithTag("open_playback").performClick(); waitForIdle()
+            onNodeWithTag("open_handoff").performScrollTo().performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Salón").fetchSemanticsNodes().isNotEmpty() }
+        }
+        open()
+        assertEquals(true, r.engine.pauses.last())
+        // Esc cierra el panel al pulsarla; al soltarla ya está el vídeo delante y no debe sacar de él.
+        val seeks = r.engine.seeks.size
+        onNode(isFocused() and hasAnyAncestor(isDialog())).performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.DirectionUp); pressKey(Key.Escape) }
+        waitForIdle()
+        onAllNodesWithText("Salón").assertCountEquals(0)
+        assertEquals(0, r.back)
+        assertEquals(seeks, r.engine.seeks.size)
+        open()
+        onNodeWithText("Salón").performClick()
+        waitUntil(timeoutMillis = 6_000) { r.back == 1 }
+        assertEquals("tv:20:1:1", nearby.sent.single().progressKey)
+        assertEquals(100_000L, nearby.sent.single().positionMs)
+    }
+
+    @Test fun pause_shows_what_is_playing_after_a_moment() = runDesktopComposeUiTest(1280, 720) {
+        val r = Rig(key = "tv:20:1:1"); showWithExtras(r, FakeNearby())
+        onNodeWithTag("player_root").performKeyInput { pressKey(Key.Spacebar) }
+        mainClock.advanceTimeBy(300); waitForIdle()
+        onAllNodesWithTag("pause_info").assertCountEquals(0)
+        mainClock.advanceTimeBy(1_000); waitForIdle()
+        onNodeWithTag("pause_info").assertExists()
+        onNodeWithText("Resumen inventado", substring = true).assertExists()
+        onNodeWithTag("player_root").performKeyInput { pressKey(Key.Spacebar) }
+        mainClock.advanceTimeBy(500); waitForIdle()
+        onAllNodesWithTag("pause_info").assertCountEquals(0)
     }
 
     @Test fun error_shows_message_and_back() = runDesktopComposeUiTest {

@@ -1,6 +1,8 @@
 package bambi.desktop
 
 import android.content.Context
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -124,6 +126,9 @@ fun main() {
             window.minimumSize = Dimension(960, 540)
             key(generation) {
                 val graph = remember { createGraph(context, secrets) }
+                // Las otras teles de casa ven este Mac mientras la ventana está abierta y sin minimizar.
+                LaunchedEffect(graph, state.isMinimized) { graph.nearby().setVisible(!state.isMinimized) }
+                DisposableEffect(graph) { onDispose { graph.nearby().setVisible(false) } }
                 BambiApp(graph, context, onExit = { shutdown(); exitApplication() })
             }
         }

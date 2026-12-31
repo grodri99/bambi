@@ -1,5 +1,7 @@
 package bambi.desktop.player
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -15,6 +17,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.testTag
@@ -22,16 +25,35 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bambi.desktop.engine.VideoSurface
+import com.shieldstream.tv.media.mkv.MediaChapter
+import com.shieldstream.tv.player.CreditSceneCard
+import com.shieldstream.tv.player.HandoffPanel
+import com.shieldstream.tv.player.HandoffViewModel
+import com.shieldstream.tv.player.PauseInfo
+import com.shieldstream.tv.player.PauseInfoViewModel
+import com.shieldstream.tv.player.creditsStart
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.ui.component.TvButton
 import com.shieldstream.tv.ui.theme.AppColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import java.awt.Cursor
 
 private val blankCursor: Cursor by lazy {
     java.awt.Toolkit.getDefaultToolkit().createCustomCursor(java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB), java.awt.Point(0, 0), "blank")
 }
+
+private const val PAUSE_INFO_DELAY_MS = 600L
+private const val PAUSE_INFO_PRELOAD_MS = 9_000L
+private const val CREDIT_SCENE_VISIBLE_MS = 15_000L
+
+private val PauseShade = Brush.horizontalGradient(
+    0f to Color.Black.copy(alpha = 0.78f),
+    0.6f to Color.Black.copy(alpha = 0.5f),
+    1f to Color.Black.copy(alpha = 0.3f),
+)
 
 private enum class Panel { NONE, TRACKS, PLAYBACK, SUBTITLES }
 
@@ -46,6 +68,8 @@ fun PlayerScreen(
     onToggleFullscreen: () -> Unit,
     onExitFullscreen: () -> Unit,
     onBack: () -> Unit,
+    pause: PauseInfoViewModel? = null,
+    handoff: HandoffViewModel? = null,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val ui by session.ui.collectAsState()
@@ -59,6 +83,46 @@ fun PlayerScreen(
     var activity by remember { mutableStateOf(0) }
     val root = remember { FocusRequester() }
     val playing = ui is PlayerUi.Playing && st.ready && !st.paused && !st.buffering
+
+    var handoffOpen by remember { mutableStateOf(false) }
+    // Esc cierra un diálogo al pulsarla; soltarla llega aquí y no debe sacar del vídeo.
+    var escapeDown by remember { mutableStateOf(false) }
+
+    // En pausa, qué se está viendo. Se espera un momento: pausar y seguir no tiene que enseñar nada.
+    val paused = ui is PlayerUi.Playing && st.ready && st.paused
+    val pauseInfo by (pause?.info ?: remember { MutableStateFlow(null) }).collectAsState()
+    val pauseInfoEnabled by (pause?.enabled ?: remember { MutableStateFlow(false) }).collectAsState()
+    var pausedLong by remember { mutableStateOf(false) }
+    // Recién llegado de otra tele, hasta que se le da a seguir.
+    var played by remember { mutableStateOf(false) }
+    if (playing && !played) played = true
+    val arrivedFrom = pause?.from.takeIf { !played }
+    val shownPauseInfo = pauseInfo.takeIf { paused && pausedLong && pauseInfoEnabled && panel == Panel.NONE }
+    LaunchedEffect(paused) {
+        pausedLong = false
+        if (!paused) return@LaunchedEffect
+        pause?.load()
+        delay(PAUSE_INFO_DELAY_MS)
+        pausedLong = true
+    }
+    // De antemano, para que al pausar esté ya y para saber si hay escena poscréditos.
+    LaunchedEffect(pause) {
+        delay(PAUSE_INFO_PRELOAD_MS)
+        pause?.load()
+    }
+    val creditScene = pauseInfo?.creditScene
+    val creditsAt = remember(creditScene, st.chapters, st.durationMs) {
+        creditScene?.let { creditsStart(st.durationMs, st.chapters.map { c -> MediaChapter(c.startMs, c.title) }) }
+    }
+    var creditSceneShown by remember { mutableStateOf(false) }
+    var creditSceneVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(creditsAt) {
+        if (creditsAt == null || creditSceneShown) return@LaunchedEffect
+        session.engine.state.first { it.positionMs >= creditsAt }
+        creditSceneShown = true
+        creditSceneVisible = true
+        try { delay(CREDIT_SCENE_VISIBLE_MS) } finally { creditSceneVisible = false }
+    }
 
     LaunchedEffect(session) { session.start() }
     DisposableEffect(session) { ActivePlayer.session = session; onDispose { if (ActivePlayer.session === session) ActivePlayer.session = null } }
@@ -82,11 +146,13 @@ fun PlayerScreen(
                 activity++
                 val up = e.type == KeyEventType.KeyUp
                 if (e.key == Key.Escape && e.type != KeyEventType.Unknown) {
-                    if (up) when {
+                    if (!up) escapeDown = true
+                    else if (escapeDown) when {
                         panel != Panel.NONE -> panel = Panel.NONE
                         fullscreen -> onExitFullscreen()
                         else -> onBack()
                     }
+                    if (up) escapeDown = false
                     return@onPreviewKeyEvent true
                 }
                 if (panel != Panel.NONE || ui !is PlayerUi.Playing || e.isMetaPressed || e.isCtrlPressed || e.isAltPressed) return@onPreviewKeyEvent false
@@ -133,7 +199,24 @@ fun PlayerScreen(
                 if (st.buffering || !st.ready) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
             }
         }
-        if (controlsVisible) PlayerControls(session, fullscreen, onToggleFullscreen, onBack, { panel = if (panel == it) Panel.NONE else it }, Modifier.align(Alignment.BottomCenter).fillMaxSize(), hasNext = nextUp !is NextUpUi.Hidden || session.hasNext)
+        if (controlsVisible) PlayerControls(
+            session, fullscreen, onToggleFullscreen, onBack, { panel = if (panel == it) Panel.NONE else it },
+            Modifier.align(Alignment.BottomCenter).fillMaxSize(), hasNext = nextUp !is NextUpUi.Hidden || session.hasNext,
+            pauseInfo = shownPauseInfo?.let { info -> { PauseInfo(pause?.title.orEmpty(), pause?.chapter, info, arrivedFrom) } },
+        )
+        CreditSceneCard(
+            scene = creditScene,
+            visible = creditSceneVisible && shownPauseInfo == null && panel == Panel.NONE,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 28.dp, bottom = if (controlsVisible) 130.dp else 40.dp),
+        )
+        if (arrivedFrom != null && paused && shownPauseInfo == null && panel == Panel.NONE) {
+            Text(
+                localizedStringResource(StringsR.string.handoff_arrived, arrivedFrom),
+                color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.Center).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.7f))
+                    .padding(horizontal = 24.dp, vertical = 12.dp).testTag("arrived_from"),
+            )
+        }
         (skip as? SkipPromptUi.Showing)?.let {
             CtrlButton(it.label, session::skipSegment, Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = if (controlsVisible) 130.dp else 40.dp), tag = "skip_prompt")
         }
@@ -159,9 +242,21 @@ fun PlayerScreen(
             when (panel) {
                 Panel.TRACKS -> TracksPanel(session, st.tracks) { panel = Panel.SUBTITLES }
                 Panel.SUBTITLES -> SubtitlesPanel(session.subtitles)
-                Panel.PLAYBACK -> PlaybackPanel(session)
+                Panel.PLAYBACK -> PlaybackPanel(
+                    session,
+                    onHandoff = handoff?.let {
+                        {
+                            panel = Panel.NONE
+                            session.pause()
+                            handoffOpen = true
+                        }
+                    },
+                )
                 Panel.NONE -> Unit
             }
+        }
+        if (handoffOpen && handoff != null) {
+            HandoffPanel(viewModel = handoff, snapshot = session::snapshotForHandoff, onClose = { handoffOpen = false }, onDone = onBack)
         }
         overlay?.invoke(this)
     }
@@ -171,19 +266,27 @@ fun PlayerScreen(
 private fun PlayerControls(
     session: PlayerSession, fullscreen: Boolean, onToggleFullscreen: () -> Unit, onBack: () -> Unit,
     togglePanel: (Panel) -> Unit, modifier: Modifier, hasNext: Boolean,
+    /** En pausa: qué se está viendo, encima de la barra y en lugar del título de arriba. */
+    pauseInfo: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val st by session.engine.state.collectAsState()
     val volume by session.volume.collectAsState()
     val muted by session.muted.collectAsState()
     val speed by session.speed.collectAsState()
+    // Lo último se queda mientras se apaga: si no, los datos desaparecían de golpe.
+    var lastPauseInfo by remember { mutableStateOf(pauseInfo) }
+    if (pauseInfo != null) lastPauseInfo = pauseInfo
+    val pauseAlpha by animateFloatAsState(if (pauseInfo != null) 1f else 0f, tween(if (pauseInfo != null) 260 else 120), label = "pauseInfo")
+    if (pauseAlpha > 0f) Box(modifier.graphicsLayer { alpha = pauseAlpha }.background(PauseShade))
     Column(modifier.fillMaxSize().testTag("controls")) {
         Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent))).padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             CtrlButton(localizedStringResource(StringsR.string.desktop_back), onBack, tag = "controls_back")
             Spacer(Modifier.width(16.dp))
-            Text(session.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (pauseInfo == null) Text(session.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         Spacer(Modifier.weight(1f))
         Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))).padding(horizontal = 28.dp, vertical = 16.dp)) {
+            if (pauseAlpha > 0f) Column(Modifier.graphicsLayer { alpha = pauseAlpha }.testTag("pause_info")) { lastPauseInfo?.invoke(this) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(formatClock(st.positionMs), color = Color.White, fontSize = 13.sp, modifier = Modifier.width(60.dp))
                 BarSlider(if (st.durationMs > 0) st.positionMs.toFloat() / st.durationMs else 0f, { session.seekTo((it * st.durationMs).toLong()) }, Modifier.weight(1f).testTag("seekbar"))

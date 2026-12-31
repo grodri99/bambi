@@ -44,6 +44,8 @@ open class Context(val dataDir: File, val cacheRoot: File) {
     val applicationInfo = ApplicationInfo()
     val packageName: String = "com.shieldstream.tv"
     val assets: AssetManager = AssetManager()
+    val resources: android.content.res.Resources = android.content.res.Resources()
+    val contentResolver: ContentResolver = ContentResolver()
     val packageManager: android.content.pm.PackageManager = android.content.pm.PackageManager(this)
     @Volatile var versionName: String = "dev"
 
@@ -98,5 +100,8 @@ class Intent(val action: String? = null, val data: android.net.Uri? = null) {
         const val FLAG_ACTIVITY_CLEAR_TASK = 0x00008000
     }
 }
+
+/** Solo para `Settings.Global.getString`. */
+class ContentResolver
 
 class ActivityNotFoundException(message: String? = null) : RuntimeException(message)

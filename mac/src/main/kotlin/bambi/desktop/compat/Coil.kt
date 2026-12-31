@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImagePainter
@@ -24,6 +25,9 @@ private fun assetBytes(model: Any?): ByteArray? {
     return runCatching { android.content.res.AssetManager().open(path).use { it.readBytes() } }.getOrNull()
 }
 
+/** Estado de Coil 2 al terminar de cargar: `state.result.drawable`. */
+class SuccessState internal constructor(val result: coil.ImageResult)
+
 @Composable
 fun AsyncImage(
     model: Any?,
@@ -32,13 +36,15 @@ fun AsyncImage(
     alignment: Alignment = Alignment.Center,
     contentScale: ContentScale = ContentScale.Fit,
     alpha: Float = 1f,
+    colorFilter: ColorFilter? = null,
+    onSuccess: ((SuccessState) -> Unit)? = null,
 ) {
     val asset = remember(model) { (model as? String)?.startsWith(ASSET_PREFIX) == true }
     if (asset) {
         val bmp = remember(model) {
             assetBytes(model)?.let { runCatching { org.jetbrains.skia.Image.makeFromEncoded(it).toComposeImageBitmap() }.getOrNull() }
         }
-        if (bmp != null) Image(bmp, contentDescription, modifier, alignment, contentScale, alpha)
+        if (bmp != null) Image(bmp, contentDescription, modifier, alignment, contentScale, alpha, colorFilter)
         return
     }
     coil3.compose.AsyncImage(
@@ -48,6 +54,8 @@ fun AsyncImage(
         alignment = alignment,
         contentScale = contentScale,
         alpha = alpha,
+        colorFilter = colorFilter,
+        onSuccess = onSuccess?.let { done -> { state -> done(SuccessState(coil.ImageResult(state.result.image))) } },
     )
 }
 

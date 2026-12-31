@@ -102,10 +102,18 @@ notarizar, y entonces sí cabría instalar las actualizaciones solas.
 Esc o ⌘[ vuelven atrás, ⌘F busca, ⌘, abre ajustes, ⌃⌘F pantalla completa, ⌘Q sale (guarda el minuto y avisa a Trakt).
 En el reproductor: espacio pausa, ←/→ ±10 s, ↑/↓ volumen, F pantalla completa, M silencio, doble clic pantalla completa.
 
+## Pasar lo que ves entre la tele y el Mac
+
+En el reproductor, Reproducción → Pasar a otra tele. El Mac aparece en la lista de las teles de casa mientras su
+ventana está abierta y sin minimizar, y al revés. Hacen falta la misma red y las mismas claves en los dos. La primera
+vez macOS pregunta si Bambi puede buscar dispositivos en la red local: si dices que no, se cambia en Ajustes del
+Sistema → Privacidad y seguridad → Red local.
+
 ## Límites conocidos
 
 - El HDR se ve como SDR (mpv hace tone-mapping de PQ a SDR); no hay HDR real en pantalla.
 - Las descargas no están disponibles.
+- Tampoco la búsqueda por voz, las miniaturas al avanzar ni el brillo de los subtítulos en HDR.
 - Vídeo 4K 60 fps: se renderiza a 1920 px de ancho, con alrededor de un 3,7 % de fotogramas perdidos en la prueba.
 - Sin firma ni notarización: macOS pide «Abrir igualmente» la primera vez y con cada versión descargada.
 - Solo Apple Silicon; mpv se instala aparte con Homebrew.
@@ -125,6 +133,11 @@ al compilar). Si upstream cambia el original, hay que llevar el cambio a mano:
 `HomePreloader.kt`, `MainScreen.kt`, `PlaybackPolicyProvider.kt`, `SearchScreen.kt`, `SoftBackdrop.kt`,
 `Texts.kt`, `TokenStore.kt`, `TrailerPreview.kt`, `TvFocus.kt`, `UpdateRepositoryImpl.kt`.
 `MainScreen`, `SearchScreen` y `CatalogCard` son los más probables de cambiar: compara con `git diff` tras cada merge.
+
+El reproductor (`mac/src/main/kotlin/bambi/desktop/player/`) es propio, así que lo que cambie en `PlayerScreen`,
+`PlayerViewModel` y `SourceFailoverController` también se lleva a mano. De `feature/player`, `core/media` y `app` solo se
+copian los archivos sueltos que nombra `stageCore` en `mac/build.gradle.kts` (el panel de «Pasar a otra tele», la
+información en pausa…): si uno nuevo no depende de Android, basta con añadirlo ahí.
 
 ## Traer mejoras de upstream
 

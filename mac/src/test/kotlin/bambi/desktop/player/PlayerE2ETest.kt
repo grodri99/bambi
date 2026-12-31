@@ -73,6 +73,24 @@ class PlayerE2ETest {
             until("subtítulo externo cargado") { session().engine.state.value.tracks.count { it.kind == bambi.desktop.engine.TrackKind.SUBTITLE } >= 2 }
             snap("p3-subtitulos")
             onNodeWithTag("player_root").performKeyInput { pressKey(Key.Escape) }
+            // En pausa: qué se está viendo; y el panel para seguir en otra tele.
+            session().togglePause()
+            until("en pausa") { session().engine.state.value.paused }
+            waitForIdle(); mainClock.advanceTimeBy(1_200) // sin fotogramas nuevos el reloj de Compose no corre solo
+            until("datos en pausa") { onAllNodesWithTag("pause_info").fetchSemanticsNodes().isNotEmpty() }
+            onRoot().performMouseInput { moveTo(Offset(310f, 310f)) }
+            snap("p7-pausa")
+            onNodeWithTag("open_playback").performClick()
+            waitForIdle()
+            snap("p8-reproduccion")
+            onNodeWithTag("open_handoff").performScrollTo().performClick()
+            until("panel de otra tele") { onAllNodesWithText("Pasar a otra tele").fetchSemanticsNodes().isNotEmpty() }
+            waitForIdle(); Thread.sleep(600); mainClock.advanceTimeBy(500); waitForIdle()
+            out?.let { File(it, "p9-otra-tele.png").writeBytes(SkImage.makeFromBitmap(onAllNodes(isRoot()).onLast().captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
+            onNode(isFocused() and hasAnyAncestor(isDialog())).performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            check(ActivePlayer.session != null) { "Esc en el panel ha sacado del vídeo" }
+            session().togglePause()
             // Se salta cerca del final para ver la tarjeta del siguiente episodio y que pase solo.
             val s1 = session()
             s1.seekTo(s1.engine.state.value.durationMs - 14_000)

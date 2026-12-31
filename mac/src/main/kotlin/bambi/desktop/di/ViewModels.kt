@@ -23,6 +23,11 @@ import com.shieldstream.tv.home.HomeViewModel
 import com.shieldstream.tv.home.EpisodeCenterViewModel
 import com.shieldstream.tv.home.MyListViewModel
 import com.shieldstream.tv.home.CategoryViewModel
+import com.shieldstream.tv.home.WhatToWatchViewModel
+import com.shieldstream.tv.home.YearReviewViewModel
+import com.shieldstream.tv.nearby.NearbyArrivalViewModel
+import com.shieldstream.tv.player.PauseInfoViewModel
+import com.shieldstream.tv.player.HandoffViewModel
 import com.shieldstream.tv.details.PersonViewModel
 import com.shieldstream.tv.details.DetailsViewModel
 import com.shieldstream.tv.settings.SetupViewModel
@@ -40,7 +45,7 @@ import com.shieldstream.tv.settings.profiles.ProfileEditViewModel
 import com.shieldstream.tv.settings.profiles.ProfilesViewModel
 import com.shieldstream.tv.settings.phoneconfig.PhoneConfigViewModel
 
-/** Todos los ViewModel de las pantallas originales (los de @HiltViewModel de core/ui y feature/{home,details,settings}). */
+/** Todos los ViewModel de las pantallas originales (los de @HiltViewModel que copia `stageCore`). */
 @Module
 abstract class ViewModelsModule {
     @Binds @IntoMap @ClassKey(SearchViewModel::class)
@@ -117,6 +122,21 @@ abstract class ViewModelsModule {
 
     @Binds @IntoMap @ClassKey(PhoneConfigViewModel::class)
     abstract fun phoneConfigViewModel(vm: PhoneConfigViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(WhatToWatchViewModel::class)
+    abstract fun whatToWatchViewModel(vm: WhatToWatchViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(YearReviewViewModel::class)
+    abstract fun yearReviewViewModel(vm: YearReviewViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(NearbyArrivalViewModel::class)
+    abstract fun nearbyArrivalViewModel(vm: NearbyArrivalViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(PauseInfoViewModel::class)
+    abstract fun pauseInfoViewModel(vm: PauseInfoViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(HandoffViewModel::class)
+    abstract fun handoffViewModel(vm: HandoffViewModel): ViewModel
 }
 
 /** Hace de ViewModelComponent de Hilt: cada ViewModel recibe el SavedStateHandle de su destino de navegación. */

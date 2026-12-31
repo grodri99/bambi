@@ -68,4 +68,5 @@ fun AmbientOverlay(
 /** Donde no sale: vídeos y pantallas con un QR o una clave que hay que tener a la vista. */
 internal val NO_SCREENSAVER_ROUTES = setOf(
     "player", "setup", "setup_again", "phone_setup", "phone_setup_again", "phone_config", "phone_remote", "trakt_connect/{id}",
+    "year",
 )

@@ -29,6 +29,12 @@ object SegmentRules {
         }
     }
 
+    /** 400 Mb/s: ningún vídeo pesa tanto. */
+    private const val IMPOSSIBLE_BYTES_PER_MS = 50_000L
+
+    /** Es imposible que un vídeo de esa duración pese lo que dice la fuente (un corto de verdad se puede ver). */
+    fun isImpossibleSize(durationMs: Long, claimedBytes: Long) = durationMs > 0 && claimedBytes / durationMs >= IMPOSSIBLE_BYTES_PER_MS
+
     /** Vídeo de error de un addon: dura poco pero la fuente dice pesar mucho. */
     fun isErrorSlate(durationMs: Long, claimedBytes: Long) = durationMs < SLATE_MAX_MS && claimedBytes >= SLATE_MIN_BYTES
 

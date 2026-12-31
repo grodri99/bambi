@@ -134,4 +134,7 @@ abstract class FakeDataModule {
     @Singleton
     abstract fun bindTraktListsRepository(impl: TraktRepositoryImpl): com.shieldstream.tv.domain.TraktListsRepository
 
+    @Binds
+    @Singleton
+    abstract fun bindYearReviewRepository(impl: FakeYearReview): com.shieldstream.tv.domain.YearReviewRepository
 }
