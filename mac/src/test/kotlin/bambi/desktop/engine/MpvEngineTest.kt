@@ -165,3 +165,65 @@ class MpvEngineTest {
         assertEquals(720, f.height)
     }
 }
+
+@Category(NeedsMpv::class)
+class MpvThumbnailerTest {
+    private var thumbs: MpvThumbnailer? = null
+
+    @Before fun requisitos() {
+        assumeTrue("falta libmpv", Mpv.available())
+        assumeTrue("falta ffmpeg", Media.ffmpeg != null)
+    }
+
+    @After fun cerrar() { thumbs?.close() }
+
+    private fun open(url: String) = MpvThumbnailer(url).also { thumbs = it }
+
+    private fun pixels(i: androidx.compose.ui.graphics.ImageBitmap) = IntArray(i.width * i.height).also { i.readPixels(it) }
+
+    @Test fun grabs_different_moments_in_any_order() {
+        val t = open(Media.sdr.path)
+        val a = pixels(t.grab(15_000) { false }!!)
+        val b = pixels(t.grab(2_000) { false }!!)
+        val again = pixels(t.grab(15_000) { false }!!)
+        assertEquals(MpvThumbnailer.WIDTH * MpvThumbnailer.HEIGHT, a.size)
+        assertTrue("dos momentos iguales", !a.contentEquals(b))
+        assertTrue("el mismo momento cambia", a.contentEquals(again))
+        // testsrc2: la primera franja es roja y no sale ni del revés ni con los colores cambiados.
+        val p = a[MpvThumbnailer.WIDTH * (MpvThumbnailer.HEIGHT / 3) + 5]
+        assertTrue("color %08x".format(p), (p shr 16 and 0xFF) > 200 && (p and 0xFF) < 60)
+    }
+
+    @Test fun stops_when_cancelled() { assertEquals(null, open(Media.sdr.path).grab(5_000) { true }) }
+
+    @Test(expected = IllegalStateException::class) fun missing_video_throws() { open("/no/existe/nada.mkv").grab(0) { false } }
+
+    /** El enlace caduca a mitad: no debe dar la imagen de otro momento. */
+    @Test fun dead_link_gives_no_wrong_image() {
+        val file = Media.sdr
+        val alive = java.util.concurrent.atomic.AtomicBoolean(true)
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.executor = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r).apply { isDaemon = true } }
+        server.createContext("/") { x ->
+            val from = x.requestHeaders.getFirst("Range")?.substringAfter("=")?.substringBefore("-")?.toLong() ?: 0
+            if (!alive.get()) x.sendResponseHeaders(403, -1) else {
+                x.responseHeaders.add("Accept-Ranges", "bytes")
+                x.responseHeaders.add("Content-Range", "bytes $from-${file.length() - 1}/${file.length()}")
+                x.sendResponseHeaders(206, file.length() - from)
+                // Poco a poco, para que no quepa entero en la memoria intermedia.
+                runCatching { java.io.RandomAccessFile(file, "r").use { r ->
+                    r.seek(from); val b = ByteArray(32 * 1024)
+                    while (alive.get()) { val n = r.read(b); if (n < 0) break; x.responseBody.write(b, 0, n); Thread.sleep(2) }
+                } }
+            }
+            runCatching { x.close() }
+        }
+        server.start()
+        try {
+            val t = open("http://127.0.0.1:${server.address.port}/x.mkv")
+            assertNotNull(t.grab(0) { false })
+            alive.set(false)
+            assertEquals(null, runCatching { t.grab(18_000) { false } }.getOrNull())
+        } finally { server.stop(0) }
+    }
+}

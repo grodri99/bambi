@@ -16,6 +16,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -32,7 +35,11 @@ fun formatClock(ms: Long): String {
 
 /** Barra horizontal con clic y arrastre (tiempo y volumen). [live]: avisa mientras se arrastra, no solo al soltar. */
 @Composable
-fun BarSlider(fraction: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier, live: Boolean = false, height: Int = 28) {
+fun BarSlider(
+    fraction: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier, live: Boolean = false, height: Int = 28,
+    /** Por dónde pasa el ratón, también arrastrando; null cuando se va. */
+    onHover: ((Float?) -> Unit)? = null,
+) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     var drag by remember { mutableStateOf<Float?>(null) }
     val shown = (drag ?: fraction).coerceIn(0f, 1f)
@@ -41,6 +48,19 @@ fun BarSlider(fraction: Float, onChange: (Float) -> Unit, modifier: Modifier = M
         modifier
             .height(height.dp)
             .onSizeChanged { size = it }
+            .let { m ->
+                if (onHover == null) m else m.pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val e = awaitPointerEvent(PointerEventPass.Initial)
+                            val at = e.changes.first().position
+                            val inside = at.x >= 0 && at.x < size.width && at.y >= 0 && at.y < size.height
+                            // Arrastrando sigue aunque el ratón se salga de la barra.
+                            onHover(if (e.buttons.isPrimaryPressed || inside && e.type != PointerEventType.Exit) frac(at.x) else null)
+                        }
+                    }
+                }
+            }
             .pointerInput(Unit) { detectTapGestures { onChange(frac(it.x)) } }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
@@ -77,7 +97,7 @@ fun CtrlButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier
                 awaitPointerEventScope {
                     while (true) {
                         val e = awaitPointerEvent()
-                        hover = e.type != androidx.compose.ui.input.pointer.PointerEventType.Exit
+                        hover = e.type != PointerEventType.Exit
                     }
                 }
             }
