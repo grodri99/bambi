@@ -119,7 +119,7 @@ class BambiBackup @Inject constructor(
                 name !in THIS_DEVICE
 
         /** De este aparato: cachés, ficheros descargados, canales de la tele y marcas de cierre del reproductor. */
-        private val THIS_DEVICE = setOf("featured", "updates", "downloads", "android_tv_channels", "seek_thumbnails_guard")
+        private val THIS_DEVICE = setOf("featured", "updates", "downloads", "android_tv_channels", "seek_thumbnails_guard", "this_device")
 
         private const val SECURE_PREFS = "secure_prefs"
 

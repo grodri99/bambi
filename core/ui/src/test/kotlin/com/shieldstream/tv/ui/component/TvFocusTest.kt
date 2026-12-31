@@ -3,7 +3,12 @@ package com.shieldstream.tv.ui.component
 import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +27,9 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.delay
@@ -88,6 +95,37 @@ class TvFocusTest {
         }
 
         composeRule.waitUntil(timeoutMillis = 2_000) { targetFocused }
+    }
+
+    @Test
+    fun `right at the end of a row stays in the row but down leaves it`() {
+        composeRule.setContent {
+            val first = remember { FocusRequester() }
+            LaunchedEffect(Unit) { first.requestFocusWithRetry() }
+            Column {
+                Row {
+                    Spacer(Modifier.width(200.dp))
+                    Box(Modifier.size(24.dp).testTag("above").tvClickable {})
+                }
+                LazyRow(Modifier.keepHorizontalFocus()) {
+                    items(2) { index ->
+                        Box(
+                            Modifier.size(24.dp).testTag("card$index")
+                                .then(if (index == 0) Modifier.focusRequester(first) else Modifier)
+                                .tvClickable {},
+                        )
+                    }
+                }
+                Box(Modifier.size(24.dp).testTag("below").tvClickable {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("card0").performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.onNodeWithTag("card1").assertIsFocused()
+        composeRule.onNodeWithTag("card1").performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.onNodeWithTag("card1").assertIsFocused()
+        composeRule.onNodeWithTag("card1").performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithTag("below").assertIsFocused()
     }
 
     @Test

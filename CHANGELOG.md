@@ -1,5 +1,81 @@
 # Changelog
 
+## [1.0.12] - Bambi
+
+### Arreglado
+- **Bambi se cerraba nada más abrirla** en teles con Android más nuevo que el de la Shield, desde la 1.0.11 y con las
+  claves ya puestas. Al buscar otras teles de casa se encontraba a sí misma con una dirección IPv6 que no entendía. Se
+  instala encima: no hay que desinstalar ni se pierde nada.
+- **Pasar a otra tele** encuentra también las teles de las que Android solo da la dirección IPv6.
+- **Fichas:** al volver a los botones desde el reparto o los parecidos, a veces la página se quedaba abajo y no se veían ni
+  el título ni la imagen. Pasaba con logos altos y sinopsis largas.
+
+## [1.0.11] - Bambi
+
+- **Inicio nuevo, en una sola página:** la portada, las filas y las categorías van seguidas, y el menú de arriba se queda
+  siempre a la vista. El perfil pasa a la izquierda.
+- **Carátulas horizontales** con el logo de cada título. El marco blanco se queda quieto y las carátulas pasan por debajo.
+- **Fondo a pantalla completa** con la imagen del título enfocado, y encima su logo, sus datos y la sinopsis.
+- **Portada:** al enfocarla salen la sinopsis y los botones Reproducir y Más información, y el fondo coge su color.
+- **Seguir viendo** lleva la barra debajo de la carátula, y el **Top 10** los números al lado.
+- Los logos se guardan: al volver a abrir la app salen al momento. Los que son negros se pintan en blanco.
+- **Menú de arriba** más pequeño y con las pestañas centradas en la pantalla.
+- **Avisos** en las carátulas y sobre la fila: «N.º 2 en películas», «Recién llegada»…
+- **Sinopsis siempre que exista:** si no está en español sale en otro idioma en vez de quedarse el hueco. También en
+  Seguir viendo.
+- **Ficha nueva:** la imagen arriba a la derecha y las opciones en una lista, con «Más episodios» y «Similares» que
+  bajan directos. «Desde el inicio» ya no va pegado a Reanudar.
+- **Episodios, Mi lista y Buscar** con las mismas carátulas horizontales, su logo y los mismos márgenes que Inicio.
+- **«Próximamente»** en la ficha lleva la fecha delante y no sale si el capítulo ya se puede ver.
+- **Saga, «Más como esto» y la filmografía de cada actor**, también con carátulas horizontales y su logo.
+- **Ficha, capítulos:** la fila empieza en el que toca y, al pasar por ella, «Reproducir» ya no cambia al primero.
+- **Series populares** ya no trae telediarios, programas de entrevistas ni culebrones de otros países.
+- **Ajustes nuevos:** las secciones a la izquierda y sus opciones a la derecha, con interruptores y la explicación de la
+  que está enfocada debajo. Las que tienen varias respuestas abren un panel lateral con todas a la vista.
+- **Fuentes nuevas, a pantalla completa:** a la izquierda, todas o las de cada buscador con cuántas trae; a la derecha,
+  una por línea con su calidad, idiomas, imagen, sonido y tamaño. La elegida se abre arriba con todos sus datos y el
+  nombre completo del archivo, y las demás pasan por debajo. El castellano se lee siempre el primero y la elegida no se
+  mueve mientras van llegando más.
+- **Miniaturas al buscar, preparadas de antemano:** se van haciendo mientras ves el vídeo y se guardan, así que casi
+  siempre están ya al mover la barra. Las que faltan salen en alrededor de un segundo, también en un 4K de 80 GB: ahora se
+  descarga solo ese fotograma y no la película que lleva detrás.
+- **¿Qué vemos?**, el primer botón de las categorías de Inicio: eliges qué apetece, cuánto rato hay y quién está, y salen
+  ideas que aún no has visto, con lo de Mi lista delante. «Otras ideas» trae más y, dejando pulsado OK, empieza ya.
+- **Sinopsis al pausar:** salen el logo y de qué va lo que estás viendo. Se quita en Ajustes.
+- **Escena en los créditos:** la ficha dice si una película la tiene y, al llegar a los créditos, avisa de que te quedes.
+- **Pasar a otra tele:** en el panel de audio y subtítulos, lo que estás viendo se abre en otra tele de casa en pausa, en el
+  mismo segundo y con la misma fuente. O se deja esperando hasta que abras Bambi en otra. Las dos tienen que tener Bambi con
+  la misma cuenta de debrid, y cada tele puede llevar su nombre.
+- **Tu año en Bambi**, en diciembre y enero: horas, serie, película, géneros, a quién más has visto y tu mejor racha, contado
+  a pantalla completa. La tarjeta final se guarda en el móvil con un QR. Usa el historial de Trakt.
+- **Más rápida:** la ficha sale al momento con lo que ya se sabe del título y se completa sola, las pantallas cambian sin
+  el fundido largo de antes y la app arranca antes y ocupa casi la mitad.
+
+**Arreglos**
+
+- **Filas de Inicio:** si una fila cambia (algo visto, quitado o sincronizado), el foco sigue en su título; antes se
+  quedaba en la misma posición, que ya era de otro.
+- **Atrás** mientras carga una categoría la cierra; antes cerraba la app.
+- **Perfil infantil:** «Pedir a un adulto» en el buscador no se veía, quedaba por detrás.
+- **Episodios:** al descartar o quitar una serie, el foco pasa a la de al lado y no al menú.
+- **Ficha:** «Reproducir» ya no ofrece un capítulo sin estrenar por haber pasado por encima.
+- **Sin conexión** se conservan los logos guardados aunque sean antiguos.
+- **Miniaturas al buscar en 4K:** la app se cerraba en la Shield por falta de memoria, con dos vídeos 4K abiertos a la vez, y
+  en las películas de más calidad las miniaturas se quedaban vacías. Ahora no abren un segundo vídeo.
+- **Enlaces caídos:** si un addon manda un vídeo corto de error en vez de la película, el título ya no se marca como visto
+  ni se envía a Trakt.
+- **Fuentes:** al volver de una que falla, la lista ya no se queda desplazada.
+- **Letras de Bambi e icono de perfil** más limpios en el menú de arriba: salían con los bordes dentados.
+- **Final de una fila corta:** ▶ en la última carátula se queda en ella; antes el foco saltaba al menú de arriba.
+- **Ajustes, al día con el diseño nuevo:** «Fondos en alta resolución» y la interfaz ligera también cuentan en las fichas;
+  la interfaz ligera quita las animaciones que quedaban; si se ocultan todas las categorías dejan de salir (antes volvían
+  todas), y con «Ocultar spoilers» las descargas no enseñan la imagen del capítulo.
+- **Audio y subtítulos:** en discos con muchas pistas de audio, el panel se abría sin nada enfocado. Ahora empieza en la que
+  suena.
+- **Ajustes → Filas de Inicio:** la fila que se mueve ya no desaparece de la lista al subirla.
+- **Ajustes:** «Reparto y equipo» pasa a Apariencia, la muestra de cada tema enseña el Inicio nuevo y varios textos dicen lo
+  que hace ahora cada opción.
+
 ## [1.0.10] - Bambi
 
 - **Temas de la app:** Bambi (el de siempre), OLED (negro puro) y Cristal (bordes de cristal, botones de píldora y menú

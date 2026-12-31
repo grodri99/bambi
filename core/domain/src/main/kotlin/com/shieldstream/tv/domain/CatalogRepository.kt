@@ -60,6 +60,15 @@ interface CatalogRepository {
     /** Ficha de un actor, director o creador con sus títulos más conocidos. */
     suspend fun getPerson(id: Int): com.shieldstream.tv.model.PersonDetails
 
+    /**
+     * «¿Qué vemos?»: títulos que encajan con [pick]. Delante, los de [listed] (claves de Mi lista); fuera, los que cumplen
+     * [seen].
+     */
+    suspend fun whatToWatch(pick: com.shieldstream.tv.model.WatchPick, listed: Set<String>, seen: (CatalogItem) -> Boolean): List<CatalogItem> = emptyList()
+
+    /** Logo, sinopsis y si hay escena en los créditos de lo que se está viendo; null si no se ha podido saber. */
+    suspend fun playbackInfo(type: MediaType, id: String, season: Int? = null, episode: Int? = null): com.shieldstream.tv.model.PlaybackInfo? = null
+
     suspend fun getShowAiring(id: String): ShowAiring?
 
     suspend fun getEpisodes(item: CatalogItem, season: Int): List<Episode>

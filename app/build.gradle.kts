@@ -34,8 +34,8 @@ android {
         applicationId = "com.shieldstream.tv"
         minSdk = 21
         targetSdk = 35
-        versionCode = 110
-        versionName = "1.0.10"
+        versionCode = 112
+        versionName = "1.0.12"
         manifestPlaceholders["appLabel"] = "@string/app_name"
 
         buildConfigField("String", "RD_TOKEN", "\"$rdToken\"")
@@ -76,18 +76,20 @@ android {
             manifestPlaceholders["appLabel"] = "Bambi (pruebas)"
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
             isShrinkResources = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")
         }
-        // Release-like performance testing without touching the stable app or enabling self-updates.
-        // Shares the debug package/data, but is non-debuggable so AGP packages the baseline profile.
+        // La Bambi (pruebas) que se instala en la tele: igual de rápida que la normal, sin tocarla ni actualizarse sola.
+        // Comparte paquete y datos con debug, que en la Shield va a tirones (se interpreta sobre la marcha) y solo sirve
+        // para mirar datos con run-as.
         create("benchmark") {
             initWith(getByName("release"))
             isDebuggable = false
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-benchmark"
-            manifestPlaceholders["appLabel"] = "Bambi (benchmark)"
+            versionNameSuffix = "-pruebas"
+            manifestPlaceholders["appLabel"] = "Bambi (pruebas)"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
         }
@@ -121,6 +123,8 @@ dependencies {
     implementation(libs.androidx.hilt.work)
     implementation(libs.androidx.tvprovider)
     implementation(libs.coil)
+    implementation(libs.coil.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(files("libs/media3-decoder-av1-1.6.0.aar"))
     implementation(libs.kotlinx.coroutines.android)
 

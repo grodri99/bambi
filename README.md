@@ -75,19 +75,26 @@ Lo nuevo de cada versión está en [CHANGELOG.md](CHANGELOG.md) y en [Releases](
 <table>
 <tr>
 <td width="50%"><img src="docs/screenshots/02-inicio.jpg" alt="Portada" /></td>
-<td width="50%"><img src="docs/screenshots/03-filas.jpg" alt="Filas de Inicio con la edad, la duración y los géneros" /></td>
+<td width="50%"><img src="docs/screenshots/03-filas.jpg" alt="Una fila de Inicio con el fondo, el logo y la sinopsis del título enfocado" /></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/13-categorias.jpg" alt="Categorías y filas de recomendaciones" /></td>
+<td width="50%"><img src="docs/screenshots/22-que-vemos.jpg" alt="¿Qué vemos?" /></td>
 </tr>
 </table>
 
+- **Una sola página**: portada, filas y categorías seguidas, con carátulas horizontales y el menú siempre arriba.
 - **Portada** con el logo de cada título, edad recomendada, nota y etiquetas ("Recién llegada", "La serie del momento"…).
   Al quedarte en ella se reproduce el **tráiler sin sonido**; se puede desactivar.
-- **Al pasar por una carátula** ves su fondo, sinopsis, nota, **edad recomendada**, duración o temporadas y géneros.
+- **Al pasar por una carátula** ves su fondo a pantalla completa, su logo, sinopsis, nota, **edad recomendada**, duración o temporadas y géneros.
 - **Seguir viendo** con lo que te queda ("T1:E6 · 14 min") y **A continuación** con el capítulo que toca.
 - Filas de **Top 10**, tendencias, **Porque viste…**, recomendaciones y listas de Trakt, lo más visto del mes y muchas más.
 - **Ordena y oculta las filas** a tu gusto, en cada perfil.
 - **Catálogo infinito** (opcional): las filas siguen cargando títulos al llegar al final.
 - **Categorías**: dramas, thrillers, aclamadas, clásicas, **por años**… Eliges cuáles se ven.
-- **Reproduce algo** elige lo siguiente que toca sin tener que buscar; **Sorpréndeme**, un título del catálogo.
+- **¿Qué vemos?** Eliges qué apetece, cuánto rato hay y quién está, y propone títulos que aún no has visto.
+- **Tu año en Bambi**, en diciembre y enero: horas, serie, película, géneros y rachas, con una tarjeta para guardar en el móvil.
+- **Reproduce algo** elige lo siguiente que toca sin tener que buscar. En los perfiles infantiles está **Sorpréndeme**, un título del catálogo.
 - **Solo lo que ya se puede ver**: lo que está sin estrenar o solo en cines queda fuera de las portadas.
 - **Mi lista**, con su propia pestaña, y **Seguir viendo** también en la pantalla de inicio de Android TV.
 
@@ -96,7 +103,7 @@ Lo nuevo de cada versión está en [CHANGELOG.md](CHANGELOG.md) y en [Releases](
 <table>
 <tr>
 <td width="50%"><img src="docs/screenshots/04-ficha.jpg" alt="Ficha de película" /></td>
-<td width="50%"><img src="docs/screenshots/07-serie.jpg" alt="Ficha de serie con episodios" /></td>
+<td width="50%"><img src="docs/screenshots/07-serie.jpg" alt="Ficha de serie con sus temporadas" /></td>
 </tr>
 </table>
 
@@ -114,13 +121,14 @@ Lo nuevo de cada versión está en [CHANGELOG.md](CHANGELOG.md) y en [Releases](
 
 <p align="center"><img src="docs/screenshots/05-fuentes.jpg" alt="Elegir fuente" width="820" /></p>
 
-- Varios buscadores **a la vez**, cada uno en su sección, que van saliendo según responden:
+- Varios buscadores **a la vez**. Se ven todas las fuentes juntas o las de cada uno, según van respondiendo:
   - **Torrentio**, el de siempre en Stremio;
   - **Peerflix**, con mucho contenido en castellano;
   - **The Pirate Bay**, que agrupa los buscadores propios: The Pirate Bay, Knaben y Nyaa (anime);
   - **Comet**;
   - **Addons de Stremio**: todos los que quieras (AIOStreams, Nebula…) pegando la URL de su manifiesto. También
     puedes usar **solo** tus addons.
+- **Una por línea** con su calidad, idiomas, imagen, sonido y tamaño; la elegida se abre con todos sus datos.
 - **"Reproducir" elige solo** la mejor fuente que tu tele puede ver y, si falla, pasa a la siguiente. O elige tú.
 - **⚡ = lista en tu debrid**: se reproduce al instante.
 - **Castellano primero** o **solo en español**, y exclusiones por calidad, HDR o códec de audio.
@@ -137,14 +145,17 @@ Lo nuevo de cada versión está en [CHANGELOG.md](CHANGELOG.md) y en [Releases](
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/08-reproductor.jpg" alt="Reproductor" /></td>
+<td width="50%"><img src="docs/screenshots/08-reproductor.jpg" alt="El reproductor en pausa" /></td>
 <td width="50%"><img src="docs/screenshots/09-miniaturas.jpg" alt="Búsqueda con miniaturas" /></td>
 </tr>
 </table>
 
 - **Media3 (ExoPlayer)** afinado para la Shield: **4K HDR10, Dolby Vision** (incluido el perfil 7 de los remux de
   Blu-ray) y **AV1** por software.
-- **Avanzar con miniaturas** del punto elegido, o a saltos de 10 s en aparatos más justos.
+- **Avanzar con miniaturas** del punto elegido, que se preparan mientras ves el vídeo, o a saltos de 10 s en aparatos más justos.
+- **Al pausar**, el logo y la sinopsis de lo que estás viendo.
+- **Aviso de escena en los créditos**, en la ficha y al llegar a ellos.
+- **Pasar a otra tele** de casa lo que estás viendo, en el mismo segundo y con la misma fuente.
 - **Capítulos** del propio archivo, **omitir intro y resumen**, y **siguiente episodio** automático.
 - **Frecuencia de la tele** igualada a la del vídeo, velocidad de 0,75x a 2x y formato de imagen (original, ampliar o estirar).
 - **Temporizador de apagado**: por minutos o al terminar el episodio.
@@ -240,12 +251,14 @@ Todo va por tu red local, sin pasar por ningún servidor.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/12-tema-cristal.jpg" alt="Tema Cristal" /></td>
+<td width="50%"><img src="docs/screenshots/21-ajustes.jpg" alt="Ajustes de apariencia" /></td>
 <td width="50%"><img src="docs/screenshots/18-salvapantallas.jpg" alt="Salvapantallas" /></td>
 </tr>
 </table>
 
-- **Tres temas**: Bambi, **OLED** (negro puro) y **Cristal**. Además, cada perfil elige su color.
+- **Tres temas**: Bambi, **OLED** (negro puro) y **Cristal**. Además, cada perfil elige su color. Casi todas las
+  capturas son con Cristal.
+- **Ajustes** con las secciones a la izquierda, sus opciones a la derecha y la explicación de cada una.
 - **Salvapantallas** con fondos de películas y series, su logo y la hora.
 - **Español o inglés**: menús, títulos, sinopsis y audio preferido.
 - **Interfaz ligera** y optimización automática para aparatos con menos potencia.
@@ -308,14 +321,14 @@ Torrentio y la búsqueda básica de OpenSubtitles no necesitan clave.
 | Reproductor | **OK** | Pausa / sigue |
 | Reproductor | **◀ ▶** | Buscar con miniaturas (OK salta, Atrás vuelve) |
 | Reproductor | **▼** | Audio, subtítulos y reproducción |
-| Ajustes | **◀ ▶** | Cambiar una opción |
+| Ajustes | **OK** | Cambiar una opción o ver sus respuestas |
 
 ---
 
 ## Compilar desde el código
 
 Necesitas **JDK 17** y el **Android SDK** (API 37; Gradle 9 y AGP 9). El decodificador AV1 de Media3 ya va precompilado en
-`app/libs/`, igual que las librerías nativas de dav1d.
+`app/libs/`, igual que las librerías nativas de dav1d y la de las miniaturas (se rehace con `tools/thumbs/build.sh`).
 
 1. Crea `local.properties` en la raíz del proyecto, con la ruta del SDK y, si quieres, tus claves como valores
    iniciales (se guardan cifradas en la primera ejecución y desde ahí mandan los Ajustes):
@@ -346,7 +359,8 @@ Necesitas **JDK 17** y el **Android SDK** (API 37; Gradle 9 y AGP 9). El decodif
 2. Compila:
 
    ```bash
-   ./gradlew assembleDebug     # "Bambi (pruebas)": se instala al lado de la normal, con sus propios datos
+   ./gradlew assembleBenchmark # "Bambi (pruebas)": se instala al lado de la normal, con sus propios datos, y va igual de rápida
+   ./gradlew assembleDebug     # La misma, para depurar (en la tele va bastante más lenta)
    ./gradlew assembleRelease   # "Bambi"
    ```
 
@@ -412,6 +426,7 @@ flowchart LR
   `macos`, y mejoras en los próximos estrenos), **[jchicano](https://github.com/jchicano)** (búsqueda por voz y tráiler de portada) y
   **[uxio90](https://github.com/uxio90)** (arreglo de AllDebrid). ¡Gracias!
 - Reproducción: **[AndroidX Media3](https://github.com/androidx/media)** y **[dav1d](https://code.videolan.org/videolan/dav1d)**.
+  Las miniaturas al buscar se decodifican con **[FFmpeg](https://ffmpeg.org)** (LGPL 2.1 o posterior).
   El lector de MKV tolerante es una copia modificada de `MatroskaExtractor` de Media3 (Apache 2.0).
 
 ---

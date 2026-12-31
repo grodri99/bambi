@@ -16,20 +16,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
 import com.shieldstream.tv.domain.EpisodeTarget
 import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.Category
 import com.shieldstream.tv.model.ContinueInfo
 import com.shieldstream.tv.model.Episode
 import com.shieldstream.tv.model.HomeFilter
+import com.shieldstream.tv.model.YearReview
+import com.shieldstream.tv.strings.R as StringsR
+import com.shieldstream.tv.strings.localizedStringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.shieldstream.tv.ui.component.TopBar
 import com.shieldstream.tv.ui.component.TopTab
 import com.shieldstream.tv.ui.component.downloadIndicatorState
 import com.shieldstream.tv.ui.component.onBackKey
+import kotlinx.coroutines.delay
 
 @Composable
 fun MainScreen(
@@ -41,6 +51,10 @@ fun MainScreen(
     onPlaySomething: (CatalogItem, EpisodeTarget?) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDownloads: () -> Unit = {},
+    onWhatToWatch: () -> Unit = {},
+    onOpenYear: () -> Unit = {},
+    /** Perfil infantil: no tiene resumen del año. */
+    kids: Boolean = false,
     profileInitial: String? = null,
     profileAvatar: Int = 0,
     profileImage: String? = null,
@@ -48,6 +62,7 @@ fun MainScreen(
     /** Búsqueda mandada desde el móvil: cada id nuevo abre el buscador. */
     remoteSearchId: Long? = null,
 ) {
+    val year = remember(kids) { YearReview.yearFor(java.util.Calendar.getInstance()).takeIf { !kids } }
     var tab by rememberSaveable { mutableStateOf(TopTab.HOME) }
     var category by rememberSaveable { mutableStateOf<Category?>(null) }
     var focusMenuAfterSwitch by remember { mutableStateOf(false) }
@@ -79,7 +94,7 @@ fun MainScreen(
             onSelect = { selected ->
                 if (selected != tab) {
                     tab = selected
-                    focusMenuAfterSwitch = selected != TopTab.SEARCH && selected != TopTab.MY_LIST && selected != TopTab.EPISODES
+                    focusMenuAfterSwitch = selected != TopTab.SEARCH
                 }
             },
             onSettings = onOpenSettings,
@@ -92,15 +107,33 @@ fun MainScreen(
             onProfile = onSwitchProfile,
             downloads = downloadIndicatorState(downloadList),
             onDownloads = onOpenDownloads,
+            year = year?.let { localizedStringResource(StringsR.string.year_cover, it.toString()) },
+            onYear = onOpenYear,
         )
     }
 
-    BackHandler(enabled = showExitConfirmation || shouldRequestExit(category != null, topBarFocused)) {
-        showExitConfirmation = !showExitConfirmation
+
+    // Si algo deja la pantalla sin foco (una fila que desaparece, una pestaña sin nada), la pulsación siguiente iría a lo
+    // primero de la pantalla, que es el avatar, y sacaría a elegir perfil. Vuelve a la pestaña activa.
+    var anyFocus by remember { mutableStateOf(false) }
+    // Solo llega aquí lo que no ha atendido lo enfocado: el menú, una pantalla táctil o una categoría cargando, en la que
+    // todavía no hay nada enfocado y Atrás cerraba la app.
+    BackHandler {
+        when (backAction(showExitConfirmation, category != null, topBarFocused, anyFocus)) {
+            BackAction.CLOSE_EXIT -> showExitConfirmation = false
+            BackAction.CLOSE_CATEGORY -> category = null
+            BackAction.ASK_EXIT -> showExitConfirmation = true
+            BackAction.GO_TO_MENU -> focusTopBar()
+        }
+    }
+    LaunchedEffect(anyFocus, tab, category) {
+        if (anyFocus) return@LaunchedEffect
+        delay(NO_FOCUS_GRACE_MS)
+        focusTopBar()
     }
 
     val saveable = rememberSaveableStateHolder()
-    Box(Modifier.fillMaxSize().background(AppColors.Canvas)) {
+    Box(Modifier.fillMaxSize().background(AppColors.Canvas).onFocusChanged { anyFocus = it.hasFocus }) {
         val openCategory = category
         when {
             openCategory != null -> CategoryScreen(
@@ -110,13 +143,28 @@ fun MainScreen(
                 onBack = { category = null },
             )
             tab == TopTab.SEARCH || tab == TopTab.MY_LIST || tab == TopTab.EPISODES -> {
+                // Al llegar desde el menú el foco se queda en él; al volver de una ficha, en su carátula.
+                val fromMenu = remember(tab) { focusMenuAfterSwitch }
+                LaunchedEffect(tab) {
+                    if (!fromMenu) return@LaunchedEffect
+                    withFrameNanos { }
+                    focusTopBar()
+                    focusMenuAfterSwitch = false
+                }
                 Column(Modifier.fillMaxSize().onBackKey(enabled = !topBarFocused) { focusTopBar() }) {
-                    topBar(Modifier)
+                    // ▼ va siempre al principio de la pantalla, no a lo que caiga debajo de la pestaña.
+                    val entry = remember(tab) { FocusRequester() }
+                    topBar(
+                        Modifier.onPreviewKeyEvent { event ->
+                            tab != TopTab.SEARCH && event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown &&
+                                runCatching { entry.requestFocus() }.getOrDefault(false)
+                        },
+                    )
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         when (tab) {
                             TopTab.SEARCH -> SearchScreen(onItemClick = onOpenItem)
-                            TopTab.EPISODES -> EpisodeCenterScreen(onOpenEpisode = onOpenNewEpisode, viewModel = episodeCenter)
-                            else -> saveable.SaveableStateProvider("tab_${tab.name}") { MyListScreen(onItemClick = onOpenItem) }
+                            TopTab.EPISODES -> EpisodeCenterScreen(onOpenEpisode = onOpenNewEpisode, viewModel = episodeCenter, lastCard = entry)
+                            else -> saveable.SaveableStateProvider("tab_${tab.name}") { MyListScreen(onItemClick = onOpenItem, restoreFocus = !fromMenu, entry = entry) }
                         }
                     }
                 }
@@ -130,6 +178,9 @@ fun MainScreen(
                     onUpNextClick = onUpNext,
                     onPlaySomething = onPlaySomething,
                     onOpenCategory = { category = it },
+                    onWhatToWatch = onWhatToWatch,
+                    year = year,
+                    onYear = onOpenYear,
                     onContentReady = episodeCenter::activate,
                     topBar = topBar,
                     topBarRequester = topBarRequester,
@@ -148,4 +199,13 @@ fun MainScreen(
     }
 }
 
-internal fun shouldRequestExit(categoryOpen: Boolean, topBarFocused: Boolean): Boolean = !categoryOpen && topBarFocused
+internal enum class BackAction { CLOSE_EXIT, CLOSE_CATEGORY, ASK_EXIT, GO_TO_MENU }
+
+internal fun backAction(exitOpen: Boolean, categoryOpen: Boolean, topBarFocused: Boolean, anyFocus: Boolean): BackAction = when {
+    exitOpen -> BackAction.CLOSE_EXIT
+    categoryOpen -> BackAction.CLOSE_CATEGORY
+    topBarFocused || !anyFocus -> BackAction.ASK_EXIT
+    else -> BackAction.GO_TO_MENU
+}
+
+private const val NO_FOCUS_GRACE_MS = 900L

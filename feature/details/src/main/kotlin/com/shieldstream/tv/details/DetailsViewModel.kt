@@ -1,5 +1,6 @@
 package com.shieldstream.tv.details
 
+import com.shieldstream.tv.ui.component.CardFacts
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import com.shieldstream.tv.strings.R as StringsR
@@ -65,6 +66,8 @@ class DetailsViewModel @Inject constructor(
     private val profiles: com.shieldstream.tv.domain.ProfileRepository? = null,
     private val requests: com.shieldstream.tv.domain.RequestRepository? = null,
 ) : ViewModel() {
+    internal val cardFacts = CardFacts { catalogRepository.titleFacts(it) }
+
 
     /** Descargas (para enseñar el estado en la ficha y reproducir lo descargado). */
     val downloadList: StateFlow<List<com.shieldstream.tv.model.Download>> = downloads.downloads
@@ -85,6 +88,9 @@ class DetailsViewModel @Inject constructor(
     private var ratingsJob: Job? = null
     private var pendingFromStart = false
     private var pendingNext: NextEpisode? = null
+
+    /** El reproductor ha pedido el siguiente capítulo antes de que cargara la ficha (vídeo llegado de otra tele). */
+    private var nextAsked = false
     private var requestedAtNs = 0L
     private var detailsLoaded = false
 
@@ -308,6 +314,13 @@ class DetailsViewModel @Inject constructor(
                 CatalogDetails(item),
                 progress = watchProgress.progress.value,
             )
+        } else if (profiles?.active?.value?.kids != true) {
+            // En los infantiles hay que mirar antes la edad.
+            _uiState.value = DetailsUiState.Content(CatalogDetails(item), progress = watchProgress.progress.value, preview = true)
+            viewModelScope.launch {
+                val facts = runCatching { catalogRepository.titleFacts(item) }.getOrNull() ?: return@launch
+                updateContent { if (it.preview) it.copy(details = it.details.with(facts), previewDuration = facts.duration) else it }
+            }
         }
         viewModelScope.launch {
             if (prefetchAutoplay) {
@@ -323,7 +336,7 @@ class DetailsViewModel @Inject constructor(
                     loadSources(episode = null)
                 }
             }
-            val details = runCatching { catalogRepository.getDetails(item) }.getOrElse { CatalogDetails(item) }
+            val details = runCatching { catalogRepository.getDetails(item) }.getOrElse { content()?.details ?: CatalogDetails(item) }
             trace("details_ready")
             kidsAgeBlock(details)?.let { message ->
                 sourcesJob?.cancel()
@@ -335,10 +348,13 @@ class DetailsViewModel @Inject constructor(
             val sourceExclusions = settings.sourceExclusions.first()
             val brokenSources = settings.brokenSourceIds.first()
             val showCast = settings.showCast.first()
-            if (request.playImmediately) {
+            // Se ha pulsado Reproducir sin esperar a que se completara la ficha.
+            val pressedPlay = content()?.let { it.preview && it.pendingPlay } == true
+            if (content() != null) {
                 updateContent {
                     it.copy(
                         details = details,
+                        preview = false,
                         progress = watchProgress.progress.value,
                         inMyList = myList.contains(details.item.type, details.item.id),
                         spanishFirst = spanishFirst,
@@ -378,7 +394,16 @@ class DetailsViewModel @Inject constructor(
                 }
                 return@launch
             }
-            val playImmediately = request.playImmediately
+            val playImmediately = request.playImmediately || pressedPlay
+            if (nextAsked) {
+                val next = pendingNext
+                if (next != null && content()?.selectedSeason != next.season) {
+                    selectSeason(next.season, preferredEpisode = next.episode)
+                } else {
+                    tryStartPendingPlayback()
+                }
+                return@launch
+            }
             if (details.item.type == MediaType.TV) {
                 val requested = request.target?.let { it.season to it.number }
                 val (season, episode) = requested
@@ -394,10 +419,21 @@ class DetailsViewModel @Inject constructor(
                     }
                 }
             } else {
-                if (playImmediately) play() else loadSources(episode = null)
+                when {
+                    request.playImmediately -> play()
+                    content()?.sources == SourcesState.Idle -> loadSources(episode = null)
+                    else -> tryStartPendingPlayback()
+                }
             }
         }
     }
+
+    private fun CatalogDetails.with(facts: com.shieldstream.tv.model.TitleFacts) = copy(
+        item = if (item.overview.isBlank()) item.copy(overview = facts.overview.orEmpty()) else item,
+        logoUrl = facts.logoUrl,
+        genres = facts.genres,
+        ageRating = facts.ageRating,
+    )
 
     /** En un perfil infantil, el motivo por el que no puede ver este título (por edad); null si puede. */
     private fun kidsAgeBlock(details: CatalogDetails): String? {
@@ -515,7 +551,11 @@ class DetailsViewModel @Inject constructor(
         val c = content() ?: return
         pendingFromStart = fromStart
         if (c.isSeries) {
-            val ep = c.selectedEpisode ?: return
+            val ep = c.selectedEpisode
+            if (ep == null) {
+                if (c.preview) updateContent { it.copy(pendingPlay = true) }
+                return
+            }
             playEpisode(ep, fromStart)
             return
         }
@@ -625,13 +665,15 @@ class DetailsViewModel @Inject constructor(
             _reopenSources.value = true
         }
         val next = holder.consumeNextRequest() ?: return
+        nextAsked = true
+        pendingNext = next
         val c = content() ?: return
         val loaded = (c.episodes as? EpisodesState.Ready)?.episodes
             ?.firstOrNull { it.season == next.season && it.number == next.episode }
         if (loaded != null) {
+            pendingNext = null
             playEpisode(loaded)
         } else {
-            pendingNext = next
             selectSeason(next.season, preferredEpisode = next.episode)
         }
     }

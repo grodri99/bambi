@@ -61,6 +61,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var remote: com.shieldstream.tv.domain.RemoteBridge
 
+    @Inject
+    lateinit var nearby: com.shieldstream.tv.domain.NearbyTvs
+
     override fun onCreate(savedInstanceState: Bundle?) {
         StartupTrace.mark("Activity.onCreate")
         // Si Android cerró Bambi en segundo plano, lo que estaba abierto (la ficha, el vídeo) ya no está en memoria:
@@ -136,6 +139,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        nearby.setVisible(false)
         stoppedAt = SystemClock.elapsedRealtime()
     }
 
@@ -165,6 +169,7 @@ class MainActivity : ComponentActivity() {
                 resumeIntro.value = ResumeIntro(reload = reload, at = SystemClock.elapsedRealtime())
             }
         }
+        nearby.setVisible(true)
         watchNext.onForeground()
         trakt.syncActive()
         updates.check(manual = false)

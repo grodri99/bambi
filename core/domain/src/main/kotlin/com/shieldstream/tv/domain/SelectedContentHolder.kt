@@ -28,6 +28,8 @@ data class PlaybackRequest(
     val requestedAtNs: Long = System.nanoTime(),
     /** Fuente elegida a mano sin cambio automático: si falla, el reproductor no prueba otra y vuelve a la lista. */
     val manualPick: Boolean = false,
+    /** Viene de otra tele de casa (su nombre): se deja en pausa en ese punto hasta que se pulse OK. */
+    val from: String? = null,
 )
 
 class SelectedContentHolder {
@@ -87,7 +89,8 @@ class SelectedContentHolder {
         next: NextEpisode? = null,
         requestedAtNs: Long = System.nanoTime(),
         manualPick: Boolean = false,
+        from: String? = null,
     ) {
-        _playback.value = PlaybackRequest(sources, label, progressKey, fromStart, media, next, requestedAtNs, manualPick)
+        _playback.value = PlaybackRequest(sources, label, progressKey, fromStart, media, next, requestedAtNs, manualPick, from)
     }
 }

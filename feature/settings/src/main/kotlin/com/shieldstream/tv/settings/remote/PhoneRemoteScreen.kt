@@ -24,13 +24,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.shieldstream.tv.settings.QrCode
+import com.shieldstream.tv.ui.component.QrCode
 import com.shieldstream.tv.settings.SettingsMuted
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
@@ -38,7 +39,6 @@ import com.shieldstream.tv.ui.component.TvButton
 import com.shieldstream.tv.ui.component.onBackKey
 import com.shieldstream.tv.ui.component.requestFocusWithRetry
 import com.shieldstream.tv.ui.theme.AppColors
-import com.shieldstream.tv.ui.theme.DisplayFont
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,7 +73,7 @@ fun PhoneRemoteScreen(onDone: () -> Unit, viewModel: PhoneRemoteViewModel = hilt
             modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 72.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text(localizedStringResource(StringsR.string.settings_remote), fontFamily = DisplayFont, fontSize = 44.sp, color = Color.White)
+                Text(localizedStringResource(StringsR.string.settings_remote), fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Spacer(Modifier.height(14.dp))
                 Text(
                     localizedStringResource(if (failed) StringsR.string.settings_phone_config_no_network else StringsR.string.settings_remote_hint),

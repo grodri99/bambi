@@ -3,6 +3,7 @@ package com.shieldstream.tv.ui.component
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.Composable
@@ -13,7 +14,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -48,8 +51,25 @@ fun ProvidePivotScroll(leading: Dp, content: @Composable () -> Unit) {
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-private class MinimalBringIntoViewSpec(private val marginPx: Float) : BringIntoViewSpec {
+private class LivePivotBringIntoViewSpec(private val leadingPx: () -> Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - leadingPx()
+}
+
+/**
+ * Como [ProvidePivotScroll], pero el sitio se pregunta en cada fotograma: en Inicio la portada, las categorías y las
+ * filas se paran cada una a su altura.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ProvideLivePivotScroll(leadingPx: () -> Float, content: @Composable () -> Unit) {
+    val spec = remember(leadingPx) { LivePivotBringIntoViewSpec(leadingPx) }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private class MinimalBringIntoViewSpec(private val margin: () -> Float) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, rawSize: Float, containerSize: Float): Float {
+        val marginPx = margin()
         val offset = offset - marginPx
         val size = rawSize + 2 * marginPx
         val trailing = offset + size
@@ -66,9 +86,27 @@ private class MinimalBringIntoViewSpec(private val marginPx: Float) : BringIntoV
 @Composable
 fun ProvideMinimalScroll(margin: Dp = 0.dp, content: @Composable () -> Unit) {
     val px = with(LocalDensity.current) { margin.toPx() }
-    val spec = remember(px) { MinimalBringIntoViewSpec(px) }
+    val spec = remember(px) { MinimalBringIntoViewSpec { px } }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
 }
+
+/** Como [ProvideMinimalScroll], con un margen que puede cambiar según dónde esté el foco. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ProvideLiveMinimalScroll(marginPx: () -> Float, content: @Composable () -> Unit) {
+    val spec = remember(marginPx) { MinimalBringIntoViewSpec(marginPx) }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
+}
+
+/**
+ * ◀ ▶ no salen de la fila. Al llegar a la última carátula (o a la primera), la búsqueda de foco seguía en esa dirección
+ * y saltaba a otra fila o a la barra de arriba.
+ */
+fun Modifier.keepHorizontalFocus(): Modifier = focusProperties {
+    onExit = {
+        if (requestedFocusDirection == FocusDirection.Left || requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
+    }
+}.focusGroup()
 
 /** Requests focus after layout and tolerates a target that is still being attached during a view swap. */
 suspend fun FocusRequester.requestFocusWithRetry() {

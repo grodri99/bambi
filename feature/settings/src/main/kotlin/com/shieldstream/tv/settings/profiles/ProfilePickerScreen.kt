@@ -1,5 +1,6 @@
 package com.shieldstream.tv.settings.profiles
 
+import com.shieldstream.tv.ui.component.SmoothImage
 import com.shieldstream.tv.ui.theme.AppColors
 
 import com.shieldstream.tv.strings.R as StringsR
@@ -106,7 +107,7 @@ fun ProfilePickerScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 32.dp),
         ) {
-            Image(painterResource(R.drawable.bambi_logo), contentDescription = "Bambi", modifier = Modifier.size(40.dp))
+            SmoothImage(R.drawable.bambi_logo, contentDescription = "Bambi", size = 40.dp)
             Spacer(Modifier.width(12.dp))
             Image(painterResource(R.drawable.bambi_wordmark), contentDescription = null, modifier = Modifier.height(22.dp))
         }

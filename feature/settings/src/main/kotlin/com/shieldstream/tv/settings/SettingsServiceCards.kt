@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -54,66 +53,52 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shieldstream.tv.domain.ApiService
 import com.shieldstream.tv.domain.DebridService
+import com.shieldstream.tv.ui.component.Choice
 import com.shieldstream.tv.ui.component.TvButton
 import com.shieldstream.tv.ui.component.onBackKey
 import com.shieldstream.tv.ui.theme.DisplayFont
 
-// Ajustes → cuentas y servicios: tarjetas de cada servicio, debrid activo, configuración desde el móvil y editor de claves.
+// Ajustes → Cuentas y claves: cada servicio, debrid activo, configuración desde el móvil y editor de claves.
 
+/** Cuenta o clave de un servicio: a la derecha cómo está; para qué sirve y el detalle, abajo. */
 @Composable
-internal fun ServiceCard(ui: ServiceUi, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    FocusCard(modifier = modifier, onClick = onClick) { focused ->
-        Column(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ServiceLogo(ui.service)
-                Spacer(Modifier.width(20.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            localizedStringResource(ui.service.titleResource),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            when {
-                                ui.service.isDebrid -> localizedStringResource(StringsR.string.settings_in_use)
-                                ui.service.required -> localizedStringResource(StringsR.string.settings_required)
-                                else -> localizedStringResource(StringsR.string.settings_optional)
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = SettingsMuted,
-                        )
-                    }
-                    Text(localizedStringResource(ui.service.usedForResource), style = MaterialTheme.typography.bodyMedium, color = SettingsMuted)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        ui.maskedKey ?: localizedStringResource(StringsR.string.settings_no_key),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 14.sp,
-                        color = Color.White.copy(alpha = 0.45f),
-                    )
-                }
-                Spacer(Modifier.width(16.dp))
-                Text(
-                    if (ui.status == ServiceStatus.Missing) localizedStringResource(StringsR.string.settings_ok_to_add) else localizedStringResource(StringsR.string.settings_ok_to_change),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (focused) Color.White else Color.Transparent,
-                )
-            }
-            // Status messages can be long: give them their own row so they cannot squeeze the provider details.
-            Spacer(Modifier.height(12.dp))
-            StatusPill(ui.status)
-        }
+internal fun ServiceSetting(ui: ServiceUi, onClick: () -> Unit, modifier: Modifier = Modifier, note: String? = null) {
+    val (color, status) = when (val s = ui.status) {
+        ServiceStatus.Missing -> (if (ui.service.required || ui.service.isDebrid) SettingsAmber else null) to
+            localizedStringResource(StringsR.string.settings_not_set_up)
+        ServiceStatus.Checking -> null to localizedStringResource(StringsR.string.settings_checking)
+        is ServiceStatus.Ok -> (if (s.warning) SettingsAmber else SettingsGreen) to
+            localizedStringResource(StringsR.string.settings_connected)
+        is ServiceStatus.Bad -> SettingsRed to s.message
     }
+    OpenSetting(
+        title = localizedStringResource(ui.service.titleResource),
+        help = listOfNotNull(
+            // Un error, la cuenta o hasta cuándo es premium no caben en la fila: enteros, lo primero.
+            when (val s = ui.status) {
+                is ServiceStatus.Bad -> s.message
+                is ServiceStatus.Ok -> s.detail
+                else -> null
+            },
+            localizedStringResource(ui.service.usedForResource).takeIf { note == null || !ui.service.isDebrid },
+            note,
+            ui.maskedKey,
+        ).joinToString("\n"),
+        value = if (ui.status is ServiceStatus.Bad) localizedStringResource(StringsR.string.settings_service_failing) else status,
+        dot = color,
+        onClick = onClick,
+        modifier = modifier,
+        leading = { ServiceLogo(ui.service, size = 30.dp) },
+    )
 }
 
 @Composable
-private fun ServiceLogo(service: ApiService) {
+private fun ServiceLogo(service: ApiService, size: Dp = 52.dp) {
     val (initials, color) = when (service) {
         ApiService.REAL_DEBRID -> "RD" to Color(0xFF6DB33F)
         ApiService.TORBOX -> "TB" to Color(0xFF7C5CFF)
@@ -129,146 +114,42 @@ private fun ServiceLogo(service: ApiService) {
     }
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(52.dp).background(color, CircleShape),
+        modifier = Modifier.size(size).background(color, CircleShape),
     ) {
-        Text(initials, fontFamily = DisplayFont, fontSize = 24.sp, color = Color.White)
+        Text(initials, fontFamily = DisplayFont, fontSize = (size.value * 0.46f).sp, color = Color.White)
     }
 }
 
 @Composable
-private fun StatusPill(status: ServiceStatus) {
-    val (color, text) = when (status) {
-        ServiceStatus.Missing -> SettingsAmber to localizedStringResource(StringsR.string.settings_not_set_up)
-        ServiceStatus.Checking -> SettingsMuted to localizedStringResource(StringsR.string.settings_checking)
-        is ServiceStatus.Ok -> (if (status.warning) SettingsAmber else SettingsGreen) to
-            (status.detail ?: localizedStringResource(StringsR.string.settings_connected))
-        is ServiceStatus.Bad -> SettingsRed to status.message
-    }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .background(color.copy(alpha = 0.14f), RoundedCornerShape(50))
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-    ) {
-        Box(Modifier.size(8.dp).background(color, CircleShape))
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text,
-            style = MaterialTheme.typography.labelLarge,
-            color = color,
-            modifier = Modifier.weight(1f, fill = false).padding(end = 2.dp),
-        )
-    }
-}
+internal fun PhoneConfigSetting(onClick: () -> Unit) = OpenSetting(
+    title = localizedStringResource(StringsR.string.settings_configure_from_phone),
+    help = localizedStringResource(StringsR.string.settings_phone_config_card_body),
+    onClick = onClick,
+)
 
 @Composable
-internal fun PhoneConfigCard(onClick: () -> Unit) {
-    FocusCard(onClick = onClick) { focused ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    localizedStringResource(StringsR.string.settings_configure_from_phone),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
-                )
-                Text(
-                    localizedStringResource(StringsR.string.settings_phone_config_card_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SettingsMuted,
-                )
-            }
-            Text(
-                localizedStringResource(StringsR.string.settings_ok_to_open),
-                style = MaterialTheme.typography.labelLarge,
-                color = if (focused) Color.White else Color.Transparent,
-            )
-        }
-    }
-}
+internal fun SetupGuideSetting(onClick: () -> Unit) = OpenSetting(
+    title = localizedStringResource(StringsR.string.settings_setup_guide),
+    help = localizedStringResource(StringsR.string.settings_repeat_the_first_run_setup_step_by),
+    onClick = onClick,
+)
 
+/** Servicio debrid en uso: Real-Debrid, TorBox, Premiumize, AllDebrid, Debrid-Link u Offcloud. */
 @Composable
-internal fun SetupGuideCard(onClick: () -> Unit) {
-    FocusCard(onClick = onClick) { focused ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    localizedStringResource(StringsR.string.settings_setup_guide),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
-                )
-                Text(
-                    localizedStringResource(StringsR.string.settings_repeat_the_first_run_setup_step_by),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SettingsMuted,
-                )
-            }
-            Text(
-                localizedStringResource(StringsR.string.settings_ok_to_open),
-                style = MaterialTheme.typography.labelLarge,
-                color = if (focused) Color.White else Color.Transparent,
-            )
-        }
-    }
-}
-
-/** Servicio debrid en uso: ◀ ▶ (u OK) recorren Real-Debrid, TorBox, Premiumize, AllDebrid, Debrid-Link y Offcloud. */
-@Composable
-internal fun DebridSelectorCard(active: DebridService, onChange: (DebridService) -> Unit, modifier: Modifier = Modifier) {
+internal fun DebridSetting(active: DebridService, onChange: (DebridService) -> Unit, modifier: Modifier = Modifier) {
     val all = DebridService.entries
-    fun shift(delta: Int) = onChange(all[(all.indexOf(active) + delta + all.size) % all.size])
-    FocusCard(
-        onClick = { shift(1) },
-        modifier = modifier.onPreviewKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            when (event.key) {
-                Key.DirectionLeft -> { shift(-1); true }
-                Key.DirectionRight -> { shift(1); true }
-                else -> false
-            }
+    ChoiceSetting(
+        title = localizedStringResource(StringsR.string.settings_service_in_use),
+        help = if (active.viaTorrentio) {
+            localizedStringResource(StringsR.string.settings_sources_and_links_through_torrentio)
+        } else {
+            localizedStringResource(StringsR.string.settings_direct_connection_to_real_debrid)
         },
-    ) { focused ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    localizedStringResource(StringsR.string.settings_service_in_use),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
-                )
-                Text(
-                    if (active.viaTorrentio) localizedStringResource(StringsR.string.settings_sources_and_links_through_torrentio) else localizedStringResource(StringsR.string.settings_direct_connection_to_real_debrid),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SettingsMuted,
-                )
-            }
-            Spacer(Modifier.width(24.dp))
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Arrow("◀", enabled = focused)
-                    Text(
-                        active.title.uppercase(),
-                        fontFamily = DisplayFont,
-                        fontSize = 30.sp,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 18.dp),
-                    )
-                    Arrow("▶", enabled = focused)
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    all.forEach { service ->
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .background(
-                                    if (service == active) Color.White else Color.White.copy(alpha = 0.25f),
-                                    CircleShape,
-                                ),
-                        )
-                    }
-                }
-            }
-        }
-    }
+        choices = all.map { Choice(it.title) },
+        selected = all.indexOf(active),
+        onSelect = { onChange(all[it]) },
+        modifier = modifier,
+    )
 }
 
 @Composable

@@ -24,6 +24,7 @@ import com.shieldstream.tv.domain.TraktPersonalList
 import com.shieldstream.tv.domain.TraktListsRepository
 import com.shieldstream.tv.domain.WatchProgressRepository
 import com.shieldstream.tv.model.WatchProgress
+import com.shieldstream.tv.model.YearPlay
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -207,6 +208,18 @@ class TraktRepositoryImpl @Inject constructor(
         val path = if (rating == null) "/sync/ratings/remove" else "/sync/ratings"
         val response = client.post(path, ratingBody(target, rating), token)
         if (!response.ok) throw TraktHttpException(response.code)
+    }
+
+    override suspend fun history(from: Long, to: Long): List<YearPlay>? {
+        val token = validToken(profiles.active.value.id) ?: return null
+        val range = "start_at=${TraktClient.formatDate(from)}&end_at=${TraktClient.formatDate(to - 1)}&extended=full"
+        return getAllPages("/sync/history", HISTORY_PAGE_LIMIT, token, extraQuery = range).mapNotNull { element ->
+            val item = element as? JsonObject ?: return@mapNotNull null
+            val key = keyOf(item) ?: return@mapNotNull null
+            val at = TraktClient.parseDate(item.string("watched_at")) ?: return@mapNotNull null
+            val minutes = (runtimeMs(item) ?: 0L) / 60_000L
+            YearPlay(key, at, minutes.toInt().takeIf { it > 0 } ?: item.obj("show")?.int("runtime") ?: 0)
+        }
     }
 
     override fun syncActive(force: Boolean) {
@@ -810,6 +823,7 @@ class TraktRepositoryImpl @Inject constructor(
         const val WATCHED_MOVIES_PAGE_LIMIT = 250
         const val WATCHED_SHOWS_PAGE_LIMIT = 100 // extended=progress está limitado a 100
         const val WATCHLIST_PAGE_LIMIT = 250
+        const val HISTORY_PAGE_LIMIT = 250
         const val MAX_PAGES = 400
         const val LIST_ITEMS_PAGE_LIMIT = 250
         const val MAX_PERSONAL_LISTS = 20

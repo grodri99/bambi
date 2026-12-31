@@ -1,5 +1,8 @@
 package com.shieldstream.tv.home
 
+import androidx.compose.runtime.rememberCoroutineScope
+import com.shieldstream.tv.ui.component.GridCard
+import com.shieldstream.tv.ui.component.requestFocusWithRetry
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppShapes
 import android.app.Activity
@@ -81,9 +84,10 @@ import com.shieldstream.tv.ui.component.ActionMenuDialog
 import com.shieldstream.tv.ui.component.ActionMenuItem
 import com.shieldstream.tv.ui.component.AppIcons
 import com.shieldstream.tv.ui.component.LineIcons
-import com.shieldstream.tv.ui.component.PosterCard
+import com.shieldstream.tv.ui.component.LandscapeWidth
 import com.shieldstream.tv.ui.component.tvClickable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val KEYS = "abcdefghijklmnopqrstuvwxyz1234567890"
 private const val KEY_COLUMNS = 6
@@ -106,19 +110,6 @@ fun SearchScreen(
         }
     }
     val recent by viewModel.recentSearches.collectAsStateWithLifecycle()
-    lockedPick?.let { item ->
-        ActionMenuDialog(
-            title = item.title,
-            onDismiss = { lockedPick = null },
-            actions = listOf(
-                ActionMenuItem(localizedStringResource(StringsR.string.home_cancel), LineIcons.Close) { lockedPick = null },
-                ActionMenuItem(localizedStringResource(StringsR.string.home_ask_an_adult_action), AppIcons.Lock) {
-                    viewModel.requestTitle(item)
-                    lockedPick = null
-                },
-            ),
-        )
-    }
     val qwerty by viewModel.qwerty.collectAsStateWithLifecycle()
 
     val firstKey = remember { FocusRequester() }
@@ -126,6 +117,7 @@ fun SearchScreen(
     val micKey = remember { FocusRequester() }
     val cardRequester = remember { FocusRequester() }
     var lastCardKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         withFrameNanos { }
         val backOnCard = lastCardKey != null && run {
@@ -215,7 +207,7 @@ fun SearchScreen(
             Modifier
                 .width(if (qwerty) 452.dp else 330.dp)
                 .fillMaxHeight()
-                .padding(start = 40.dp, top = 40.dp, end = 16.dp),
+                .padding(start = ContentStart, top = 20.dp, end = 16.dp),
         ) {
             Row(
                 Modifier
@@ -289,7 +281,7 @@ fun SearchScreen(
             )
         }
 
-        Column(Modifier.weight(1f).fillMaxHeight().padding(top = 40.dp, end = 24.dp)) {
+        Column(Modifier.weight(1f).fillMaxHeight().padding(top = 20.dp)) {
             val header = when (val s = state) {
                 SearchUiState.Loading -> localizedStringResource(StringsR.string.home_searching)
                 is SearchUiState.Suggestions -> localizedStringResource(StringsR.string.home_most_watched_today)
@@ -339,21 +331,21 @@ fun SearchScreen(
                 )
             }
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(118.dp),
-                contentPadding = PaddingValues(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                columns = GridCells.FixedSize(LandscapeWidth),
+                contentPadding = PaddingValues(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 40.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(items, key = { it.key }) { item ->
-                    PosterCard(
+                    GridCard(
                         item = item,
+                        facts = viewModel.cardFacts,
                         onClick = {
                             viewModel.onResultOpened()
                             onItemClick(item)
                         },
                         onFocused = { lastCardKey = item.key },
-                        width = 118.dp,
                         modifier = if (item.key == lastCardKey) Modifier.focusRequester(cardRequester) else Modifier,
                     )
                 }
@@ -374,11 +366,11 @@ fun SearchScreen(
                     }
                     items(locked, key = { "locked_" + it.key }) { item ->
                         val asked = item.key in pending
-                        PosterCard(
+                        GridCard(
                             item = item,
+                            facts = viewModel.cardFacts,
                             onClick = { if (!asked) lockedPick = item },
                             onFocused = { lastCardKey = "locked_" + item.key },
-                            width = 118.dp,
                             modifier = if ("locked_" + item.key == lastCardKey) Modifier.focusRequester(cardRequester) else Modifier,
                             overlay = { LockedOverlay(asked) },
                         )
@@ -386,6 +378,26 @@ fun SearchScreen(
                 }
             }
         }
+    }
+
+    // Después de la pantalla: antes quedaba dibujada por debajo y no se veía.
+    lockedPick?.let { item ->
+        val close = {
+            lockedPick = null
+            scope.launch { cardRequester.requestFocusWithRetry() }
+            Unit
+        }
+        ActionMenuDialog(
+            title = item.title,
+            onDismiss = close,
+            actions = listOf(
+                ActionMenuItem(localizedStringResource(StringsR.string.home_cancel), LineIcons.Close, close),
+                ActionMenuItem(localizedStringResource(StringsR.string.home_ask_an_adult_action), AppIcons.Lock) {
+                    viewModel.requestTitle(item)
+                    close()
+                },
+            ),
+        )
     }
 }
 
