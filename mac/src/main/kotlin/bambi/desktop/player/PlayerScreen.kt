@@ -55,6 +55,13 @@ private val PauseShade = Brush.horizontalGradient(
     1f to Color.Black.copy(alpha = 0.3f),
 )
 
+/** Con la flecha pulsada se avanza cada vez más deprisa. */
+private fun scrubStepMs(repeats: Int) = when {
+    repeats > 20 -> 60_000L
+    repeats > 5 -> 30_000L
+    else -> 10_000L
+}
+
 private enum class Panel { NONE, TRACKS, PLAYBACK, SUBTITLES }
 
 /**
@@ -84,6 +91,26 @@ fun PlayerScreen(
     val root = remember { FocusRequester() }
     val playing = ui is PlayerUi.Playing && st.ready && !st.paused && !st.buffering
 
+    // Con miniaturas, ◀ ▶ pausan y eligen el punto: OK salta ahí y Esc vuelve. Como en la tele.
+    var scrubMs by remember { mutableStateOf<Long?>(null) }
+    var resumeAfterScrub by remember { mutableStateOf(false) }
+    fun scrub(step: Long) {
+        val from = scrubMs ?: run {
+            resumeAfterScrub = !st.paused
+            session.pause()
+            st.positionMs
+        }
+        val snapped = Math.round((from + step).toDouble() / PREVIEW_SLOT_MS) * PREVIEW_SLOT_MS
+        scrubMs = session.seekTarget(from, snapped - from)
+    }
+    fun jumpTo(ms: Long) { scrubMs = null; session.seekTo(ms); session.play() }
+    fun cancelScrub() {
+        if (scrubMs == null) return
+        scrubMs = null
+        if (resumeAfterScrub) session.play()
+    }
+    fun playOrPause() { scrubMs?.let(::jumpTo) ?: session.togglePause() }
+
     var handoffOpen by remember { mutableStateOf(false) }
     // Esc cierra un diálogo al pulsarla; soltarla llega aquí y no debe sacar del vídeo.
     var escapeDown by remember { mutableStateOf(false) }
@@ -97,10 +124,10 @@ fun PlayerScreen(
     var played by remember { mutableStateOf(false) }
     if (playing && !played) played = true
     val arrivedFrom = pause?.from.takeIf { !played }
-    val shownPauseInfo = pauseInfo.takeIf { paused && pausedLong && pauseInfoEnabled && panel == Panel.NONE }
-    LaunchedEffect(paused) {
+    val shownPauseInfo = pauseInfo.takeIf { paused && pausedLong && pauseInfoEnabled && panel == Panel.NONE && scrubMs == null }
+    LaunchedEffect(paused, scrubMs != null) {
         pausedLong = false
-        if (!paused) return@LaunchedEffect
+        if (!paused || scrubMs != null) return@LaunchedEffect
         pause?.load()
         delay(PAUSE_INFO_DELAY_MS)
         pausedLong = true
@@ -129,7 +156,9 @@ fun PlayerScreen(
     LaunchedEffect(playing) { KeepAwake.shared.set(playing) }
     DisposableEffect(Unit) { onDispose { KeepAwake.shared.stop() } }
     LaunchedEffect(activity) { shown = true; delay(3_000); shown = false }
-    LaunchedEffect(panel) { if (panel == Panel.NONE) runCatching { root.requestFocus() } }
+    LaunchedEffect(panel) { if (panel == Panel.NONE) runCatching { root.requestFocus() } else cancelScrub() }
+    // Otra fuente u otro capítulo: el punto elegido ya no vale.
+    LaunchedEffect(ui) { if (ui !is PlayerUi.Playing) scrubMs = null }
     LaunchedEffect(notice) { if (notice != null) { delay(4_000); session.clearNotice() } }
     LaunchedEffect(Unit) { session.sleepTimerFinished.collect { onBack() } }
     LaunchedEffect(Unit) { session.goNext.collect { onBack() } }
@@ -149,6 +178,7 @@ fun PlayerScreen(
                     if (!up) escapeDown = true
                     else if (escapeDown) when {
                         panel != Panel.NONE -> panel = Panel.NONE
+                        scrubMs != null -> cancelScrub()
                         fullscreen -> onExitFullscreen()
                         else -> onBack()
                     }
@@ -158,11 +188,16 @@ fun PlayerScreen(
                 if (panel != Panel.NONE || ui !is PlayerUi.Playing || e.isMetaPressed || e.isCtrlPressed || e.isAltPressed) return@onPreviewKeyEvent false
                 val down = e.type == KeyEventType.KeyDown
                 when (e.key) {
-                    Key.Spacebar -> { if (down) session.togglePause(); true }
+                    Key.Spacebar -> { if (down) playOrPause(); true }
                     // OK del móvil cuando hace de mando.
-                    Key.Enter, Key.NumPadEnter -> { if (down && bambi.desktop.input.KeyRepeat.repeatCountOf(e.nativeKeyEvent) == 0) session.togglePause(); true }
-                    Key.DirectionRight -> { if (down) session.seekBy(10_000); true }
-                    Key.DirectionLeft -> { if (down) session.seekBy(-10_000); true }
+                    Key.Enter, Key.NumPadEnter -> { if (down && bambi.desktop.input.KeyRepeat.repeatCountOf(e.nativeKeyEvent) == 0) playOrPause(); true }
+                    Key.DirectionRight, Key.DirectionLeft -> {
+                        val forward = e.key == Key.DirectionRight
+                        if (down && session.seekThumbnails && st.durationMs > 0) {
+                            scrub(scrubStepMs(bambi.desktop.input.KeyRepeat.repeatCountOf(e.nativeKeyEvent)) * if (forward) 1 else -1)
+                        } else if (down) session.seekBy(if (forward) 10_000 else -10_000)
+                        true
+                    }
                     Key.DirectionUp -> { if (down) session.setVolume(session.volume.value + 5); true }
                     Key.DirectionDown -> { if (down) session.setVolume(session.volume.value - 5); true }
                     Key.F -> { if (down) onToggleFullscreen(); true }
@@ -177,7 +212,7 @@ fun PlayerScreen(
         VideoSurface(session.engine, fit, Modifier.fillMaxSize())
         Box(
             Modifier.fillMaxSize().pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = { onToggleFullscreen() }, onTap = { activity++; if (panel != Panel.NONE) panel = Panel.NONE else session.togglePause() })
+                detectTapGestures(onDoubleTap = { onToggleFullscreen() }, onTap = { activity++; if (panel != Panel.NONE) panel = Panel.NONE else playOrPause() })
             },
         )
         when (val u = ui) {
@@ -202,14 +237,15 @@ fun PlayerScreen(
         if (controlsVisible) PlayerControls(
             session, fullscreen, onToggleFullscreen, onBack, { panel = if (panel == it) Panel.NONE else it },
             Modifier.align(Alignment.BottomCenter).fillMaxSize(), hasNext = nextUp !is NextUpUi.Hidden || session.hasNext,
+            scrubMs = scrubMs, onPlayPause = ::playOrPause, onJump = ::jumpTo, onSeekDirectly = { cancelScrub(); it() },
             pauseInfo = shownPauseInfo?.let { info -> { PauseInfo(pause?.title.orEmpty(), pause?.chapter, info, arrivedFrom) } },
         )
         CreditSceneCard(
             scene = creditScene,
-            visible = creditSceneVisible && shownPauseInfo == null && panel == Panel.NONE,
+            visible = creditSceneVisible && shownPauseInfo == null && scrubMs == null && panel == Panel.NONE,
             modifier = Modifier.align(Alignment.BottomStart).padding(start = 28.dp, bottom = if (controlsVisible) 130.dp else 40.dp),
         )
-        if (arrivedFrom != null && paused && shownPauseInfo == null && panel == Panel.NONE) {
+        if (arrivedFrom != null && paused && shownPauseInfo == null && scrubMs == null && panel == Panel.NONE) {
             Text(
                 localizedStringResource(StringsR.string.handoff_arrived, arrivedFrom),
                 color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
@@ -217,10 +253,10 @@ fun PlayerScreen(
                     .padding(horizontal = 24.dp, vertical = 12.dp).testTag("arrived_from"),
             )
         }
-        (skip as? SkipPromptUi.Showing)?.let {
+        (skip as? SkipPromptUi.Showing)?.takeIf { scrubMs == null }?.let {
             CtrlButton(it.label, session::skipSegment, Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = if (controlsVisible) 130.dp else 40.dp), tag = "skip_prompt")
         }
-        (nextUp as? NextUpUi.Showing)?.let { n ->
+        (nextUp as? NextUpUi.Showing)?.takeIf { scrubMs == null }?.let { n ->
             Column(
                 Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = if (controlsVisible) 130.dp else 40.dp).testTag("next_up")
                     .clip(RoundedCornerShape(12.dp)).background(AppColors.Surface.copy(alpha = 0.95f)).padding(16.dp).widthIn(min = 260.dp),
@@ -266,6 +302,10 @@ fun PlayerScreen(
 private fun PlayerControls(
     session: PlayerSession, fullscreen: Boolean, onToggleFullscreen: () -> Unit, onBack: () -> Unit,
     togglePanel: (Panel) -> Unit, modifier: Modifier, hasNext: Boolean,
+    /** El punto que se está eligiendo con ◀ ▶. */
+    scrubMs: Long?, onPlayPause: () -> Unit, onJump: (Long) -> Unit,
+    /** Un salto con el ratón deja de elegir punto y salta desde donde va el vídeo. */
+    onSeekDirectly: (() -> Unit) -> Unit,
     /** En pausa: qué se está viendo, encima de la barra y en lugar del título de arriba. */
     pauseInfo: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -273,6 +313,8 @@ private fun PlayerControls(
     val volume by session.volume.collectAsState()
     val muted by session.muted.collectAsState()
     val speed by session.speed.collectAsState()
+    val previews by session.previews.collectAsState()
+    var hover by remember { mutableStateOf<Float?>(null) }
     // Lo último se queda mientras se apaga: si no, los datos desaparecían de golpe.
     var lastPauseInfo by remember { mutableStateOf(pauseInfo) }
     if (pauseInfo != null) lastPauseInfo = pauseInfo
@@ -287,9 +329,23 @@ private fun PlayerControls(
         Spacer(Modifier.weight(1f))
         Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))).padding(horizontal = 28.dp, vertical = 16.dp)) {
             if (pauseAlpha > 0f) Column(Modifier.graphicsLayer { alpha = pauseAlpha }.testTag("pause_info")) { lastPauseInfo?.invoke(this) }
+            if (scrubMs != null) {
+                SeekStrip(previews, scrubMs, st.durationMs, onJump)
+                Text(
+                    localizedStringResource(StringsR.string.desktop_player_scrub_hint), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 6.dp),
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(formatClock(st.positionMs), color = Color.White, fontSize = 13.sp, modifier = Modifier.width(60.dp))
-                BarSlider(if (st.durationMs > 0) st.positionMs.toFloat() / st.durationMs else 0f, { session.seekTo((it * st.durationMs).toLong()) }, Modifier.weight(1f).testTag("seekbar"))
+                Text(formatClock(scrubMs ?: st.positionMs), color = Color.White, fontSize = 13.sp, modifier = Modifier.width(60.dp))
+                Box(Modifier.weight(1f)) {
+                    BarSlider(
+                        if (st.durationMs > 0) (scrubMs ?: st.positionMs).toFloat() / st.durationMs else 0f,
+                        { f -> onSeekDirectly { session.seekTo((f * st.durationMs).toLong()) } },
+                        Modifier.fillMaxWidth().testTag("seekbar"), onHover = { hover = it },
+                    )
+                    hover?.takeIf { session.seekThumbnails && scrubMs == null && st.durationMs > 0 }?.let { SeekHoverPreview(previews, (it * st.durationMs).toLong(), it) }
+                }
                 Text(formatClock(st.durationMs), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, modifier = Modifier.width(60.dp).padding(start = 8.dp))
             }
             val chapter = chapterLabel(st.chapters, Chapters.indexAt(st.chapters, st.positionMs))
@@ -300,9 +356,9 @@ private fun PlayerControls(
             }
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CtrlButton(localizedStringResource(if (st.paused) StringsR.string.player_play else StringsR.string.player_pause), session::togglePause, tag = "play_pause", icon = if (st.paused) { { playIcon() } } else { { pauseIcon() } })
-                CtrlButton("−10 s", { session.seekBy(-10_000) })
-                CtrlButton("+10 s", { session.seekBy(10_000) })
+                CtrlButton(localizedStringResource(if (st.paused) StringsR.string.player_play else StringsR.string.player_pause), onPlayPause, tag = "play_pause", icon = if (st.paused) { { playIcon() } } else { { pauseIcon() } })
+                CtrlButton("−10 s", { onSeekDirectly { session.seekBy(-10_000) } })
+                CtrlButton("+10 s", { onSeekDirectly { session.seekBy(10_000) } })
                 CtrlButton(localizedStringResource(if (muted) StringsR.string.desktop_player_unmute else StringsR.string.desktop_player_mute), session::toggleMute, icon = { speakerIcon(muted) })
                 BarSlider(if (muted) 0f else volume / 100f, { session.setVolume((it * 100).toInt()) }, Modifier.width(90.dp).testTag("volume"), live = true)
                 Spacer(Modifier.weight(1f))

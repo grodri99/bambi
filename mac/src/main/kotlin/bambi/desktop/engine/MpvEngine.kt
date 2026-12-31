@@ -7,11 +7,7 @@ import com.shieldstream.tv.model.SubtitleColor
 import com.shieldstream.tv.model.SubtitleEdge
 import com.shieldstream.tv.model.SubtitleFont
 import com.shieldstream.tv.model.VideoFit
-import com.sun.jna.Memory
 import com.sun.jna.Pointer
-import com.sun.jna.Structure
-import com.sun.jna.ptr.IntByReference
-import com.sun.jna.ptr.PointerByReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,7 +17,6 @@ import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 import java.io.File
-import java.lang.ref.Reference
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
@@ -71,10 +66,6 @@ class MpvEngine(
     private var fileLoaded = false
     private var lastPoll = 0L
     private var lastTracks = 0L
-    private val getProc = object : GetProc {
-        override fun invoke(ctx: Pointer?, name: String): Pointer? =
-            try { Cgl.lib.getFunction(name) as Pointer } catch (_: Throwable) { null }
-    }
 
     private val thread = Thread(::run, "mpv-render").apply { isDaemon = true }
     private val ready = CompletableFuture<Unit>()
@@ -194,16 +185,7 @@ class MpvEngine(
         LibC.instance.setlocale(LibC.LC_NUMERIC, "C")
         mpv = Mpv.load()
 
-        val c = Cgl.instance
-        val attrs = intArrayOf(99, 0x3200, 73, 8, 24, 0) // perfil 3.2 core, acelerado, 24 bits
-        val pix = PointerByReference()
-        val n = IntByReference()
-        check(c.CGLChoosePixelFormat(attrs, pix, n) == 0 && pix.value != null) { "CGL: sin formato de píxel" }
-        val ctx = PointerByReference()
-        check(c.CGLCreateContext(pix.value, null, ctx) == 0) { "CGL: no se pudo crear el contexto" }
-        c.CGLDestroyPixelFormat(pix.value)
-        cgl = ctx.value
-        c.CGLSetCurrentContext(cgl)
+        cgl = MpvRender.createGlContext()
 
         val h = mpv.mpv_create() ?: error("mpv_create falló")
         handle = h
@@ -214,13 +196,7 @@ class MpvEngine(
         ).forEach { (k, v) -> mpv.mpv_set_option_string(h, k, v) }
         check(mpv.mpv_initialize(h) >= 0) { "mpv_initialize falló" }
 
-        val api = Memory(7).also { it.setString(0, "opengl") }
-        val init = OpenGLInitParams().also { it.getProcAddress = getProc; it.write() }
-        val params = params(PARAM_ENTRY(Mpv.PARAM_API_TYPE, api), PARAM_ENTRY(Mpv.PARAM_OPENGL_INIT, init.pointer))
-        val rc = PointerByReference()
-        check(mpv.mpv_render_context_create(rc, h, params.first) >= 0) { "mpv_render_context_create falló" }
-        Reference.reachabilityFence(params); Reference.reachabilityFence(api); Reference.reachabilityFence(init)
-        renderCtx = rc.value
+        renderCtx = MpvRender.createRenderContext(mpv, h)
     }
 
     private fun loop() {
@@ -317,11 +293,7 @@ class MpvEngine(
         val h = (height * scale).toInt().coerceAtLeast(2)
         ensureFbo(w, h)
         val gl = Gl.instance
-        val fbo = OpenGLFbo().also { it.fbo = fboId; it.w = w; it.h = h; it.internalFormat = Gl.RGBA8; it.write() }
-        val flip = Memory(4).also { it.setInt(0, 0) } // con 0 la fila 0 del FBO queda arriba (comprobado en captura)
-        val pr = params(PARAM_ENTRY(Mpv.PARAM_OPENGL_FBO, fbo.pointer), PARAM_ENTRY(Mpv.PARAM_FLIP_Y, flip))
-        mpv.mpv_render_context_render(renderCtx!!, pr.first)
-        Reference.reachabilityFence(pr); Reference.reachabilityFence(fbo); Reference.reachabilityFence(flip)
+        MpvRender.render(mpv, renderCtx!!, fboId, w, h)
         // Lectura asíncrona con dos PBO: se lanza la de este fotograma y se publica la anterior
         gl.glBindFramebuffer(Gl.FRAMEBUFFER, fboId)
         gl.glBindBuffer(Gl.PIXEL_PACK_BUFFER, pbo[cur])
@@ -364,12 +336,7 @@ class MpvEngine(
             gl.glDeleteFramebuffers(1, intArrayOf(fboId)); gl.glDeleteTextures(1, intArrayOf(texId))
             gl.glDeleteBuffers(2, pbo)
         }
-        val t = IntArray(1); gl.glGenTextures(1, t); texId = t[0]
-        gl.glBindTexture(Gl.TEXTURE_2D, texId)
-        gl.glTexImage2D(Gl.TEXTURE_2D, 0, Gl.RGBA8, w, h, 0, Gl.RGBA, Gl.UNSIGNED_BYTE, null)
-        val f = IntArray(1); gl.glGenFramebuffers(1, f); fboId = f[0]
-        gl.glBindFramebuffer(Gl.FRAMEBUFFER, fboId)
-        gl.glFramebufferTexture2D(Gl.FRAMEBUFFER, Gl.COLOR_ATTACHMENT0, Gl.TEXTURE_2D, texId, 0)
+        MpvRender.createFbo(w, h).let { (fbo, tex) -> fboId = fbo; texId = tex }
         fboW = w; fboH = h
         gl.glGenBuffers(2, pbo)
         for (b in pbo) {
@@ -395,17 +362,6 @@ class MpvEngine(
     }
 
     // --- Utilidades mpv ---
-
-    private class PARAM_ENTRY(val type: Int, val data: Pointer)
-
-    /** Array contiguo de `mpv_render_param` terminado en tipo 0. Devuelve también el array para mantenerlo vivo. */
-    private fun params(vararg entries: PARAM_ENTRY): Pair<Pointer, Array<Structure>> {
-        val arr = RenderParam().toArray(entries.size + 1)
-        entries.forEachIndexed { i, e -> (arr[i] as RenderParam).also { it.type = e.type; it.data = e.data } }
-        (arr[entries.size] as RenderParam).also { it.type = 0; it.data = null }
-        arr.forEach { it.write() }
-        return arr[0].pointer to arr
-    }
 
     private fun prop(name: String): String? {
         val p = mpv.mpv_get_property_string(handle!!, name) ?: return null

@@ -62,6 +62,17 @@ class PlayerE2ETest {
             until("reproduciendo ep1") { ActivePlayer.session?.engine?.state?.value?.let { it.ready && it.positionMs > 1500 } == true }
             onRoot().performMouseInput { moveTo(Offset(300f, 300f)) }
             snap("p1-controles")
+            // Miniaturas: con el ratón en la barra el vídeo sigue; con las flechas se elige el punto e Intro salta.
+            onNodeWithTag("seekbar").performMouseInput { moveTo(Offset(width * 0.6f, height / 2f)) }
+            until("miniatura del ratón") { onAllNodesWithTag("seek_image").fetchSemanticsNodes().isNotEmpty() }
+            snap("p10-raton-en-la-barra")
+            check(!session().engine.state.value.paused)
+            onRoot().performMouseInput { moveTo(Offset(300f, 300f)) }
+            onNodeWithTag("player_root").performKeyInput { repeat(6) { pressKey(Key.DirectionRight) } }
+            until("tira de miniaturas") { onAllNodesWithTag("seek_image").fetchSemanticsNodes().size == 5 }
+            snap("p11-flechas")
+            onNodeWithTag("player_root").performKeyInput { pressKey(Key.Enter) }
+            until("salta a donde se eligió") { session().engine.state.value.let { !it.paused && it.positionMs in 60_000..80_000 } }
             onNodeWithTag("open_tracks").performClick()
             snap("p2-pistas")
             // Subtítulos externos: buscar, descargar el primero y ver la pista nueva en el motor.

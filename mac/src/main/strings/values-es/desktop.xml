@@ -10,6 +10,7 @@
     <string name="desktop_player_volume">Volumen</string>
     <string name="desktop_player_mute">Silenciar</string>
     <string name="desktop_player_unmute">Activar sonido</string>
+    <string name="desktop_player_scrub_hint">Intro: ir aquí  ·  Esc: volver</string>
     <string name="desktop_player_tracks">Audio y subtítulos</string>
     <string name="desktop_player_audio">Audio</string>
     <string name="desktop_player_close">Cerrar</string>

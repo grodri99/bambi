@@ -32,6 +32,8 @@ interface Mpv : Library {
         const val EVENT_SHUTDOWN = 1
         const val EVENT_END_FILE = 7
         const val EVENT_FILE_LOADED = 8
+        const val EVENT_SEEK = 20
+        const val EVENT_PLAYBACK_RESTART = 21
         const val END_EOF = 0
         const val END_ERROR = 4
         const val PARAM_API_TYPE = 1

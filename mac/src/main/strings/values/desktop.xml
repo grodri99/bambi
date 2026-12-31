@@ -10,6 +10,7 @@
     <string name="desktop_player_volume">Volume</string>
     <string name="desktop_player_mute">Mute</string>
     <string name="desktop_player_unmute">Unmute</string>
+    <string name="desktop_player_scrub_hint">Return: jump here  ·  Esc: go back</string>
     <string name="desktop_player_tracks">Audio and subtitles</string>
     <string name="desktop_player_audio">Audio</string>
     <string name="desktop_player_close">Close</string>

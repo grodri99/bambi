@@ -19,12 +19,12 @@ import kotlin.test.*
 class PlayerScreenTest {
     private val min = 60_000L
 
-    private class Rig(val sources: List<StreamSource> = listOf(source("a")), key: String = "k", results: Map<String, ResolveState> = emptyMap()) {
+    private class Rig(val sources: List<StreamSource> = listOf(source("a")), key: String = "k", results: Map<String, ResolveState> = emptyMap(), thumbnails: Boolean = false) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val engine = FakeEngine()
         val holder = SelectedContentHolder().also { it.playQueue(sources, "Serie 1x01", key, media = PlaybackMedia(MediaType.TV, "tt1", "Serie", null, 2020, 1, 1)) }
         val session = PlayerSession({ engine }, { s -> flowOf(results[s.id] ?: ResolveState.Ready("u")) }, holder, FakeProgress(), FakeTrakt(),
-            FakeSegments(), FakeMemory(), DesktopTexts(), PlayerOptions(), scope)
+            FakeSegments(), FakeMemory(), DesktopTexts(), PlayerOptions(thumbnailer = if (thumbnails) { url -> FakeThumbnailer(url) } else null), scope)
         var back = 0; var toggles = 0; var exits = 0
         var fullscreen by androidx.compose.runtime.mutableStateOf(false)
         fun playing(pos: Long = 100_000, dur: Long = 100 * 60_000L) = engine.playing(pos, dur)
@@ -51,6 +51,63 @@ class PlayerScreenTest {
         onNodeWithTag("player_root").performKeyInput { pressKey(Key.DirectionRight) }
         onNodeWithTag("player_root").performKeyInput { pressKey(Key.DirectionLeft) }
         assertEquals(listOf(110_000L, 100_000L), r.engine.seeks)
+    }
+
+    @Test fun with_thumbnails_arrows_choose_and_enter_jumps() = runDesktopComposeUiTest(1280, 720) {
+        val r = Rig(thumbnails = true); show(r)
+        val root = onNodeWithTag("player_root")
+        root.performKeyInput { pressKey(Key.DirectionRight); pressKey(Key.DirectionRight) }
+        waitForIdle()
+        assertTrue(r.engine.state.value.paused); assertTrue(r.engine.seeks.isEmpty())
+        onNodeWithTag("seek_strip").assertExists()
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("seek_image").fetchSemanticsNodes().size == 5 }
+        root.performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        assertEquals(listOf(120_000L), r.engine.seeks); assertFalse(r.engine.state.value.paused)
+        onAllNodesWithTag("seek_strip").assertCountEquals(0)
+    }
+
+    @Test fun escape_while_choosing_goes_back_to_where_it_was() = runDesktopComposeUiTest(1280, 720) {
+        val r = Rig(thumbnails = true); show(r)
+        val root = onNodeWithTag("player_root")
+        root.performKeyInput { pressKey(Key.DirectionLeft); pressKey(Key.Escape) }
+        waitForIdle()
+        assertTrue(r.engine.seeks.isEmpty()); assertFalse(r.engine.state.value.paused); assertEquals(0, r.back)
+        // Si ya estaba en pausa, en pausa se queda.
+        r.engine.setPaused(true); waitForIdle()
+        root.performKeyInput { pressKey(Key.DirectionLeft); pressKey(Key.Escape) }
+        waitForIdle()
+        assertTrue(r.engine.state.value.paused); assertEquals(0, r.back)
+        root.performKeyInput { pressKey(Key.Escape) }
+        assertEquals(1, r.back)
+    }
+
+    @Test fun a_click_on_a_thumbnail_jumps_there() = runDesktopComposeUiTest(1280, 720) {
+        val r = Rig(thumbnails = true); show(r)
+        onNodeWithTag("player_root").performKeyInput { pressKey(Key.DirectionRight) }
+        waitForIdle()
+        onNodeWithTag("seek_card_1").performClick(); waitForIdle()
+        assertEquals(listOf(120_000L), r.engine.seeks); assertFalse(r.engine.state.value.paused)
+    }
+
+    @Test fun mouse_over_the_bar_shows_that_moment_without_touching_the_video() = runDesktopComposeUiTest(1280, 720) {
+        val r = Rig(thumbnails = true); show(r)
+        val bar = onNodeWithTag("seekbar")
+        bar.performMouseInput { moveTo(Offset(width / 2f, height / 2f)) }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("seek_image").fetchSemanticsNodes().size == 1 }
+        onNodeWithTag("seek_time").assertTextEquals("50:00")
+        assertTrue(r.engine.seeks.isEmpty()); assertTrue(r.engine.pauses.isEmpty())
+        // En los extremos no se sale de la pantalla.
+        bar.performMouseInput { moveTo(Offset(1f, height / 2f)) }; waitForIdle()
+        assertTrue(onNodeWithTag("seek_hover").getBoundsInRoot().left >= onNodeWithTag("seekbar").getBoundsInRoot().left)
+        onRoot().performMouseInput { moveTo(Offset(600f, 200f)) }; waitForIdle()
+        onAllNodesWithTag("seek_hover").assertCountEquals(0)
+    }
+
+    @Test fun without_thumbnails_the_mouse_shows_nothing() = runDesktopComposeUiTest(1280, 720) {
+        val r = Rig(); show(r)
+        onNodeWithTag("seekbar").performMouseInput { moveTo(Offset(width / 2f, height / 2f)) }; waitForIdle()
+        onAllNodesWithTag("seek_hover").assertCountEquals(0)
     }
 
     @Test fun click_on_bar_seeks() = runDesktopComposeUiTest {

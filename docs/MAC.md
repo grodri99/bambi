@@ -100,7 +100,17 @@ notarizar, y entonces sí cabría instalar las actualizaciones solas.
 ## Atajos
 
 Esc o ⌘[ vuelven atrás, ⌘F busca, ⌘, abre ajustes, ⌃⌘F pantalla completa, ⌘Q sale (guarda el minuto y avisa a Trakt).
-En el reproductor: espacio pausa, ←/→ ±10 s, ↑/↓ volumen, F pantalla completa, M silencio, doble clic pantalla completa.
+En el reproductor: espacio pausa, ←/→ eligen el punto (abajo), ↑/↓ volumen, F pantalla completa, M silencio, doble clic
+pantalla completa.
+
+## Miniaturas al avanzar
+
+Con Ajustes → Búsqueda en el reproductor → Miniaturas (lo normal), ←/→ pausan y enseñan las del punto elegido: Intro o
+espacio van ahí, Esc vuelve, y un clic en una miniatura va a ella. Con el ratón encima de la barra sale la de ese momento
+sin parar el vídeo. Con «Saltos de 10 s», ←/→ saltan ±10 s al momento y no hay miniaturas.
+
+Las saca un segundo mpv sin sonido (`MpvThumbnailer`), que abre su propia conexión a la fuente solo mientras se piden y la
+cierra a los 20 s. No se guardan en disco. Si el vídeo se queda sin reserva, espera.
 
 ## Pasar lo que ves entre la tele y el Mac
 
@@ -113,7 +123,7 @@ Sistema → Privacidad y seguridad → Red local.
 
 - El HDR se ve como SDR (mpv hace tone-mapping de PQ a SDR); no hay HDR real en pantalla.
 - Las descargas no están disponibles.
-- Tampoco la búsqueda por voz, las miniaturas al avanzar ni el brillo de los subtítulos en HDR.
+- Tampoco la búsqueda por voz ni el brillo de los subtítulos en HDR.
 - Vídeo 4K 60 fps: se renderiza a 1920 px de ancho, con alrededor de un 3,7 % de fotogramas perdidos en la prueba.
 - Sin firma ni notarización: macOS pide «Abrir igualmente» la primera vez y con cada versión descargada.
 - Solo Apple Silicon; mpv se instala aparte con Homebrew.

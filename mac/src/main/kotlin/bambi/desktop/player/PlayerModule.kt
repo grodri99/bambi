@@ -2,8 +2,11 @@ package bambi.desktop.player
 
 import androidx.lifecycle.ViewModel
 import bambi.desktop.engine.MpvEngine
+import bambi.desktop.engine.MpvThumbnailer
+import bambi.desktop.engine.Thumbnailer
 import bambi.desktop.engine.VideoEngine
 import com.shieldstream.tv.domain.*
+import com.shieldstream.tv.media.PlaybackPolicyProvider
 import com.shieldstream.tv.strings.Texts
 import dagger.Module
 import dagger.Provides
@@ -27,8 +30,10 @@ class PlayerSessionFactory @Inject constructor(
     private val settings: SettingsRepository,
     private val profiles: ProfileRepository,
     private val subtitles: SubtitleRepository,
+    private val policies: PlaybackPolicyProvider,
 ) {
     var engineFactory = EngineFactory { MpvEngine() }
+    var thumbnailer: (String) -> Thumbnailer = ::MpvThumbnailer
 
     fun create(): PlayerSession {
         val profile = profiles.active.value
@@ -45,6 +50,9 @@ class PlayerSessionFactory @Inject constructor(
                 resumeRewindMs = settings.currentExtras.resumeRewindSeconds * 1_000L,
                 audioDelayMs = settings.currentExtras.audioDelayMs,
                 saveAudioDelay = { ms -> io.launch { settings.updateExtras { it.copy(audioDelayMs = ms) } } },
+                thumbnailer = thumbnailer.takeIf {
+                    policies.resolve(settings.deviceOptimization.first(), settings.maxBufferSeconds.first(), settings.seekThumbnails.first()).seekThumbnails
+                },
                 videoFit = settings.videoFit.first(),
                 subtitleAppearance = profile.subtitleAppearance,
                 saveVideoFit = { fit -> io.launch { settings.setVideoFit(fit) } },

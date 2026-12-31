@@ -3,6 +3,7 @@ package bambi.desktop.player
 import androidx.lifecycle.ViewModel
 import bambi.desktop.engine.EngineState
 import bambi.desktop.engine.MediaTrack
+import bambi.desktop.engine.Thumbnailer
 import bambi.desktop.engine.TrackKind
 import bambi.desktop.engine.NoEngine
 import bambi.desktop.engine.VideoEngine
@@ -54,6 +55,8 @@ data class PlayerOptions(
     val resumeRewindMs: Long = 0,
     val audioDelayMs: Int = 0,
     val saveAudioDelay: (Int) -> Unit = {},
+    /** De dónde salen las miniaturas al avanzar; null si en Ajustes están los saltos de 10 s. */
+    val thumbnailer: ((String) -> Thumbnailer)? = null,
     val equalizer: com.shieldstream.tv.model.EqualizerPreset = com.shieldstream.tv.model.EqualizerPreset.OFF,
 )
 
@@ -119,6 +122,12 @@ class PlayerSession(
     val videoFit: StateFlow<VideoFit> = _fit.asStateFlow()
     private val _audioDelay = MutableStateFlow(options.audioDelayMs)
     val audioDelayMs: StateFlow<Int> = _audioDelay.asStateFlow()
+
+    /** Con miniaturas, ◀ ▶ eligen el punto en vez de saltar (el ajuste «Búsqueda en el reproductor»). */
+    val seekThumbnails: Boolean = options.thumbnailer != null
+    private val _previews = MutableStateFlow<SeekPreviews?>(null)
+    val previews: StateFlow<SeekPreviews?> = _previews.asStateFlow()
+    private var previewsSourceId: String? = null
 
     private val _goNext = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val goNext: SharedFlow<Unit> = _goNext.asSharedFlow()
@@ -237,6 +246,7 @@ class PlayerSession(
         resolvedUrl = event.url
         errorSlate = false
         currentSourceId = event.source.id
+        openPreviews(event)
         playingFileName = event.source.fileName ?: event.source.title
         subtitles.onNewSource()
         val renewedAt = renewedLinkPositionMs
@@ -253,6 +263,15 @@ class PlayerSession(
         if (event.index > 0 && renewedAt == null) _notice.value = texts.get(StringsR.string.player_switched_source, describe(event.source))
         _ui.value = PlayerUi.Playing
         startSaver()
+    }
+
+    private fun openPreviews(event: QueueEvent.Ready) {
+        val thumbnailer = options.thumbnailer ?: return
+        val current = _previews.value
+        if (current != null && previewsSourceId == event.source.id) { current.renew(event.url); return }
+        current?.close()
+        previewsSourceId = event.source.id
+        _previews.value = SeekPreviews(event.url, open = thumbnailer)
     }
 
     private fun describe(s: StreamSource) = listOfNotNull(
@@ -287,6 +306,7 @@ class PlayerSession(
     private fun onEngineState(s: EngineState) {
         if (closed || errorSlate || s.loadId != loadsIssued) return // estado de una carga anterior
         if (s.positionMs > 0) lastPositionMs = s.positionMs
+        _previews.value?.hold(s.buffering && !s.paused)
         if (s.ready && s.chapters != chaptersSeen) { chaptersSeen = s.chapters; updateSegments() }
         if (s.error != null) { onError(s); return }
         // Antes que nada: el clip de error de un addon no cuenta como empezado.
@@ -462,12 +482,15 @@ class PlayerSession(
     // --- Órdenes del usuario ----------------------------------------------------------------------------
 
     fun pause() = engine.setPaused(true)
+    fun play() = engine.setPaused(false)
     fun togglePause() = engine.setPaused(!engine.state.value.paused)
     /** Hacia delante se queda unos segundos antes del final: llegar justo al final lo daba por visto sin querer. */
-    fun seekBy(ms: Long) {
-        val from = engine.state.value.positionMs
+    fun seekBy(ms: Long) = seekTo(seekTarget(engine.state.value.positionMs, ms))
+
+    /** A dónde lleva mover [from] en [ms], sin salirse del vídeo. */
+    fun seekTarget(from: Long, ms: Long): Long {
         val d = engine.state.value.durationMs
-        seekTo(if (d > 0 && ms > 0) minOf(from + ms, maxOf(from, d - SEEK_END_MARGIN_MS)) else from + ms)
+        return (if (d > 0 && ms > 0) minOf(from + ms, maxOf(from, d - SEEK_END_MARGIN_MS)) else from + ms).coerceAtLeast(0)
     }
     fun seekTo(ms: Long) {
         val d = engine.state.value.durationMs
@@ -609,6 +632,7 @@ class PlayerSession(
         closed = true
         sleep.cancel()
         saverJob?.cancel()
+        _previews.value?.close()
         engine.close()
     }
 
@@ -618,6 +642,7 @@ class PlayerSession(
             saveProgress()
             if (!wentNext) scrobble(ScrobbleAction.STOP, engine.state.value)
             closed = true
+            _previews.value?.close()
             engine.close()
         }
         super.onCleared()
