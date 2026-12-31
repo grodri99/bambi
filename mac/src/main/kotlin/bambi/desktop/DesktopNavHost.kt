@@ -1,5 +1,8 @@
 package bambi.desktop
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,7 +39,10 @@ import com.shieldstream.tv.details.PersonScreen
 import com.shieldstream.tv.domain.EpisodeTarget
 import com.shieldstream.tv.home.DownloadsRoute
 import com.shieldstream.tv.home.MainScreen
+import com.shieldstream.tv.home.WhatToWatchScreen
+import com.shieldstream.tv.home.YearReviewScreen
 import com.shieldstream.tv.model.Lang
+import com.shieldstream.tv.nearby.ArrivedFromAnotherTv
 import com.shieldstream.tv.settings.AddonsScreen
 import com.shieldstream.tv.settings.SettingsScreen
 import com.shieldstream.tv.settings.SetupGateViewModel
@@ -74,7 +80,15 @@ fun DesktopNavHost(graph: DesktopGraph, onExit: () -> Unit, navController: NavHo
     val remoteSearch by graph.remoteBridge().search.collectAsState()
     LaunchedEffect(remoteSearch?.id) { if (remoteSearch != null) navController.popBackStack("main", inclusive = false) }
 
-    NavHost(navController = navController, startDestination = start) {
+    // El fundido de serie dura 700 ms y dibuja las dos pantallas a la vez: todo parecía ir con retraso.
+    NavHost(
+        navController = navController,
+        startDestination = start,
+        enterTransition = { fadeIn(tween(SCREEN_FADE_MS)) },
+        exitTransition = { fadeOut(tween(SCREEN_FADE_MS)) },
+        popEnterTransition = { fadeIn(tween(SCREEN_FADE_MS)) },
+        popExitTransition = { fadeOut(tween(SCREEN_FADE_MS)) },
+    ) {
         composable("setup") {
             val toProfiles = { navController.navigate("profiles") { popUpTo("setup") { inclusive = true } } }
             SetupScreen(onFinish = toProfiles, onExit = toProfiles, onOpenPhone = { navController.navigate("phone_setup") })
@@ -110,6 +124,9 @@ fun DesktopNavHost(graph: DesktopGraph, onExit: () -> Unit, navController: NavHo
             MainScreen(
                 onExit = onExit,
                 onOpenDownloads = { if (entry.isVisible()) navController.navigate("downloads") },
+                onWhatToWatch = { if (entry.isVisible()) navController.navigate("what_to_watch") },
+                onOpenYear = { if (entry.isVisible()) navController.navigate("year") },
+                kids = active.kids,
                 profileInitial = active.initial,
                 profileAvatar = active.avatar,
                 profileImage = active.avatarImage,
@@ -141,6 +158,13 @@ fun DesktopNavHost(graph: DesktopGraph, onExit: () -> Unit, navController: NavHo
                 onOpenItem = { item -> openDetails(entry) { holder.selectItem(item); navController.navigate("details") } },
             )
         }
+        composable("what_to_watch") { entry ->
+            WhatToWatchScreen(
+                onOpenItem = { item -> openDetails(entry) { holder.selectItem(item); navController.navigate("details") } },
+                onPlay = { item -> openDetails(entry) { holder.selectItem(item, playImmediately = true); navController.navigate("details") } },
+            )
+        }
+        composable("year") { YearReviewScreen() }
         composable("downloads") { entry ->
             DownloadsRoute(onPlay = { if (entry.isVisible()) navController.navigate("player") })
         }
@@ -155,6 +179,7 @@ fun DesktopNavHost(graph: DesktopGraph, onExit: () -> Unit, navController: NavHo
                 session, fullscreen = WindowMode.fullscreen,
                 onToggleFullscreen = GlobalKeys.toggleFullscreen, onExitFullscreen = GlobalKeys.toggleFullscreen,
                 onBack = { navController.popBackStack() },
+                pause = hiltViewModel(), handoff = hiltViewModel(),
             )
         }
         composable("settings") {
@@ -194,7 +219,25 @@ fun DesktopNavHost(graph: DesktopGraph, onExit: () -> Unit, navController: NavHo
             )
         }
     }
+
+    // Lo que se manda aquí desde otra tele de casa (o se dejó esperando a que se abriera Bambi en alguna).
+    val route = current?.destination?.route
+    ArrivedFromAnotherTv(
+        allowed = route != null && route !in NO_ARRIVAL_ROUTES,
+        onOpen = { direct ->
+            if (route != "main") navController.popBackStack("main", inclusive = false)
+            navController.navigate("details")
+            if (direct) navController.navigate("player")
+        },
+    )
 }
+
+/** Donde no se abre lo que llega de otra tele: un vídeo, la configuración y hasta que se elige perfil. */
+internal val NO_ARRIVAL_ROUTES = setOf(
+    "player", "setup", "setup_again", "phone_setup", "phone_setup_again", "phone_config", "profiles", "profile_edit/{id}", "trakt_connect/{id}",
+)
+
+private const val SCREEN_FADE_MS = 160
 
 /** Los tráilers que no están en el idioma de la app se abren con subtítulos. */
 internal fun trailerUrl(key: String, foreign: Boolean): String {

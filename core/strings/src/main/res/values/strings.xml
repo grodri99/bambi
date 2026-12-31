@@ -90,10 +90,10 @@
     <string name="common_settings">Settings</string>
     <string name="common_my_list">My list</string>
     <string name="episode_code">S%1$d:E%2$d</string>
-    <string name="coming_soon">COMING SOON</string>
+    <string name="coming_soon">Coming soon</string>
     <plurals name="poster_new_episodes">
-        <item quantity="one">NEW</item>
-        <item quantity="other">%1$d NEW</item>
+        <item quantity="one">New episode</item>
+        <item quantity="other">%1$d new episodes</item>
     </plurals>
     <string name="featured_new">New arrival</string>
     <string name="featured_popular">Most popular</string>

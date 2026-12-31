@@ -105,7 +105,11 @@ class MpvEngine(
         if (rc < 0) _state.update { it.copy(error = mpv.mpv_error_string(rc) ?: "loadfile $rc") }
     }
 
-    override fun setPaused(paused: Boolean) = post { set("pause", if (paused) "yes" else "no") }
+    override fun setPaused(paused: Boolean) = post {
+        set("pause", if (paused) "yes" else "no")
+        // Ya, sin esperar a la siguiente lectura: un vídeo que se abre en pausa no debe constar como en marcha ni un momento.
+        _state.update { it.copy(paused = paused) }
+    }
     override fun seekTo(positionMs: Long) = post {
         cmd("seek", sec(positionMs), "absolute+exact")
         dirty = true

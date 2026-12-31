@@ -41,6 +41,9 @@ class Media3Factory @Inject constructor(
 ) {
     val dataSourceFactory: DataSource.Factory = DefaultDataSource.Factory(context)
 
+    /** Del reproductor que haya; se suelta al crear otro. */
+    val loadHold = LoadHold()
+
     /**
      * [forcePcmAudio] desactiva el audio directo (Dolby/DTS por HDMI) para que ExoPlayer pueda
      * aplicar velocidad de reproducción. Se usa solo mientras la velocidad no es 1x.
@@ -86,6 +89,7 @@ class Media3Factory @Inject constructor(
             targetBufferBytes = policy.targetBufferBytes,
             backBufferMs = policy.backBufferMs,
             hardCapBytes = OverflowLoadControl.hardCapFor(policy.targetBufferBytes),
+            hold = loadHold.also { it.held = false },
         )
 
         return ExoPlayer.Builder(context, renderersFactory)

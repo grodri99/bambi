@@ -26,15 +26,20 @@ data class CatalogDetails(
     val collection: CollectionRef? = null,
     /** Edad recomendada: "Todos", "7+", "18+"... */
     val ageRating: String? = null,
+    val creditScene: CreditScene? = null,
 )
 
-/** Lo que enseña la cabecera de las filas de Inicio además de lo que ya trae el catálogo. */
+/** Lo que enseñan las filas de Inicio (carátula y cabecera) además de lo que ya trae el catálogo. */
 data class TitleFacts(
     /** Edad recomendada: "Todos", "7+", "18+"... */
     val ageRating: String? = null,
     /** "2 h 15 min" o "7 temporadas". */
     val duration: String? = null,
     val genres: List<String> = emptyList(),
+    /** Logo del título, sin fondo, para ponerlo sobre la imagen. */
+    val logoUrl: String? = null,
+    /** Sinopsis en otro idioma, solo si el catálogo no la trae en el de la app. Vacía = tampoco hay. */
+    val overview: String? = null,
 )
 
 data class Person(

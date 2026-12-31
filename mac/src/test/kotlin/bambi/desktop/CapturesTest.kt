@@ -54,6 +54,26 @@ class CapturesTest {
 
     @Test fun setup() = run(emptyMap()) { _, _ -> snap("01-setup") }
 
+    @Test fun what_to_watch() = run(demoKeys) { nav, _ ->
+        runOnUiThread { nav.navigate("main") }; waitForIdle(); Thread.sleep(800)
+        runOnUiThread { nav.navigate("what_to_watch") }
+        snap("11-que-vemos", 2000)
+        repeat(3) { onRoot().performKeyInput { pressKey(Key.DirectionDown) }; waitForIdle(); mainClock.advanceTimeBy(300) }
+        snap("11b-que-vemos-ideas", 800)
+    }
+
+    /** Las páginas pasan solas con el tiempo: aquí el reloj solo avanza cuando se dice. */
+    @Test fun year() = run(demoKeys) { nav, _ ->
+        runOnUiThread { nav.navigate("main") }; waitForIdle(); Thread.sleep(800); waitForIdle()
+        mainClock.autoAdvance = false
+        runOnUiThread { nav.navigate("year") }
+        for (page in 0..9) {
+            repeat(12) { mainClock.advanceTimeBy(100); Thread.sleep(40) }
+            save("12-tu-anio-$page", onRoot().captureToImage())
+            onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        }
+    }
+
     @Test fun screens() = run(demoKeys) { nav, graph ->
         snap("02-perfiles")
         runOnUiThread { nav.navigate("main") }

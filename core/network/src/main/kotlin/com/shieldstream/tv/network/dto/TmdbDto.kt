@@ -28,6 +28,8 @@ data class TmdbTvDto(
     val backdrop_path: String? = null,
     val first_air_date: String? = null,
     val vote_average: Double = 0.0,
+    val genre_ids: List<Int> = emptyList(),
+    val original_language: String = "",
 )
 
 @Serializable
@@ -127,7 +129,11 @@ data class TmdbMovieDetailDto(
     val credits: TmdbCreditsDto? = null,
     val videos: TmdbVideosDto? = null,
     val belongs_to_collection: TmdbCollectionRefDto? = null,
+    val keywords: TmdbKeywordsDto? = null,
 )
+
+@Serializable
+data class TmdbKeywordsDto(val keywords: List<TmdbKeywordDto> = emptyList())
 
 @Serializable
 data class TmdbSeasonSummaryDto(
@@ -198,6 +204,7 @@ data class TmdbTranslationDto(
 data class TmdbTranslationDataDto(
     val title: String? = null,
     val name: String? = null,
+    val overview: String? = null,
 )
 
 @Serializable

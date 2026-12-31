@@ -1,5 +1,6 @@
 package com.shieldstream.tv.details
 
+import com.shieldstream.tv.ui.component.CardFacts
 import com.shieldstream.tv.ui.theme.AppColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -69,6 +70,7 @@ class PersonViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val catalog: CatalogRepository,
 ) : ViewModel() {
+    internal val cardFacts = CardFacts { catalog.titleFacts(it) }
     private val id: Int = savedState.get<String>("id")?.toIntOrNull() ?: 0
     private val _state = MutableStateFlow<PersonUiState>(PersonUiState.Loading)
     val state: StateFlow<PersonUiState> = _state.asStateFlow()
@@ -97,13 +99,13 @@ fun PersonScreen(
                 color = Color.White,
                 modifier = Modifier.align(Alignment.Center),
             )
-            is PersonUiState.Ready -> PersonContent(s.details, onOpenItem)
+            is PersonUiState.Ready -> PersonContent(s.details, viewModel.cardFacts, onOpenItem)
         }
     }
 }
 
 @Composable
-private fun PersonContent(details: PersonDetails, onOpenItem: (CatalogItem) -> Unit) {
+private fun PersonContent(details: PersonDetails, facts: CardFacts, onOpenItem: (CatalogItem) -> Unit) {
     val backdrop = details.knownFor.firstNotNullOfOrNull { it.backdropUrl }
     if (backdrop != null) {
         AsyncImage(
@@ -139,7 +141,7 @@ private fun PersonContent(details: PersonDetails, onOpenItem: (CatalogItem) -> U
                 .verticalScroll(rememberScrollState())
                 .padding(top = 56.dp, bottom = 56.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 56.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = DetailsMargin)) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -191,13 +193,14 @@ private fun PersonContent(details: PersonDetails, onOpenItem: (CatalogItem) -> U
             val shows = details.knownFor.filter { it.type == MediaType.TV }
             if (movies.isNotEmpty()) {
                 SectionTitle(localizedStringResource(StringsR.string.person_movies))
-                PosterStrip(movies, open, modifier = Modifier.focusRequester(firstRow), returnKey = opened, returnRequester = openedCard)
+                PosterStrip(movies, facts, open, modifier = Modifier.focusRequester(firstRow), returnKey = opened, returnRequester = openedCard)
                 Spacer(Modifier.height(16.dp))
             }
             if (shows.isNotEmpty()) {
                 SectionTitle(localizedStringResource(StringsR.string.person_shows))
                 PosterStrip(
                     shows,
+                    facts,
                     open,
                     modifier = if (movies.isEmpty()) Modifier.focusRequester(firstRow) else Modifier,
                     returnKey = opened,
@@ -208,7 +211,7 @@ private fun PersonContent(details: PersonDetails, onOpenItem: (CatalogItem) -> U
                 Text(
                     localizedStringResource(StringsR.string.person_no_titles),
                     color = Color.White.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(start = 56.dp),
+                    modifier = Modifier.padding(start = DetailsMargin),
                 )
             }
         }

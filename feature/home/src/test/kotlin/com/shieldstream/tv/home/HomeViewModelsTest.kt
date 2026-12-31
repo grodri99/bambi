@@ -558,14 +558,22 @@ class HomeViewModelsTest {
     }
 
     @Test
-    fun `up next focus key follows show identity after reordering`() {
-        val first = item("first", MediaType.TV, "First")
-        val second = item("second", MediaType.TV, "Second")
-        val row = CatalogRow("up_next", "Up next", listOf(second, first), style = RowStyle.UP_NEXT)
+    fun `a row follows its title when it changes`() {
+        val keys = listOf("c", "a", "b", "d")
+        assertEquals(1, followTitle(keys, "a", 2))
+        assertEquals(0, followTitle(keys, "c", 3))
+        assertEquals(0, followTitle(keys, "a", 0)) // En la primera entra lo último que se ha visto.
+        assertEquals(2, followTitle(keys, "quitado", 2))
+        assertEquals(3, followTitle(keys, "quitado", 9))
+    }
 
-        assertEquals("up_next/0", focusKeyForItem(listOf(row), row.id, second.key))
-        assertEquals("up_next/1", focusKeyForItem(listOf(row), row.id, first.key))
-        assertNull(focusKeyForItem(listOf(row), row.id, "missing"))
+    @Test
+    fun `dismissing a show in episodes moves to the next one`() {
+        val keys = listOf("new:TV_1", "new:TV_2", "soon:TV_2", "soon:TV_3")
+        assertEquals("new:TV_2", neighbourOf(keys, "new:TV_1", "TV_1"))
+        assertEquals("soon:TV_3", neighbourOf(keys, "new:TV_2", "TV_2"))
+        assertEquals("soon:TV_2", neighbourOf(keys, "soon:TV_3", "TV_3"))
+        assertNull(neighbourOf(listOf("new:TV_1", "soon:TV_1"), "new:TV_1", "TV_1"))
     }
 
     @Test

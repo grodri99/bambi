@@ -136,6 +136,10 @@ abstract class DataModule {
 
     @Binds
     @Singleton
+    abstract fun bindYearReviewRepository(impl: com.shieldstream.tv.data.repository.YearReviewRepositoryImpl): com.shieldstream.tv.domain.YearReviewRepository
+
+    @Binds
+    @Singleton
     abstract fun bindTrackMemoryRepository(impl: TrackMemoryRepositoryImpl): TrackMemoryRepository
 
 }

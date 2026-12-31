@@ -112,14 +112,17 @@ class SourceQueue(
         return QueueAction.SwitchSource(next, texts.get(StringsR.string.player_no_spanish_audio_trying_another_source))
     }
 
-    fun checkErrorSlate(durationMs: Long): QueueAction.SwitchSource? {
+    /** Otra fuente, o error si no queda ninguna y es imposible que el vídeo sea lo que dice. */
+    fun checkErrorSlate(durationMs: Long): QueueAction? {
         if (slateChecked || durationMs <= 0) return null
         slateChecked = true
         val source = queue.getOrNull(queueIndex) ?: return null
         if (source.resolveUrl == null || !SegmentRules.isErrorSlate(durationMs, source.sizeBytes)) return null
-        if (queueIndex + 1 >= queue.size) return null
+        val hasNext = queueIndex + 1 < queue.size
+        if (!hasNext && !SegmentRules.isImpossibleSize(durationMs, source.sizeBytes)) return null
         lastQueueError = texts.get(StringsR.string.player_the_addon_couldn_t_find_this_source)
         allNotCached = false
+        if (!hasNext) return QueueAction.FatalError(lastQueueError)
         return QueueAction.SwitchSource(queueIndex + 1, texts.get(StringsR.string.player_that_source_doesn_t_have_the_episode))
     }
 

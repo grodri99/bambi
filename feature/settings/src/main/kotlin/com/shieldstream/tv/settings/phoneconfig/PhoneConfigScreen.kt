@@ -38,13 +38,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shieldstream.tv.model.AppLanguage
 import com.shieldstream.tv.model.Lang
-import com.shieldstream.tv.settings.QrCode
+import com.shieldstream.tv.ui.component.QrCode
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.ui.R
 import com.shieldstream.tv.ui.component.TvButton
 import com.shieldstream.tv.ui.component.onBackKey
-import com.shieldstream.tv.ui.theme.DisplayFont
 
 private val PhoneBackground: Brush get() = AppColors.ScreenGradient
 private val PhoneMuted = Color.White.copy(alpha = 0.62f)
@@ -85,7 +84,7 @@ fun PhoneConfigScreen(
                     Image(
                         painter = painterResource(R.drawable.bambi_logo),
                         contentDescription = null,
-                        modifier = Modifier.size(56.dp),
+                        modifier = Modifier.size(44.dp),
                     )
                     Spacer(Modifier.width(14.dp))
                     Text(
@@ -93,8 +92,9 @@ fun PhoneConfigScreen(
                             if (mode == PhoneConfigMode.SETUP) StringsR.string.settings_phone_setup_title
                             else StringsR.string.settings_configure_from_phone,
                         ),
-                        fontFamily = DisplayFont,
-                        fontSize = 44.sp,
+                        fontSize = 30.sp,
+                        lineHeight = 36.sp,
+                        fontWeight = FontWeight.Bold,
                         color = Color.White,
                     )
                 }

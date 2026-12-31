@@ -147,7 +147,8 @@ class DownloadPlanner @Inject constructor(
             year = item.year,
             originalTitle = originalTitle,
             posterUrl = item.posterUrl,
-            backdropUrl = episode?.stillUrl ?: item.backdropUrl,
+            // Con «Ocultar spoilers», la imagen del título: la del capítulo puede contar algo.
+            backdropUrl = episode?.stillUrl?.takeUnless { settings.currentExtras.hideSpoilers } ?: item.backdropUrl,
             source = source,
             filePath = DownloadNames.fileName(item.title, item.year, episode?.season, episode?.number, episode?.title, extension),
             sourceTitle = source.title,

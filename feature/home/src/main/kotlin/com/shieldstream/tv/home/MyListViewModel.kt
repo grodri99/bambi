@@ -15,6 +15,7 @@ import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.Episode
 import com.shieldstream.tv.model.Lang
 import com.shieldstream.tv.model.MediaType
+import com.shieldstream.tv.ui.component.CardFacts
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -92,6 +93,9 @@ class MyListViewModel @Inject constructor(
     private val tracking: EpisodeTrackingRepository,
     private val traktLists: TraktListsRepository,
 ) : ViewModel() {
+
+    /** Logos de las carátulas. */
+    internal val cardFacts = CardFacts { catalogRepository.titleFacts(it) }
 
     private val filter = MutableStateFlow(MyListFilter.ALL)
     private val sort = MutableStateFlow(MyListSort.RECENT)

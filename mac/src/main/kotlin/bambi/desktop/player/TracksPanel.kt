@@ -16,6 +16,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -73,14 +75,22 @@ fun trackLabel(t: MediaTrack): String {
 @Composable
 fun TracksPanel(session: PlayerSession, tracks: List<MediaTrack>, onOpenExternal: () -> Unit) {
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    val scroll = rememberScrollState()
+    val audio = tracks.filter { it.kind == TrackKind.AUDIO }
+    // El foco empieza en el audio que suena; con muchas pistas puede quedar fuera de la vista.
+    val current = remember { audio.indexOfFirst { it.selected }.coerceAtLeast(0) }
+    var currentY by remember { mutableStateOf(0f) }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        if (currentY > scroll.viewportSize * 2 / 3) scroll.scrollTo((currentY - scroll.viewportSize / 3).toInt())
+        runCatching { first.requestFocus() }
+    }
     SidePanel(localizedStringResource(StringsR.string.desktop_player_tracks), "tracks_panel") {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.verticalScroll(scroll)) {
             run {
                 PanelHeader(localizedStringResource(StringsR.string.desktop_player_audio))
-                val audio = tracks.filter { it.kind == TrackKind.AUDIO }
                 if (audio.isEmpty()) Text(localizedStringResource(StringsR.string.player_no_audio_tracks), color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
-                audio.forEachIndexed { i, t -> PanelRow(trackLabel(t), t.selected, { session.selectTrack(TrackKind.AUDIO, t.id) }, if (i == 0) Modifier.focusRequester(first) else Modifier, t.codec) }
+                audio.forEachIndexed { i, t -> PanelRow(trackLabel(t), t.selected, { session.selectTrack(TrackKind.AUDIO, t.id) }, if (i == current) Modifier.focusRequester(first).onPlaced { currentY = it.positionInParent().y } else Modifier, t.codec) }
                 PanelHeader(localizedStringResource(StringsR.string.player_subtitles))
                 val subs = tracks.filter { it.kind == TrackKind.SUBTITLE }
                 PanelRow(localizedStringResource(StringsR.string.player_off), subs.none { it.selected }, { session.selectTrack(TrackKind.SUBTITLE, null) })
@@ -92,9 +102,9 @@ fun TracksPanel(session: PlayerSession, tracks: List<MediaTrack>, onOpenExternal
     }
 }
 
-/** Velocidad, formato de imagen y temporizador. */
+/** Pasar a otra tele, velocidad, formato de imagen, temporizador, desfase del audio y capítulos. */
 @Composable
-fun PlaybackPanel(session: PlayerSession) {
+fun PlaybackPanel(session: PlayerSession, onHandoff: (() -> Unit)? = null) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     val speed by session.speed.collectAsState()
@@ -105,6 +115,10 @@ fun PlaybackPanel(session: PlayerSession) {
     val state by session.engine.state.collectAsState()
     SidePanel(localizedStringResource(StringsR.string.player_playback), "playback_panel") {
         Column(Modifier.verticalScroll(rememberScrollState())) {
+        if (onHandoff != null) {
+            PanelHeader(localizedStringResource(StringsR.string.handoff_title))
+            PanelRow(localizedStringResource(StringsR.string.handoff_option_summary) + " ›", false, onHandoff, Modifier.testTag("open_handoff"))
+        }
         PanelHeader(localizedStringResource(StringsR.string.player_speed))
         PanelRow("${fmtSpeed(speed)}×", true, { session.cycleSpeed() }, Modifier.focusRequester(first))
         PanelHeader(localizedStringResource(StringsR.string.player_video_fit))

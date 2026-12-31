@@ -25,3 +25,6 @@ class AssetManager(private val loader: ClassLoader = AssetManager::class.java.cl
         return children.toTypedArray()
     }
 }
+
+/** Las imágenes de la app se leen por su id (ver `ResIndex`); el objeto solo hace falta para la firma de Android. */
+class Resources

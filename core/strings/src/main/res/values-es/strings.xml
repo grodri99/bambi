@@ -90,10 +90,10 @@
     <string name="common_settings">Ajustes</string>
     <string name="common_my_list">Mi lista</string>
     <string name="episode_code">T%1$d:E%2$d</string>
-    <string name="coming_soon">PRÓXIMAMENTE</string>
+    <string name="coming_soon">Próximamente</string>
     <plurals name="poster_new_episodes">
-        <item quantity="one">NUEVO</item>
-        <item quantity="other">%1$d NUEVOS</item>
+        <item quantity="one">Capítulo nuevo</item>
+        <item quantity="other">%1$d capítulos nuevos</item>
     </plurals>
     <string name="featured_new">Recién llegada</string>
     <string name="featured_popular">La más popular</string>

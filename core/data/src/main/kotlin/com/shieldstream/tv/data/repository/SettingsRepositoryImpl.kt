@@ -36,6 +36,9 @@ class SettingsRepositoryImpl @Inject constructor(
 
     private val prefs = context.getSharedPreferences(AppLanguage.PREFS, Context.MODE_PRIVATE)
 
+    /** Lo que es de este aparato y no se lleva a otro al pasar la configuración. */
+    private val devicePrefs = context.getSharedPreferences("this_device", Context.MODE_PRIVATE)
+
     private val tokenFlow = MutableStateFlow(tokenStore.token)
     private val catalogProviderFlow = MutableStateFlow(
         runCatching { CatalogProvider.valueOf(prefs.getString(KEY_PROVIDER, null) ?: "") }
@@ -396,6 +399,8 @@ class SettingsRepositoryImpl @Inject constructor(
                 backupDebrid = prefs.getString(KEY_BACKUP_DEBRID, null),
                 audioDelayMs = prefs.getInt(KEY_AUDIO_DELAY, d.audioDelayMs),
                 askRating = prefs.getBoolean(KEY_ASK_RATING, d.askRating),
+                pauseInfo = prefs.getBoolean(KEY_PAUSE_INFO, d.pauseInfo),
+                tvName = devicePrefs.getString(KEY_TV_NAME, null),
             ).normalized()
         },
     )
@@ -411,7 +416,9 @@ class SettingsRepositoryImpl @Inject constructor(
             .putString(KEY_BACKUP_DEBRID, next.backupDebrid)
             .putInt(KEY_AUDIO_DELAY, next.audioDelayMs)
             .putBoolean(KEY_ASK_RATING, next.askRating)
+            .putBoolean(KEY_PAUSE_INFO, next.pauseInfo)
             .apply()
+        if (next.tvName != extrasFlow.value.tvName) devicePrefs.edit().putString(KEY_TV_NAME, next.tvName).apply()
         extrasFlow.value = next
     }
 
@@ -459,6 +466,8 @@ class SettingsRepositoryImpl @Inject constructor(
         const val KEY_BACKUP_DEBRID = "backup_debrid"
         const val KEY_AUDIO_DELAY = "audio_delay_ms"
         const val KEY_ASK_RATING = "ask_rating"
+        const val KEY_PAUSE_INFO = "pause_info"
+        const val KEY_TV_NAME = "tv_name"
         const val KEY_PROVIDER = "catalog_provider"
         const val KEY_DEVICE_OPTIMIZATION = "device_optimization"
         const val KEY_BUFFER = "max_buffer_seconds"

@@ -41,8 +41,8 @@ class TextsTest {
 
     @Test fun plural_one_and_other() {
         Lang.current = AppLanguage.EN
-        assertEquals("NEW", texts.quantity(R.plurals.poster_new_episodes, 1))
-        assertEquals("3 NEW", texts.quantity(R.plurals.poster_new_episodes, 3, 3))
+        assertEquals("New episode", texts.quantity(R.plurals.poster_new_episodes, 1))
+        assertEquals("3 new episodes", texts.quantity(R.plurals.poster_new_episodes, 3, 3))
     }
 
     @Test fun android_escapes() {

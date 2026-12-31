@@ -8,6 +8,7 @@ import bambi.desktop.engine.NoEngine
 import bambi.desktop.engine.VideoEngine
 import com.shieldstream.tv.domain.*
 import com.shieldstream.tv.model.*
+import com.shieldstream.tv.player.PlaybackSnapshot
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.Texts
 import kotlinx.coroutines.*
@@ -151,6 +152,13 @@ class PlayerSession(
     private var renewedLinkPositionMs: Long? = null
     private var lastRenewalMs: Long? = null
     private var lastScrobble: ScrobbleAction? = null
+    /** Lo que llega de otra tele se queda en pausa, listo, hasta que se le da a seguir. */
+    private var holdAtStart = request?.from != null
+    /**
+     * Lo que suena es el clip de error de un addon, no el título: no cuenta para el progreso ni para Trakt. Al reanudar,
+     * el clip acababa al momento (dura menos que el punto guardado) y la película quedaba como vista.
+     */
+    private var errorSlate = false
     private var resolveJob: Job? = null
     private var saverJob: Job? = null
 
@@ -227,6 +235,7 @@ class PlayerSession(
 
     private fun onSourceReady(event: QueueEvent.Ready) {
         resolvedUrl = event.url
+        errorSlate = false
         currentSourceId = event.source.id
         playingFileName = event.source.fileName ?: event.source.title
         subtitles.onNewSource()
@@ -263,7 +272,7 @@ class PlayerSession(
         engine.setSpeed(_speed.value)
         applyVolume()
         // En solo castellano se espera a comprobar el audio antes de dejar sonar.
-        if (options.spanishOnly && !queue.spanishChecked) engine.setPaused(true)
+        if (holdAtStart || options.spanishOnly && !queue.spanishChecked) engine.setPaused(true)
     }
 
     private fun savedResumePosition(): Long {
@@ -276,19 +285,20 @@ class PlayerSession(
     // --- Reglas sobre el estado del motor -------------------------------------------------------------
 
     private fun onEngineState(s: EngineState) {
-        if (closed || s.loadId != loadsIssued) return // estado de una carga anterior
+        if (closed || errorSlate || s.loadId != loadsIssued) return // estado de una carga anterior
         if (s.positionMs > 0) lastPositionMs = s.positionMs
         if (s.ready && s.chapters != chaptersSeen) { chaptersSeen = s.chapters; updateSegments() }
         if (s.error != null) { onError(s); return }
+        // Antes que nada: el clip de error de un addon no cuenta como empezado.
+        if (s.ready && !readyHandled && s.durationMs > 0) {
+            readyHandled = true
+            if (checkErrorSlate(s.durationMs)) return
+        }
         val playing = s.ready && !s.paused && !s.buffering
-        if (playing && !wasPlaying) { retries = 0; queue.everPlayed = true; scrobble(ScrobbleAction.START, s) }
+        if (playing && !wasPlaying) { holdAtStart = false; retries = 0; queue.everPlayed = true; scrobble(ScrobbleAction.START, s) }
         if (!playing && wasPlaying) { saveProgress(); if (s.paused) scrobble(ScrobbleAction.PAUSE, s) }
         wasPlaying = playing
         if (s.ready) {
-            if (!readyHandled && s.durationMs > 0) {
-                readyHandled = true
-                queue.checkErrorSlate(s.durationMs)?.let { switchSource(it); return }
-            }
             if (!tracksApplied && s.tracks.any { it.kind == TrackKind.AUDIO }) {
                 if (!checkTracks(s)) return
             }
@@ -304,12 +314,27 @@ class PlayerSession(
         }
     }
 
+    /** Devuelve true si el vídeo es el de error de un addon (se cambia de fuente o se avisa). */
+    private fun checkErrorSlate(durationMs: Long): Boolean {
+        when (val action = queue.checkErrorSlate(durationMs) ?: return false) {
+            is QueueAction.SwitchSource -> switchSource(action)
+            is QueueAction.FatalError -> {
+                errorSlate = true
+                resolvedUrl = null
+                engine.setPaused(true)
+                sourceFailed(action.message)
+            }
+            else -> return false
+        }
+        return true
+    }
+
     /** Devuelve false si se ha cambiado de fuente. */
     private fun checkTracks(s: EngineState): Boolean {
         val audioTracks = s.tracks.filter { it.kind == TrackKind.AUDIO }
         when (val a = queue.checkSpanishAudio(audioTracks.map { it.language })) {
             QueueAction.Ignored -> Unit
-            QueueAction.AudioAccepted -> if (options.spanishOnly) engine.setPaused(false)
+            QueueAction.AudioAccepted -> if (options.spanishOnly && !holdAtStart) engine.setPaused(false)
             is QueueAction.Notice -> _notice.value = a.message
             is QueueAction.FatalError -> { engine.setPaused(true); resolvedUrl = null; sourceFailed(a.message); return false }
             is QueueAction.SwitchSource -> { switchSource(a, savePosition = true); return false }
@@ -436,6 +461,7 @@ class PlayerSession(
 
     // --- Órdenes del usuario ----------------------------------------------------------------------------
 
+    fun pause() = engine.setPaused(true)
     fun togglePause() = engine.setPaused(!engine.state.value.paused)
     /** Hacia delante se queda unos segundos antes del final: llegar justo al final lo daba por visto sin querer. */
     fun seekBy(ms: Long) {
@@ -526,7 +552,29 @@ class PlayerSession(
         saverJob = scope.launch { while (isActive) { delay(10_000); saveProgress() } }
     }
 
+    /** Por dónde va y con qué, para seguir en otra tele; null si todavía no ha arrancado. */
+    internal fun snapshotForHandoff(): PlaybackSnapshot? {
+        val key = progressKey ?: return null
+        val sources = request?.sources ?: return null
+        val s = engine.state.value
+        if (errorSlate || s.loadId != loadsIssued || s.durationMs <= 0) return null
+        return PlaybackSnapshot(
+            progressKey = key,
+            label = title,
+            media = media,
+            // Lo descargado aquí no está en la otra: sin fuentes, busca ella.
+            sources = (sources.drop(queue.queueIndex) + sources.take(queue.queueIndex)).filterNot { it.id.startsWith("LOCAL:") }.take(HANDOFF_SOURCES),
+            next = nextEpisode,
+            positionMs = s.positionMs,
+            durationMs = s.durationMs,
+            trackKey = memoryKey,
+            audio = memoryKey?.let(trackMemory::audio),
+            subtitle = memoryKey?.let(trackMemory::subtitle),
+        )
+    }
+
     private fun saveProgress() {
+        if (errorSlate) return
         val key = progressKey ?: return
         val s = engine.state.value
         if (s.loadId == loadsIssued && s.durationMs > 0 && s.positionMs > 0) watchProgress.save(key, s.positionMs, s.durationMs, currentSourceId)
@@ -539,6 +587,7 @@ class PlayerSession(
     }
 
     private fun scrobble(action: ScrobbleAction, s: EngineState, fraction: Float? = null) {
+        if (errorSlate) return
         val key = progressKey ?: return
         if (action == lastScrobble) return
         val f = fraction ?: if (s.durationMs > 0) s.positionMs.toFloat() / s.durationMs else watchProgress.get(key)?.fraction ?: return
@@ -584,6 +633,7 @@ class PlayerSession(
         val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
         const val SEEK_END_MARGIN_MS = 5_000L
         const val CARRY_VALID_MS = 60_000L
+        const val HANDOFF_SOURCES = 6
     }
 }
 

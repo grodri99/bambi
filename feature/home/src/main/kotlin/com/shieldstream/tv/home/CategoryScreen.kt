@@ -46,12 +46,9 @@ fun CategoryScreen(
         when (val s = state) {
             HomeUiState.Loading -> HomeSkeleton()
             is HomeUiState.Error -> HomeError(s.message, onRetry = { viewModel.load(category, filter, force = true) })
-            is HomeUiState.Content -> RowsBrowser(
+            is HomeUiState.Content -> HomePage(
                 rows = s.rows,
                 onItemClick = onItemClick,
-                onRemoveContinue = {},
-                onRemoveMyList = {},
-                onExitTop = null,
                 onBack = onBack,
                 header = category.localizedTitle(),
                 onNearEnd = viewModel::loadMore,

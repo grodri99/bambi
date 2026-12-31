@@ -1,5 +1,7 @@
 package com.shieldstream.tv.settings
 
+import com.shieldstream.tv.ui.component.QrCode
+import com.shieldstream.tv.ui.component.SmoothImage
 import com.shieldstream.tv.ui.theme.AppColors
 import com.shieldstream.tv.ui.theme.AppShapes
 import androidx.compose.ui.platform.LocalContext
@@ -10,7 +12,6 @@ import com.shieldstream.tv.strings.localizedStringResource
 import com.shieldstream.tv.strings.keyNameResource
 import com.shieldstream.tv.strings.titleResource
 import com.shieldstream.tv.strings.R.string as SR
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,8 +53,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -74,11 +73,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.common.BitMatrix
-import com.google.zxing.qrcode.QRCodeWriter
-import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.shieldstream.tv.domain.ApiService
 import com.shieldstream.tv.domain.DebridService
 import com.shieldstream.tv.ui.R
@@ -157,7 +151,7 @@ fun SetupScreen(
                     onNext = viewModel::next,
                     onTyping = viewModel::clearError,
                     onAllDebridConnected = viewModel::completeAllDebridConnect,
-                    selector = { modifier -> DebridSelectorCard(active = s.debrid, onChange = viewModel::setDebrid, modifier = modifier) },
+                    selector = { modifier -> DebridSetting(active = s.debrid, onChange = viewModel::setDebrid, modifier = modifier) },
                 )
                 SetupStep.SUBDL -> KeyStep(
                     state = s,
@@ -222,7 +216,7 @@ private fun debridSteps(debrid: DebridService): List<String> = when (debrid) {
 @Composable
 private fun SetupHeader(step: SetupStep) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Image(painterResource(R.drawable.bambi_logo), contentDescription = null, modifier = Modifier.size(36.dp))
+        SmoothImage(R.drawable.bambi_logo, contentDescription = null, size = 36.dp)
         Spacer(Modifier.width(10.dp))
         Image(painterResource(R.drawable.bambi_wordmark), contentDescription = "Bambi", modifier = Modifier.height(20.dp))
         Spacer(Modifier.weight(1f))
@@ -751,30 +745,6 @@ private fun QrPanel(url: String) {
             color = Muted,
             textAlign = TextAlign.Center,
         )
-    }
-}
-
-@Composable
-internal fun QrCode(url: String, modifier: Modifier = Modifier) {
-    val matrix: BitMatrix? = remember(url) {
-        runCatching {
-            QRCodeWriter().encode(
-                url,
-                BarcodeFormat.QR_CODE,
-                0,
-                0,
-                mapOf(EncodeHintType.MARGIN to 0, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M),
-            )
-        }.getOrNull()
-    }
-    Canvas(modifier) {
-        val m = matrix ?: return@Canvas
-        val cell = size.minDimension / m.width
-        for (y in 0 until m.height) {
-            for (x in 0 until m.width) {
-                if (m[x, y]) drawRect(Color.Black, Offset(x * cell, y * cell), Size(cell + 0.6f, cell + 0.6f))
-            }
-        }
     }
 }
 

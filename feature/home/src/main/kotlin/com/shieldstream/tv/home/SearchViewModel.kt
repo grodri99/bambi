@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.shieldstream.tv.domain.CatalogRepository
 import com.shieldstream.tv.domain.SettingsRepository
 import com.shieldstream.tv.model.CatalogItem
+import com.shieldstream.tv.ui.component.CardFacts
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -43,6 +44,9 @@ class SearchViewModel @Inject constructor(
     private val history: SearchHistory? = null,
     private val remote: com.shieldstream.tv.domain.RemoteBridge? = null,
 ) : ViewModel() {
+
+    /** Logos de las carátulas. */
+    internal val cardFacts = CardFacts { catalogRepository.titleFacts(it) }
 
     /** Últimas búsquedas de este perfil que acabaron en algo. */
     val recentSearches: StateFlow<List<String>> = history?.recent ?: MutableStateFlow(emptyList())

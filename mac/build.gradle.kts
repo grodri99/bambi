@@ -14,8 +14,16 @@ kotlin { jvmToolchain(17) }
 val stagedCore = layout.buildDirectory.dir("generated/bambi/core")
 val stageCore = tasks.register<Sync>("stageCore") {
     into(stagedCore)
+    // Los `filter` de abajo no cuentan como entrada de la tarea: sin esto, al cambiarlos se usaría la copia anterior.
+    inputs.file(buildFile)
     listOf("model", "domain", "network", "data", "strings", "ui").forEach { from("../core/$it/src/main/kotlin") }
     listOf("home", "details", "settings").forEach { from("../feature/$it/src/main/kotlin") }
+    // Del reproductor y de la app de la tele solo valen tal cual los paneles que no tocan Media3 ni la Activity.
+    from("../feature/player/src/main/kotlin") {
+        include("**/HandoffPanel.kt", "**/HandoffViewModel.kt", "**/PauseInfo.kt", "**/PauseInfoViewModel.kt")
+    }
+    from("../core/media/src/main/kotlin") { include("**/mkv/MkvChapters.kt") }
+    from("../app/src/main/kotlin") { include("**/nearby/ArrivedFromAnotherTv.kt") }
     exclude(
         "**/data/update/**", "**/data/security/TokenStore.kt", "**/strings/Texts.kt",
         // Pantallas: lo que depende de Android y se escribe aparte en replace/.
@@ -31,6 +39,20 @@ val stageCore = tasks.register<Sync>("stageCore") {
 tasks.named<Sync>("stageCore") {
     filesMatching("**/settings/*.kt") {
         filter { it.replace("import androidx.compose.foundation.text.BasicTextField", "import bambi.desktop.input.BasicTextField") }
+    }
+    // El oscurecido lo pinta el propio panel: en Android se le quita a la ventana y aquí, al diálogo.
+    filesMatching("**/ui/component/SidePane.kt") {
+        filter {
+            it.replace(
+                "DialogProperties(usePlatformDefaultWidth = false)",
+                "androidx.compose.ui.window.undimmedDialogProperties()",
+            )
+        }
+    }
+    // Qué red anuncian el mando, el traspaso y «Pasar a otra tele»: en el Mac la wifi y el cable son en0, en1… y sin esto
+    // ganaba la de una VPN (utun), a la que la tele no llega.
+    filesMatching(listOf("**/transfer/DeviceTransfer.kt", "**/phoneconfig/PhoneConfigServer.kt", "**/profiles/ProfilePhotoServer.kt")) {
+        filter { it.replace(".sortedBy { iface -> if (iface.name == \"wlan0\") 0", ".sortedBy { iface -> if (iface.name.startsWith(\"en\")) 0") }
     }
     // La copia de seguridad lista shared_prefs/*.xml de Android; en Mac las preferencias son prefs/*.json.
     filesMatching("**/backup/BambiBackup.kt") {
@@ -103,9 +125,9 @@ val generateResources = tasks.register("generateResources") {
         // Recursos de core/ui: drawable y font, con un índice id:carpeta:archivo.
         val idx = StringBuilder(); val ui = StringBuilder("package com.shieldstream.tv.ui\n\nobject R {\n")
         var base = 0x7f080000
-        for (kind in listOf("drawable" to "drawable-nodpi", "font" to "font")) {
+        for (kind in listOf("drawable" to listOf("drawable-nodpi", "drawable"), "font" to listOf("font"))) {
             ui.append("    object ${kind.first} {\n")
-            File(uiRes, kind.second).listFiles()?.sortedBy { it.name }?.forEach { f ->
+            kind.second.flatMap { File(uiRes, it).listFiles().orEmpty().toList() }.sortedBy { it.name }.forEach { f ->
                 File(out, "${kind.first}").mkdirs(); f.copyTo(File(out, "${kind.first}/${f.name}"), true)
                 ui.append("        const val ${f.nameWithoutExtension} = $base\n"); idx.append("$base:${kind.first}/${f.name}\n"); base++
             }
@@ -158,7 +180,9 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.2.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
-    implementation("org.jmdns:jmdns:3.6.4") // traspaso de configuración en la red local (NsdManager)
+    // Buscar y anunciarse en la red local (NsdManager). No subir a la 3.6.4 sin pasar `NearbyNetworkTest`: liga el socket a
+    // la IP del equipo y macOS no le entrega nada, así que el Mac no encuentra a nadie.
+    implementation("org.jmdns:jmdns:3.6.3")
     testImplementation(compose.desktop.uiTestJUnit4)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
     implementation("net.java.dev.jna:jna:5.14.0")
@@ -212,6 +236,13 @@ compose.desktop {
             macOS {
                 bundleID = "com.shieldstream.tv.mac"
                 iconFile.set(project.file("packaging/icon.icns"))
+                // Lo enseña macOS la primera vez que Bambi busca las teles de casa (15 o posterior).
+                infoPlist {
+                    extraKeysRawXml = """
+                        <key>NSLocalNetworkUsageDescription</key>
+                        <string>Para encontrar tus teles con Bambi, usar el móvil como mando y pasar la configuración. / To find your TVs running Bambi, use your phone as a remote and transfer settings.</string>
+                    """.trimIndent()
+                }
             }
         }
     }

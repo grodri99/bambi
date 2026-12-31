@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SourceFailoverControllerTest {
@@ -118,6 +119,17 @@ class SourceFailoverControllerTest {
 
         assertEquals(SourceFailoverAction.SwitchSource(1, "missing episode"), action)
         assertNull(fixture.controller.checkErrorSlate(60_000))
+    }
+
+    @Test
+    fun `an addon error video on its own is rejected but a real short film is not`() = runTest {
+        fun only(sizeBytes: Long) = Fixture(listOf(source(id = "only", resolveUrl = "https://resolve.test", sizeBytes = sizeBytes)))
+        val remux = only(66_400_000_000)
+        remux.controller.resolve(0).toList()
+        assertTrue(remux.controller.checkErrorSlate(60_000) is SourceFailoverAction.FatalError)
+        val short = only(400_000_000)
+        short.controller.resolve(0).toList()
+        assertNull(short.controller.checkErrorSlate(180_000))
     }
 
     @Test

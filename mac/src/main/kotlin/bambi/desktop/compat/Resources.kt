@@ -5,6 +5,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalDensity
+import org.xml.sax.InputSource
 
 /** Ids sintéticos de R → archivo, según res-index.txt (lo genera la compilación). */
 object ResIndex {
@@ -20,6 +23,12 @@ object ResIndex {
 }
 
 @Composable
-fun painterResource(id: Int): Painter = remember(id) {
-    BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(ResIndex.bytes(id)).toComposeImageBitmap())
-}
+fun painterResource(id: Int): Painter =
+    if (ResIndex.path(id).endsWith(".xml")) {
+        val density = LocalDensity.current
+        @Suppress("DEPRECATION")
+        val vector = remember(id, density) { loadXmlImageVector(InputSource(ResIndex.bytes(id).inputStream()), density) }
+        rememberVectorPainter(vector)
+    } else {
+        remember(id) { BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(ResIndex.bytes(id)).toComposeImageBitmap()) }
+    }

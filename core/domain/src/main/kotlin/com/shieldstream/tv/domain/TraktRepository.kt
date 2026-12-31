@@ -52,6 +52,9 @@ interface TraktRepository {
 
     suspend fun setRating(target: TraktRatingTarget, rating: Int?)
 
+    /** Todo lo visto entre [from] y [to]; null si no hay cuenta enlazada. */
+    suspend fun history(from: Long, to: Long): List<com.shieldstream.tv.model.YearPlay>? = null
+
     fun syncActive(force: Boolean = false)
 
     fun scrobble(progressKey: String, fraction: Float, action: ScrobbleAction)

@@ -14,10 +14,13 @@ import com.shieldstream.tv.domain.SettingsRepository
 import com.shieldstream.tv.model.CatalogDetails
 import com.shieldstream.tv.model.CollectionDetails
 import com.shieldstream.tv.model.CollectionRef
+import com.shieldstream.tv.model.CreditScene
+import com.shieldstream.tv.model.PlaybackInfo
 import com.shieldstream.tv.model.Person
 import com.shieldstream.tv.model.PersonDetails
 import com.shieldstream.tv.model.Trailers
 import com.shieldstream.tv.model.VideoInfo
+import com.shieldstream.tv.model.WatchPick
 import com.shieldstream.tv.model.CatalogItem
 import com.shieldstream.tv.model.CatalogRow
 import com.shieldstream.tv.model.Category
@@ -36,6 +39,7 @@ import com.shieldstream.tv.data.repository.streams.StreamSearch
 import com.shieldstream.tv.data.repository.streams.englishTitle
 import com.shieldstream.tv.network.dto.TmdbCastDto
 import com.shieldstream.tv.network.dto.TmdbImagesDto
+import com.shieldstream.tv.network.dto.TmdbMovieDetailDto
 import com.shieldstream.tv.network.dto.TmdbSearchResultDto
 import com.shieldstream.tv.network.dto.TmdbVideosDto
 import kotlinx.coroutines.async
@@ -288,11 +292,14 @@ class CatalogRepositoryImpl @Inject constructor(
             .filter { it.items.isNotEmpty() }
     }
 
+    private suspend fun popularTv(page: Int): List<CatalogItem> =
+        tmdb.popularTv(key, page = page).results.filter { it.isPopularSeries(Lang.current.code) }.map { it.toCatalogItem() }
+
     private fun rowsFor(filter: HomeFilter): List<RowSpec> = when (filter) {
         HomeFilter.ALL -> listOf(
             RowSpec("top10_movies", texts.get(StringsR.string.data_top_10_movies_week), RowStyle.TOP10) { page -> tmdb.trendingMovies(key, page = page).results.map { it.toCatalogItem() } },
             RowSpec("popular_movies", texts.get(StringsR.string.data_popular_movies)) { page -> tmdb.popularMovies(key, page = page).results.map { it.toCatalogItem() } },
-            RowSpec("popular_tv", texts.get(StringsR.string.data_popular_tv_shows)) { page -> tmdb.popularTv(key, page = page).results.map { it.toCatalogItem() } },
+            RowSpec("popular_tv", texts.get(StringsR.string.data_popular_tv_shows)) { page -> popularTv(page) },
             RowSpec("top10_tv", texts.get(StringsR.string.data_top_10_tv_shows_week), RowStyle.TOP10) { page -> tmdb.trendingTv(key, page = page).results.map { it.toCatalogItem() } },
             RowSpec("watched_movies_month", texts.get(StringsR.string.data_most_watched_movies_month), initialPages = MAX_TRAKT_CHART_PAGES) { page -> traktChart(MediaType.MOVIE, "monthly", page) },
             RowSpec("watched_tv_month", texts.get(StringsR.string.data_most_watched_tv_month), initialPages = MAX_TRAKT_CHART_PAGES) { page -> traktChart(MediaType.TV, "monthly", page) },
@@ -319,7 +326,7 @@ class CatalogRepositoryImpl @Inject constructor(
         )
         HomeFilter.TV -> listOf(
             RowSpec("t_top10", texts.get(StringsR.string.data_top_10_tv_shows_week), RowStyle.TOP10) { page -> tmdb.trendingTv(key, page = page).results.map { it.toCatalogItem() } },
-            RowSpec("t_popular", texts.get(StringsR.string.data_popular)) { page -> tmdb.popularTv(key, page = page).results.map { it.toCatalogItem() } },
+            RowSpec("t_popular", texts.get(StringsR.string.data_popular)) { page -> popularTv(page) },
             RowSpec("t_watched_month", texts.get(StringsR.string.data_most_watched_month), initialPages = MAX_TRAKT_CHART_PAGES) { page -> traktChart(MediaType.TV, "monthly", page) },
             RowSpec("t_watched_all", texts.get(StringsR.string.data_most_watched_all), initialPages = MAX_TRAKT_CHART_PAGES) { page -> traktChart(MediaType.TV, "all", page) },
             RowSpec("t_drama", "Dramas") { page -> tmdb.discoverTv(key, "18", page = page).results.map { it.toCatalogItem() } },
@@ -420,7 +427,7 @@ class CatalogRepositoryImpl @Inject constructor(
             CatalogDetails(
                 item = item.copy(
                     imdbId = d.external_ids?.imdb_id ?: item.imdbId,
-                    overview = d.overview.ifBlank { item.overview },
+                    overview = d.overview.ifBlank { item.overview }.ifBlank { fallbackOverview(d.translations, Lang.current.code).orEmpty() },
                     backdropUrl = d.backdrop_path?.let { backdrop(it) } ?: item.backdropUrl,
                 ),
                 logoUrl = pickLogo(d.images),
@@ -441,11 +448,11 @@ class CatalogRepositoryImpl @Inject constructor(
                 foreignTrailerKeys = d.videos.foreignTrailers(),
             )
         } else {
-            val d = tmdb.movieDetails(id, key, append = "images,translations,credits,videos,release_dates")
+            val d = tmdb.movieDetails(id, key, append = "images,translations,credits,videos,release_dates,keywords")
             CatalogDetails(
                 item = item.copy(
                     imdbId = d.imdb_id ?: item.imdbId,
-                    overview = d.overview.ifBlank { item.overview },
+                    overview = d.overview.ifBlank { item.overview }.ifBlank { fallbackOverview(d.translations, Lang.current.code).orEmpty() },
                     backdropUrl = d.backdrop_path?.let { backdrop(it) } ?: item.backdropUrl,
                 ),
                 logoUrl = pickLogo(d.images),
@@ -461,8 +468,45 @@ class CatalogRepositoryImpl @Inject constructor(
                 trailerKeys = d.videos.trailers(),
                 foreignTrailerKeys = d.videos.foreignTrailers(),
                 collection = d.belongs_to_collection?.takeIf { it.id > 0 }?.let { CollectionRef(it.id, it.name) },
+                creditScene = d.creditScene(),
             )
         }
+    }
+
+    private fun TmdbMovieDetailDto.creditScene() = CreditScene.of(keywords?.keywords.orEmpty().map { it.id })
+
+    override suspend fun whatToWatch(pick: WatchPick, listed: Set<String>, seen: (CatalogItem) -> Boolean): List<CatalogItem> = coroutineScope {
+        val today = todayIso()
+        val movies = WatchPicker.movies(pick, today).map { params -> async { runCatching { tmdb.discoverMovieQuery(key, params).results.map { it.toCatalogItem() } } } }
+        val series = WatchPicker.series(pick, today).map { params -> async { runCatching { tmdb.discoverTvQuery(key, params).results.map { it.toCatalogItem() } } } }
+        val results = (movies + series).awaitAll()
+        // Con que conteste una basta; si no contesta ninguna es que no hay red.
+        if (results.none { it.isSuccess }) throw results.first().exceptionOrNull() ?: IllegalStateException()
+        val found = results.map { it.getOrDefault(emptyList()) }
+            .map { items -> if (settings.onlyReleasedEnabled) releasedItems(items) else items }
+        WatchPicker.choose(found, pick, day = (System.currentTimeMillis() / 86_400_000L).toInt(), listed, seen)
+    }
+
+    override suspend fun playbackInfo(type: MediaType, id: String, season: Int?, episode: Int?): PlaybackInfo? = coroutineScope {
+        val tmdbId = id.toIntOrNull() ?: return@coroutineScope null
+        if (type == MediaType.MOVIE) {
+            val d = tmdb.movieDetails(tmdbId, key, append = "images,translations,keywords")
+            return@coroutineScope PlaybackInfo(
+                logoUrl = pickLogo(d.images),
+                overview = d.overview.ifBlank { fallbackOverview(d.translations, Lang.current.code).orEmpty() },
+                creditScene = d.creditScene(),
+            )
+        }
+        val chapter = async {
+            if (season == null || episode == null) null else runCatching { tmdb.tvEpisode(tmdbId, season, episode, key) }.getOrNull()
+        }
+        val show = tmdb.tvDetails(tmdbId, key, append = "images,translations")
+        PlaybackInfo(
+            logoUrl = pickLogo(show.images),
+            overview = chapter.await()?.overview.orEmpty()
+                .ifBlank { show.overview }
+                .ifBlank { fallbackOverview(show.translations, Lang.current.code).orEmpty() },
+        )
     }
 
     private fun List<TmdbCastDto>.toPeople(): List<Person> = sortedBy { it.order }

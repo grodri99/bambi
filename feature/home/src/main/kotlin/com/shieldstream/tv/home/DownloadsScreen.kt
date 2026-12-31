@@ -166,7 +166,7 @@ fun DownloadsRoute(onPlay: () -> Unit, viewModel: DownloadsViewModel = hiltViewM
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 56.dp).padding(bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp).padding(bottom = 8.dp),
             ) {
                 Text(
                     localizedStringResource(StringsR.string.downloads_title),
@@ -236,7 +236,7 @@ private fun DownloadsScreen(
         val finished = remember(downloads) { finishedDownloads(downloads) }
         val firstId = (pending.firstOrNull() ?: finished.first()).id
         LazyColumn(
-            contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 8.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 40.dp, end = 40.dp, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize(),
         ) {

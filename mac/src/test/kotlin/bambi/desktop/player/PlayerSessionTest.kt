@@ -23,6 +23,7 @@ class PlayerSessionTest {
         next: NextEpisode? = null,
         segments: SkipSegments = SkipSegments.NONE,
         options: PlayerOptions = PlayerOptions(),
+        from: String? = null,
         val progress: FakeProgress = FakeProgress(),
         val memory: FakeMemory = FakeMemory(),
     ) {
@@ -32,7 +33,7 @@ class PlayerSessionTest {
         val session: PlayerSession
 
         init {
-            holder.playQueue(sources, "Serie 1x01", "key1", fromStart, media, next, manualPick = manualPick)
+            holder.playQueue(sources, "Serie 1x01", "key1", fromStart, media, next, manualPick = manualPick, from = from)
             session = PlayerSession(
                 engineFactory = { engine },
                 resolve = { s -> flowOf(results[s.id] ?: ResolveState.Ready("u-${s.id}")) },
@@ -192,6 +193,63 @@ class PlayerSessionTest {
         r.session.start(); runCurrent()
         r.engine.playing(0, 2 * min); runCurrent()
         assertEquals(listOf("u-a", "u-b"), r.engine.loads.map { it.url })
+    }
+
+    @Test fun error_slate_without_other_sources_shows_the_error_and_leaves_progress_alone() = runTest {
+        val p = FakeProgress().also { it.map["key1"] = WatchProgress(600_000, 3_600_000, 0) }
+        val r = Rig(backgroundScope, listOf(source("a", sizeBytes = 20_000_000_000, resolveUrl = "http://x")), progress = p)
+        r.session.start(); runCurrent()
+        r.engine.playing(0, 30_000); runCurrent()
+        assertTrue(r.session.ui.value is PlayerUi.Error)
+        assertEquals(true, r.engine.pauses.last())
+        // El clip dura menos que el punto guardado y acaba al momento: no cuenta como visto.
+        r.engine.set { copy(positionMs = 30_000, ended = true) }; runCurrent()
+        advanceTimeBy(11_000); runCurrent()
+        r.session.close()
+        assertEquals(emptyList(), p.saves)
+        assertEquals(emptyList(), r.trakt.scrobbles)
+        assertNull(r.session.snapshotForHandoff())
+    }
+
+    @Test fun a_real_short_film_plays_even_if_it_is_the_last_source() = runTest {
+        val r = Rig(backgroundScope, listOf(source("a", sizeBytes = 400_000_000, resolveUrl = "http://x")))
+        r.session.start(); runCurrent()
+        r.engine.playing(0, 3 * min); runCurrent()
+        assertEquals(PlayerUi.Playing, r.session.ui.value)
+    }
+
+    @Test fun what_arrives_from_another_tv_waits_in_pause_until_play() = runTest {
+        val r = Rig(backgroundScope, listOf(source("a")), from = "Salón", options = PlayerOptions(spanishOnly = true, spanishFirst = true))
+        r.session.start(); runCurrent()
+        assertEquals(listOf(true), r.engine.pauses)
+        r.engine.set { copy(ready = true, positionMs = 60_000, durationMs = 40 * min, tracks = listOf(audio(1, "spa", true))) }; runCurrent()
+        assertTrue(r.engine.state.value.paused, "el audio en castellano se acepta pero no arranca solo")
+        assertEquals(emptyList(), r.trakt.scrobbles)
+        r.session.togglePause(); runCurrent()
+        assertFalse(r.engine.state.value.paused)
+        assertEquals(ScrobbleAction.START, r.trakt.scrobbles.single().third)
+        // Un corte después de haber empezado reintenta en marcha, no en pausa.
+        r.engine.set { copy(error = "cortado") }; runCurrent()
+        assertEquals(2, r.engine.loads.size)
+        r.engine.set { copy(ready = true, positionMs = 60_000, durationMs = 40 * min, tracks = listOf(audio(1, "spa", true))) }; runCurrent()
+        assertFalse(r.engine.state.value.paused)
+    }
+
+    @Test fun handoff_takes_the_current_source_first_and_no_local_files() = runTest {
+        val memory = FakeMemory().also { it.saveAudio("tt1", "es"); it.saveSubtitlesOff("tt1") }
+        val r = Rig(
+            backgroundScope, listOf(source("a"), source("b"), source("LOCAL:c")), memory = memory, next = next,
+            results = mapOf("a" to failed()),
+        )
+        assertNull(r.session.snapshotForHandoff())
+        r.session.start(); runCurrent()
+        r.engine.playing(123_000, 40 * min); runCurrent()
+        val s = assertNotNull(r.session.snapshotForHandoff())
+        assertEquals(listOf("b", "a"), s.sources.map { it.id })
+        assertEquals(listOf("key1", "Serie 1x01", "tt1"), listOf(s.progressKey, s.label, s.trackKey))
+        assertEquals(123_000L to 40 * min, s.positionMs to s.durationMs)
+        assertEquals("es" to TrackMemoryRepository.SUBTITLES_OFF, s.audio to s.subtitle)
+        assertEquals(next, s.next)
     }
 
     @Test fun intro_is_auto_skipped_once() = runTest {
